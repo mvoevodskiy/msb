@@ -19,7 +19,9 @@ export function nativeEnginesScreen(state, engineSnap = null, providerView = nul
   const oLine = o && typeof o.installed === 'boolean' && (o.installed === false || typeof o.enabled === 'boolean')
     ? `OpenClaw: <b>${o.installed ? oStatus : 'не установлен'}</b>`
     : 'OpenClaw: нет данных';
-  const keyboard = new InlineKeyboard().text('👾 Claude Code', 'settings:engine:set:cc').row();
+  const off = new Set(providerView?.disabled || []);
+  const keyboard = new InlineKeyboard();
+  if (!off.has('claude')) keyboard.text('👾 Claude Code', 'settings:engine:set:cc').row();
   for (const choice of providerView?.choices || []) keyboard.text(choice.text, choice.callback_data).row();
   return {
     text: `<b>⚙️ Движки</b>
@@ -33,12 +35,12 @@ ${oLine}
 
 Установка OpenClaw из меню — в v1.1. Сейчас: статус / вкл-выкл, если OC уже на боксе.
 ${BLANK}`,
-    keyboard: keyboard
+    keyboard: (off.has('openclaw') ? keyboard.text('🔄 Статус', 'eng:status').row() : keyboard
       .text('🔄 Статус', 'eng:status')
       .row()
       .text('▶️ OC', 'eng:oc:on')
       .text('⏸ OC', 'eng:oc:off')
-      .row()
+      .row())
       .text('« Назад', 'menu:settings'),
   };
 }

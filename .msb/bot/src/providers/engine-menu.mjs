@@ -7,12 +7,19 @@ export async function buildEngineProviderView(state = {}, env = process.env, hom
   // MSB_CC_ONLY limits the OS engine, not the CLI provider selected inside it.
   if (env.JARVIS_CC_ONLY === '1') return null;
   const store = await loadStore(env, home);
-  const provider = getProvider(store.active) || getProvider('claude');
+  const provider = getProvider(store.active);
   const codex = getProvider('codex');
+  const disabled = store.disabled || [];
+  const activeTitle = state.engine === 'oc' && !disabled.includes('openclaw')
+    ? 'OpenClaw'
+    : provider && !disabled.includes(provider.id) ? provider.title : 'никого';
   return {
-    activeTitle: state.engine === 'oc' ? 'OpenClaw' : provider.title,
-    choices: [{ text: `${codex.icon} ${codex.title}${state.engine !== 'oc' && provider.id === codex.id ? ' ✓' : ''}`,
-      callback_data: 'ext:conn:set:codex' }],
+    activeTitle,
+    disabled,
+    choices: disabled.includes('codex') ? [] : [{
+      text: `${codex.icon} ${codex.title}${state.engine !== 'oc' && provider?.id === codex.id ? ' ✓' : ''}`,
+      callback_data: 'ext:conn:set:codex',
+    }],
   };
 }
 

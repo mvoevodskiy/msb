@@ -270,9 +270,11 @@ setup_bots() {
     : >"$fstab_snip"
   fi
 
-  local id bot_dir
+  local id bot_dir new_bot
   for id in "${BOT_LIST[@]}"; do
     bot_dir="$MSB_HOME/bots/$id"
+    new_bot=0
+    [[ -d "$bot_dir" ]] || new_bot=1
     run mkdir -p \
       "$bot_dir/cwd" \
       "$bot_dir/sessions" \
@@ -298,6 +300,20 @@ setup_bots() {
     fi
 
     write_bot_env "$id" "$bot_dir"
+    if [[ "$new_bot" == 1 && "$DRY_RUN" != "1" && ! -f "$bot_dir/ext-providers.json" ]]; then
+      cat >"$bot_dir/ext-providers.json" <<'EOF'
+{
+  "version": 1,
+  "active": null,
+  "disabled": ["claude", "openclaw"],
+  "sessions": {},
+  "models": {},
+  "efforts": {},
+  "updatedAt": null
+}
+EOF
+      chmod 600 "$bot_dir/ext-providers.json"
+    fi
   done
 
   [[ "$DRY_RUN" == "1" ]] || chown -R "$CLIENT_USER:$CLIENT_USER" "$MSB_HOME/bots"

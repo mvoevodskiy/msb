@@ -21,11 +21,13 @@ const TITLES = {
  * provider store/native config. No writes. Checks: [Claude depth](../../tests/claude-effort.test.mjs).
  */
 export async function agentDisplay(state, env = process.env) {
-  if (state.engine === 'oc') return { engine: 'OpenClaw', model: '—', effort: null };
   let store = {};
   try { store = JSON.parse(await fs.readFile(path.join(botRoot(env), 'ext-providers.json'), 'utf8')); }
   catch { /* standalone core has no extension */ }
+  const disabled = new Set(Array.isArray(store.disabled) ? store.disabled : []);
+  if (state.engine === 'oc' && !disabled.has('openclaw')) return { engine: 'OpenClaw', model: '—', effort: null };
   const provider = env.JARVIS_CC_ONLY === '1' ? 'claude' : store.active || state.extAuthBypass || 'claude';
+  if (!provider || disabled.has(provider)) return { engine: 'никого', model: '—', effort: null };
   if (provider === 'claude') {
     const model = resolveModel(state), version = await readClaudeVersion(env);
     return { engine: 'Claude Code', model, label: modelShortLabel(model,version),

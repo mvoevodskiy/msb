@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { setActive } from '../store.mjs';
+import { setActive, seedFreshInstall, setProviderEnabled } from '../store.mjs';
 import { writeEnvKey } from '../env.mjs';
 import { buildConnMenu, buildModelMenu, buildAgentMenu, buildEffortMenu, authPrompt } from '../menu.mjs';
 
@@ -32,6 +32,28 @@ test('buildConnMenu marks active provider and lists CLI + openai-compat', async 
   assert.ok(menu.keyboard.inline_keyboard.every((row) => row.every((b) => !/Штатн|Обвязка/.test(b.text))));
   assert.ok(flat.includes('menu:settings'), 'Назад из подключений → настройки');
   assert.ok(!flat.includes('menu:agent'), 'Назад не должен вести в Агент/Модель');
+});
+
+test('buildConnMenu offers Claude and OpenClaw as off on a new install', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-ext-'));
+  const env = { MSB_BOT_ID: 'default' };
+  await seedFreshInstall(env, home);
+  const menu = await buildConnMenu(env, home);
+  assert.match(menu.text, /никого/);
+  const flat = menu.keyboard.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(flat.includes('ext:conn:on:claude'));
+  assert.ok(flat.includes('ext:conn:on:openclaw'));
+  assert.ok(!flat.includes('ext:conn:set:claude'));
+  assert.ok(!flat.includes('settings:engine:set:oc'));
+  assert.ok(flat.includes('ext:conn:set:codex'));
+  assert.ok(flat.includes('ext:conn:off:codex'));
+  await setProviderEnabled('claude', true, env, home);
+  await setActive('claude', env, home);
+  const enabled = await buildConnMenu(env, home);
+  const on = enabled.keyboard.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(on.includes('ext:conn:set:claude'));
+  assert.ok(on.includes('ext:conn:off:claude'));
+  assert.ok(!on.includes('ext:conn:on:claude'));
 });
 
 test('authPrompt for openai starts key/url/model wizard', () => {

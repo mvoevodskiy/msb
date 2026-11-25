@@ -6,7 +6,7 @@ import { isClaudeModelChoice } from '../../../shared/claude-models.mjs';
 import { normalizePermissionMode } from '../../../shared/permission-modes.mjs';
 import { connectionNavigation } from '../../../shared/connection-navigation.mjs';
 import { isProviderId, getProvider } from '../providers.mjs';
-import { setActive } from '../store.mjs';
+import { setActive, loadStore, providerDisabled, setProviderEnabled } from '../store.mjs';
 import { providerConfigured } from '../env.mjs';
 import { buildConnMenu, buildModelMenu, buildAgentMenu, buildEffortMenu, buildPermModeMenu, authPrompt, openaiCompatPrompt, switchedText, modelSwitchedText } from '../menu.mjs';
 import { setPendingAuth } from '../auth.mjs';
@@ -14,7 +14,6 @@ import { openaiCompatConfigured } from '../openai-compat.mjs';
 import { updateBotState } from '../state-update.mjs';
 import { syncExtAuthGate, hasClaudeCreds } from '../setup-bypass.mjs';
 import { applyProviderModel, applyProviderEffort } from '../apply-model.mjs';
-import { loadStore } from '../store.mjs';
 import { setLocalSshHost, setPendingLocalIp, clearPendingLocalIp } from '../local-ssh.mjs';
 import { buildLocalSshMenu, localSshPrompt } from '../menu.mjs';
 import { ccOnly, readEngine, editOrReply } from './shared.mjs';
@@ -104,7 +103,28 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     return false;
   }
 
+  if (data.startsWith('ext:conn:on:') || data.startsWith('ext:conn:off:')) {
+    const enabling = data.startsWith('ext:conn:on:');
+    const id = data.slice(enabling ? 'ext:conn:on:'.length : 'ext:conn:off:'.length);
+    if (id !== 'openclaw' && !isProviderId(id)) return false;
+    await bot.api.answerCallbackQuery(cq.id).catch(() => {});
+    await setProviderEnabled(id, enabling);
+    if (enabling && id !== 'openclaw') {
+      await setActive(id);
+      await syncExtAuthGate();
+    }
+    const menu = await connectionMenu();
+    await editOrReply(bot, chatId, messageId, menu.text, menu.keyboard);
+    return true;
+  }
+
   if (data === 'settings:engine:set:oc') {
+    if (providerDisabled(await loadStore(), 'openclaw')) {
+      await bot.api.answerCallbackQuery(cq.id).catch(() => {});
+      const menu = await connectionMenu();
+      await editOrReply(bot, chatId, messageId, 'OpenClaw выключен. Включи его в этом списке.', menu.keyboard);
+      return true;
+    }
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
     await editOrReply(bot, chatId, messageId,
       'Это подключение в текущем ядре не реализовано. Выбранный движок и сессия сохранены.',
@@ -151,6 +171,12 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
   if (data.startsWith('ext:conn:set:')) {
     const id = data.slice('ext:conn:set:'.length);
     if (!isProviderId(id)) return false;
+    if (providerDisabled(await loadStore(), id)) {
+      await bot.api.answerCallbackQuery(cq.id).catch(() => {});
+      const menu = await connectionMenu();
+      await editOrReply(bot, chatId, messageId, 'Это подключение выключено. Сначала включи его.', menu.keyboard);
+      return true;
+    }
     if (ccOnly() && id !== 'claude') {
       await bot.api.answerCallbackQuery(cq.id).catch(() => {});
       await editOrReply(bot, chatId, messageId, 'Этот бот зафиксирован на Claude Code (JARVIS_CC_ONLY).', undefined);

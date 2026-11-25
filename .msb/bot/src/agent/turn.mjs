@@ -32,6 +32,7 @@ import {captureMcpInstallTarget} from '../mcp/managed.mjs';
 import {mcpInstallPrompt} from '../mcp/install-protocol.mjs';
 import {nativeMcpScope} from '../../shared/mcp-native-scope.mjs';
 import { supportsSteer } from './steer-support.mjs';
+import { loadStore } from '../providers/store.mjs';
 
 export function supportsCodexAttachments(state, env = process.env) {
   // The existing provider switch and shim allow an explicitly selected Codex
@@ -177,6 +178,14 @@ export async function runAgentTurn({
   const cwd = await resolveProjectCwd(state, env, baseWorkspace);
   if (signal?.aborted) return aborted();
   const providerId = state.extAuthBypass || 'claude';
+  const providerStore = await loadStore(env).catch(() => null);
+  if (providerStore && (providerStore.disabled || []).includes(providerId)) {
+    return {
+      ok: false,
+      error: 'provider_disabled',
+      text: 'Это подключение выключено. Включи его в /settings → «🔌 Подключения».',
+    };
+  }
   const isCodex = providerId === 'codex';
   const cliVersion = providerId === 'claude' ? await readClaudeVersion(env) : undefined;
   // The Codex adapter owns its preferences. The shared CLI envelope must not

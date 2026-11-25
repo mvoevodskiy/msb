@@ -12,15 +12,31 @@ export function storePath(env = process.env, home = env.HOME || os.homedir()) {
   return path.join(botDir(env, home), STORE_NAME);
 }
 
+export const NEW_INSTALL_DISABLED = Object.freeze(['claude', 'openclaw']);
+
+export function normalizeDisabled(value) {
+  if (!Array.isArray(value)) return [];
+  const ids = [];
+  for (const id of value) {
+    if ((id === 'openclaw' || isProviderId(id)) && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
 function emptyStore() {
   return {
     version: 1,
     active: DEFAULT_PROVIDER,
+    disabled: [],
     sessions: {},
     models: {},
     efforts: {},
     updatedAt: null,
   };
+}
+
+export function freshInstallStore() {
+  return { ...emptyStore(), active: null, disabled: [...NEW_INSTALL_DISABLED] };
 }
 
 export async function loadStore(env = process.env, home = env.HOME || os.homedir()) {
@@ -29,10 +45,11 @@ export async function loadStore(env = process.env, home = env.HOME || os.homedir
     const raw = await fs.readFile(file, 'utf8');
     const data = JSON.parse(raw);
     if (!data || typeof data !== 'object') return emptyStore();
-    const active = isProviderId(data.active) ? data.active : DEFAULT_PROVIDER;
+    const active = data.active === null ? null : isProviderId(data.active) ? data.active : DEFAULT_PROVIDER;
     return {
       version: 1,
       active,
+      disabled: normalizeDisabled(data.disabled),
       sessions: data.sessions && typeof data.sessions === 'object' ? data.sessions : {},
       models: data.models && typeof data.models === 'object' ? data.models : {},
       efforts: data.efforts && typeof data.efforts === 'object' ? data.efforts : {},
@@ -49,7 +66,8 @@ async function writeStore(store, env, home, commit = publish => publish()) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const next = {
     version: 1,
-    active: isProviderId(store.active) ? store.active : DEFAULT_PROVIDER,
+    active: store.active === null ? null : isProviderId(store.active) ? store.active : DEFAULT_PROVIDER,
+    disabled: normalizeDisabled(store.disabled),
     sessions: store.sessions && typeof store.sessions === 'object' ? store.sessions : {},
     models: store.models && typeof store.models === 'object' ? store.models : {},
     efforts: store.efforts && typeof store.efforts === 'object' ? store.efforts : {},
@@ -83,6 +101,37 @@ function updateStore(env, home, change, commit) {
 export async function setActive(providerId, env = process.env, home = env.HOME || os.homedir()) {
   if (!isProviderId(providerId)) throw new Error(`unknown provider: ${providerId}`);
   return updateStore(env, home, store => { store.active = providerId; });
+}
+
+export function providerDisabled(store, id) {
+  return normalizeDisabled(store?.disabled).includes(id);
+}
+
+/** Включить или выключить подключение. Выключение активного CLI снимает выбор. */
+export async function setProviderEnabled(id, enabled, env = process.env, home = env.HOME || os.homedir()) {
+  if (id !== 'openclaw' && !isProviderId(id)) throw new Error(`unknown provider: ${id}`);
+  return updateStore(env, home, store => {
+    const disabled = new Set(normalizeDisabled(store.disabled));
+    if (enabled) disabled.delete(id);
+    else {
+      disabled.add(id);
+      if (store.active === id) store.active = null;
+    }
+    store.disabled = [...disabled];
+  });
+}
+
+/** Новый бот: Claude и OpenClaw выключены, пока владелец их не включит. Уже существующий файл не трогаем. */
+export async function seedFreshInstall(env = process.env, home = env.HOME || os.homedir()) {
+  const file = storePath(env, home);
+  try {
+    await fs.access(file);
+    return false;
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+  await saveStore(freshInstallStore(), env, home);
+  return true;
 }
 
 /** Publish a provider only if another selection has not replaced the snapshot. */

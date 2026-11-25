@@ -3,7 +3,7 @@ import { VISIBLE_PERMISSION_MODES } from '../../shared/permission-modes.mjs';
 import os from 'node:os';
 import { PROVIDERS, getProvider, providerButtonLabel } from './providers.mjs';
 import { configuredMap } from './env.mjs';
-import { loadStore } from './store.mjs';
+import { loadStore, providerDisabled } from './store.mjs';
 import {
   listModelsForProvider,
   resolveDisplayedModel,
@@ -65,9 +65,11 @@ export function providerSupportsEffort(providerId) {
 export async function buildConnMenu(env = process.env, home, back = BACK) {
   const store = await loadStore(env, home);
   const configured = await configuredMap(env, home);
-  const active = getProvider(store.active) || PROVIDERS[0];
+  const active = getProvider(store.active);
   const state = await readBotState(env, home);
-  const engine = state?.engine === 'oc' ? 'OpenClaw' : active.title;
+  const engine = state?.engine === 'oc' && !providerDisabled(store, 'openclaw')
+    ? 'OpenClaw'
+    : active && !providerDisabled(store, active.id) ? active.title : 'никого';
 
   const lines = [
     '<b>🔌 Подключение</b>',
@@ -86,6 +88,10 @@ export async function buildConnMenu(env = process.env, home, back = BACK) {
   const order = ['claude', 'codex', 'cursor', 'grok', 'qwen', 'openai'];
   for (const id of order) {
     const p = getProvider(id);
+    if (providerDisabled(store, id)) {
+      rows.push([btn(`▶️ ${p.title}`, `ext:conn:on:${id}`)]);
+      continue;
+    }
     const isActive = p.id === store.active;
     const has = !!configured[p.id];
     const row = [
@@ -100,9 +106,12 @@ export async function buildConnMenu(env = process.env, home, back = BACK) {
     } else {
       row.push(btn(has ? '🔑 Новый ключ' : '🔑 Ключ', `ext:auth:${p.id}`));
     }
+    row.push(btn('⏸', `ext:conn:off:${id}`));
     rows.push(row);
   }
-  rows.push([btn('🦞 OpenClaw', 'settings:engine:set:oc')]);
+  rows.push(providerDisabled(store, 'openclaw')
+    ? [btn('▶️ OpenClaw', 'ext:conn:on:openclaw')]
+    : [btn('🦞 OpenClaw', 'settings:engine:set:oc'), btn('⏸', 'ext:conn:off:openclaw')]);
   rows.push([btn('❓ Что выбрать', 'settings:auth:help')]);
   rows.push([btn('« Назад', back)]);
 

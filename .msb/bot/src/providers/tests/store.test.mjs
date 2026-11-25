@@ -11,6 +11,8 @@ import {
   storePath,
   setSelectedModel,
   getSelectedModel,
+  seedFreshInstall,
+  setProviderEnabled,
 } from '../store.mjs';
 
 test('store: default active claude', async () => {
@@ -18,7 +20,23 @@ test('store: default active claude', async () => {
   const env = { MSB_BOT_ID: 'default' };
   const s = await loadStore(env, home);
   assert.equal(s.active, 'claude');
+  assert.deepEqual(s.disabled, []);
   assert.ok(storePath(env, home).includes('ext-providers.json'));
+});
+
+test('store: a new install starts with Claude and OpenClaw off and does not rewrite an existing file', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-ext-'));
+  const env = { MSB_BOT_ID: 'default' };
+  assert.equal(await seedFreshInstall(env, home), true);
+  const seeded = await loadStore(env, home);
+  assert.equal(seeded.active, null);
+  assert.deepEqual(seeded.disabled, ['claude', 'openclaw']);
+  await setProviderEnabled('claude', true, env, home);
+  assert.equal(await seedFreshInstall(env, home), false);
+  const kept = await loadStore(env, home);
+  assert.deepEqual(kept.disabled, ['openclaw']);
+  await setProviderEnabled('claude', false, env, home);
+  assert.equal((await loadStore(env, home)).active, null);
 });
 
 test('store: setActive persists', async () => {

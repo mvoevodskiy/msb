@@ -218,11 +218,20 @@ async function main() {
   if (pinned) {
     if (!isProviderId(pinned)) throw new Error('Invalid turn provider');
     if (process.env.JARVIS_CC_ONLY === '1' && pinned !== 'claude') throw new Error('Turn provider conflicts with Claude-only mode');
+    const pinnedStore = await loadStore().catch(() => null);
+    if (pinnedStore && (pinnedStore.disabled || []).includes(pinned)) throw new Error('Turn provider is disabled');
     active = pinned;
   } else {
     // Compatibility with legacy/direct shim callers that have no turn snapshot.
     try {
-      active = (await loadStore()).active || 'claude';
+      const store = await loadStore();
+      const disabled = new Set(store.disabled || []);
+      const selected = store.active || 'claude';
+      if (disabled.has(selected) || (store.active === null && disabled.has('claude'))) {
+        console.error('[msb/ext/shim] подключение выключено');
+        process.exit(1);
+      }
+      active = selected;
     } catch (err) {
       console.error('[msb/ext/shim] store load failed:', err.message);
     }
