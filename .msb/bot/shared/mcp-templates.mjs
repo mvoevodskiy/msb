@@ -1,7 +1,7 @@
 /**
  * Old MCP templates and their native credential references. No token values.
  * [Telegram form](../src/telegram/forms/mcp.mjs), [turn preparation](../src/mcp/launch.mjs),
- * [Codex projection](../../../overlay/bot/ext/codex-mcp-launch.mjs).
+ * [Codex projection](../../../.msb/bot/src/providers/codex-mcp-launch.mjs).
  */
 const templates={
   supadata:{

@@ -5,7 +5,7 @@ import os from 'node:os';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autonomyHistoryScreen, updatesScreen } from '../src/telegram/screens.mjs';
-import { buildLocalSshMenu, localSshPrompt } from '../../../overlay/bot/ext/menu.mjs';
+import { buildLocalSshMenu, localSshPrompt } from '../../../.msb/bot/src/providers/menu.mjs';
 
 test('runtime profile preserves existing JAR1 variable names, paths and LAN examples in UI', async t => {
   const previous = { ...process.env };

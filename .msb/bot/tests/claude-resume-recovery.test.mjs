@@ -68,7 +68,7 @@ async function claudeFixture(t, mode = 'stderr') {
     '',
   ].join('\n');
   await fs.writeFile(cli, fixtureProgram, { mode: 0o700 });
-  const shim = fileURLToPath(new URL('../../../overlay/bot/ext/shim/bin/', import.meta.url));
+  const shim = fileURLToPath(new URL('../../../.msb/bot/src/providers/shim/bin/', import.meta.url));
   process.env.MSB_REAL_CLAUDE = cli;
   process.env.PATH = [shim, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
   process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fixture-only-claude';

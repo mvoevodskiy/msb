@@ -1,7 +1,7 @@
 # OS-движки
 
 [← Вход ядра](../main.mjs) · [Runtime profile](../../shared/README.md) ·
-[CLI-провайдеры](../../../../overlay/bot/ext/README.md)
+[CLI-провайдеры](../../../../.msb/bot/src/providers/README.md)
 
 Этот модуль управляет OS helper. Модель Codex выбирается в overlay; общая
 пауза допуска сообщений относится и к выбранному Codex.

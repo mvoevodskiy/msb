@@ -9,7 +9,9 @@ import path from 'node:path';
 export function isNativeClaudeFile(file) {
   try {
     const real = fs.realpathSync(file).split(path.sep).join('/');
-    if (real.endsWith('/ext/shim/bin/claude') || real.endsWith('/ext/shim/run-turn.mjs') || !fs.statSync(real).isFile()) return false;
+    if (real.endsWith('/ext/shim/bin/claude') || real.endsWith('/ext/shim/run-turn.mjs') ||
+        real.endsWith('/providers/shim/bin/claude') || real.endsWith('/providers/shim/run-turn.mjs') ||
+        !fs.statSync(real).isFile()) return false;
     fs.accessSync(real, /[.](?:mjs|cjs|js)$/.test(file) ? fs.constants.R_OK : fs.constants.X_OK);
     return true;
   } catch { return false; }

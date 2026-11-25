@@ -11,15 +11,15 @@
 
 | Слой | Исходники | Вход / карта |
 |---|---|---|
-| Открытое ядро | `.msb/bot/src` | [index.js](.msb/bot/index.js) → [main](.msb/bot/src/main.mjs) → [Telegram](.msb/bot/src/telegram/README.md) |
-| CLI-провайдеры | `overlay/bot/ext` | [run.mjs](overlay/bot/run.mjs) → [интеграция](overlay/bot/ext/README.md#интеграция-telegram) → то же ядро |
+| Открытое ядро | `.msb/bot/src`, `.msb/bot/src/providers` | [index.js](.msb/bot/index.js) → [main](.msb/bot/src/main.mjs) → [Telegram](.msb/bot/src/telegram/README.md) |
+| CLI-провайдеры | `.msb/bot/src/providers` | [интеграция](.msb/bot/src/providers/README.md#интеграция-telegram), тот же [index.js](.msb/bot/index.js) |
 | Runtime-профиль | `.msb/bot/shared` | [Пути, env aliases и режим OS-движков](.msb/bot/shared/README.md) |
 | Выпуск | `tools/release` | [Один commit: код, тесты и инструменты](tools/release/README.md) |
 | Старый vendor | `.msb/bot/vendor` | [Эталон пользовательского поведения](.msb/bot/vendor/README.md) |
 | Пульт | `.msb/pult` | Веб-панель (в коробке, выкл); sync: `./scripts/sync-pult.sh` |
 
-Чистое ядро использует Claude CLI. Обвязка добавляет Codex/Cursor/Grok Build/Qwen через
-PATH-shim и совместимый stream-json. Codex — выбор CLI-провайдера; OS helper
+Ядро запускает Claude, Codex, Cursor, Grok Build и Qwen через общий runner и
+совместимый stream-json. Codex — выбор CLI-провайдера; OS helper
 `msb-engine` управляет отдельными сервисами и имеет другой маршрут.
 
 ## Исходники и установленный код
@@ -36,20 +36,18 @@ Native auth, конфигурация владельца, сессии и worksp
 
 ## Установка и эксплуатация
 
-- [Bootstrap](bootstrap/README.md) и [overlay installer](overlay/README.md) описывают
-  установку; это отдельная область от обновления уже работающего JAR1.
+- [Bootstrap](bootstrap/README.md) ставит ядро целиком, включая CLI-провайдеры.
+  Это отдельная область от обновления уже работающего JAR1.
 - [Политика обновлений](bootstrap/UPDATE-POLICY.md): код обновляется отдельно от
   `.env`, workspace, auth и пользовательского состояния.
 - [Reference-проверки](.msb/bot/tests/reference/README.md) связывают старый UX с
   настоящими обработчиками нового ядра и показывают границы тестирования.
 
 ```bash
-sudo ./bootstrap/install.sh ... --with-ext
-# или позже:
-sudo ./overlay/install.sh --source "$PWD"
+sudo ./bootstrap/install.sh ...
 ```
 
-Drop-in `60-ext-entry.conf` переключает `ExecStart` на `run.mjs`. Удаление drop-in возвращает чистое ядро.
+Служба стартует `bot/index.js`. Отдельного входа и drop-in для провайдеров нет.
 
 ## Пульт (в коробке, выкл)
 

@@ -1,7 +1,7 @@
 /**
  * Selected engine snapshot -> one MCP catalog. No cross-provider fallback.
  * [Telegram route](../telegram/routes/workspace.mjs), [Claude](./claude.mjs),
- * [OpenClaw](./openclaw.mjs), [Codex bridge](../../../../overlay/bot/ext/codex-mcp.mjs),
+ * [OpenClaw](./openclaw.mjs), [Codex bridge](../../../../.msb/bot/src/providers/codex-mcp.mjs),
  * [ingress checks](../../tests/mcp-catalog.test.mjs).
  */
 import {selectedSessionProvider} from '../../shared/session-starts.mjs';

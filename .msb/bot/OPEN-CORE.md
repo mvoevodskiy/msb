@@ -21,11 +21,11 @@
 | Управление экземплярами | [Мои боты](src/bots/README.md) |
 | OS helper | [Engines](src/engines/README.md) |
 | Пульт (веб-панель) | `.msb/pult/` + `/settings` → Системные → Пульт |
-| Codex и другие CLI | [Overlay](../../overlay/bot/ext/README.md) |
+| Codex и другие CLI | [Провайдеры](src/providers/README.md) |
 
 ## Граница совместимости
 
-Ядро и overlay читают один [runtime profile](shared/README.md) и используют
+Ядро и провайдеры читают один [runtime profile](shared/README.md) и используют
 совместимые `state.json`, `ext-providers.json`, CLI argv/stream-json и callback IDs.
 Профиль `jar1` сохраняет `.iia`; профиль `msb` использует `.msb`. Источник кода один.
 

@@ -38,5 +38,5 @@
     "No real Telegram/Deepgram/Claude/Codex authentication, server or Linux process-tree test.",
     "This initial suite is not the complete acceptance matrix: long responses, all timeout cases, reset/switch races and actual successful Codex model execution remain future coverage."
   ],
-  "command": "node --test .msb/bot/tests/reference/*.test.mjs overlay/bot/ext/tests/reference/*.test.mjs"
+  "command": "node --test .msb/bot/tests/reference/*.test.mjs .msb/bot/src/providers/tests/reference/*.test.mjs"
 }

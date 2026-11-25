@@ -14,7 +14,8 @@ test('ext rejects core bundle', () => {
   assert.throws(() => assertChannelPaths('ext', [{ path: 'bot/index.js' }]));
 });
 
-test('core rejects ext paths', () => {
-  assert.throws(() => assertChannelPaths('core', [{ path: 'bot/ext/x.mjs' }]));
-  assert.doesNotThrow(() => assertChannelPaths('core', [{ path: 'bot/index.js' }, { path: 'puller.cjs' }]));
+test('core includes provider files and rejects the old entry layer', () => {
+  assert.doesNotThrow(() => assertChannelPaths('core', [{ path: 'bot/ext/x.mjs' }, { path: 'bot/index.js' }]));
+  assert.throws(() => assertChannelPaths('core', [{ path: 'bot/run.mjs' }]));
+  assert.doesNotThrow(() => assertChannelPaths('core', [{ path: 'puller.cjs' }]));
 });

@@ -9,8 +9,8 @@ import { pathToFileURL } from 'node:url';
 
 const [binary, source] = process.argv.slice(2);
 assert.ok(path.isAbsolute(binary) && path.isAbsolute(source));
-const {prepareIntroductionSummary} = await import(pathToFileURL(path.join(source,'overlay/bot/ext/intro-summary-policy.mjs')));
-const {buildCodexExecArgs,runCodexTurn} = await import(pathToFileURL(path.join(source,'overlay/bot/ext/adapters/codex.mjs')));
+const {prepareIntroductionSummary} = await import(pathToFileURL(path.join(source,'.msb/bot/src/providers/intro-summary-policy.mjs')));
+const {buildCodexExecArgs,runCodexTurn} = await import(pathToFileURL(path.join(source,'.msb/bot/src/providers/adapters/codex.mjs')));
 const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'msb-intro-native-')));
 const home=path.join(root,'home'), native=path.join(root,'profile'), cwd=path.join(root,'workspace'), bin=path.join(root,'bin');
 const marker=path.join(root,'forbidden-mcp-started');

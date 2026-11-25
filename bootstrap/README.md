@@ -2,9 +2,8 @@
 
 Ставит **оркестратор** на новый Linux-сервер (systemd, passwordless sudo).
 
-По умолчанию ставится **только ядро** (штатный `index.js`). Обвязка провайдеров
-(Cursor / Codex / Qwen) лежит в `overlay/` и подключается отдельно —
-см. [../overlay/README.md](../overlay/README.md) и флаг `--with-ext`.
+Ставится ядро целиком, включая CLI-провайдеры, вход — `index.js`.
+Флаг `--with-ext` оставлен для старых команд и отдельно ничего не подключает.
 
 Продуктовые проекты владельца и их секреты **не** ставятся.
 
@@ -26,14 +25,11 @@ sudo /opt/msb-src/bootstrap/install.sh \
   --bot-env-file /root/bot-default.env \
   --bots default
 
-# 4. (опционально) обвязка CLI-провайдеров
-sudo /opt/msb-src/overlay/install.sh --target /home/client
-
-# 5. Проверка
+# 4. Проверка
 sudo /opt/msb-src/bootstrap/verify.sh
 ```
 
-Или одной командой: добавь `--with-ext` к `install.sh` (вызовет `overlay/install.sh`).
+`--with-ext` можно передать: провайдеры уже в копируемом ядре, отдельный слой не ставится.
 
 Сухой прогон:
 
@@ -43,7 +39,7 @@ sudo ./bootstrap/install.sh --dry-run
 
 ## Что ставится
 
-См. [MANIFEST.txt](MANIFEST.txt). Кратко: `.msb` **без** `bot/ext/` + `workspace-seed/` +
+См. [MANIFEST.txt](MANIFEST.txt). Кратко: `.msb` вместе с провайдерами в `bot/src` + `workspace-seed/` +
 systemd ядра + `msb-engine` + узкий sudoers + bind workspace→`bots/<id>/cwd` + `npm ci` + Claude Code CLI.
 Закрытый Jarvis OS и бандл ядра не ставятся; на живом боксе — `migrate-from-jarvis.sh`.
 
@@ -71,7 +67,6 @@ Bind-записи общего workspace управляются [msb-fstab.py](.
 
 ## Не входит
 
-- Обвязка CLI (`overlay/`) — только по `--with-ext` / `overlay/install.sh`
 - OpenClaw (`msb-oc-install`, `/home/openclaw`)
 - VPS-backup на R2 (`msb-backup`)
 - Любые `*-deploy` / `*-data` / `*-secrets` продуктов

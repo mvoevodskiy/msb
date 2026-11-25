@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # bootstrap/install.sh — развернуть чистое ядро MSB (оркестратор) на новом Linux-сервере.
 #
-# По умолчанию ставит ТОЛЬКО ядро (ExecStart → bot/index.js).
-# Обвязка CLI (overlay/: Cursor/Codex/Qwen) — флаг --with-ext или отдельный overlay/install.sh.
+# Ставит ядро вместе с CLI-провайдерами (ExecStart → bot/index.js).
+# --with-ext оставлен для старых установщиков и ничего отдельно не включает.
 # Продукты владельца и их секреты не ставятся.
 #
 # Использование (на целевом сервере, от root / sudo -n):
@@ -35,7 +35,7 @@ Usage: install.sh [options]
   --env-file FILE       заполненный общий .env (см. env/msb.env.example)
   --bot-env-file FILE   шаблон per-bot .env; MSB_BOT_ID/пути подставятся per id
   --bots LIST           через запятую, по умолчанию: default
-  --with-ext            после ядра вызвать overlay/install.sh (CLI-провайдеры)
+  --with-ext            совместимость: провайдеры уже входят в ядро
   --skip-start          установить, но не enable/start юниты бота
   --skip-apt            не ставить пакеты apt (уже есть node/build tools)
   --reset-workspace     ЗАТЕРЕТЬ workspace seed'ом (только осознанный сброс)
@@ -43,7 +43,7 @@ Usage: install.sh [options]
   -h, --help            эта справка
 
 Политика обновлений: bootstrap/UPDATE-POLICY.md
-Ядро vs обвязка:     ../README.md  и  ../overlay/README.md
+Ядро и провайдеры:   ../README.md
 EOF
 }
 
@@ -142,7 +142,7 @@ copy_platform() {
     return
   fi
 
-  # Ядро: никогда не копируем обвязку из .msb/bot (даже если лежит в снимке).
+  # Ядро включает bot/ext. Не копируем данные, зависимости и закрытый vendor.
   rsync -a \
     --exclude 'node_modules/' \
     --exclude '/.env' \
@@ -151,8 +151,6 @@ copy_platform() {
     --exclude '.base-pulse.json' \
     --exclude '_runtime-samples/' \
     --exclude 'bot/versions/' \
-    --exclude 'bot/ext/' \
-    --exclude 'bot/run.mjs' \
     --exclude 'bot/systemd/' \
     --exclude 'bot/vendor/index.closed.js' \
     --exclude 'bot/vendor/deobfuscated.js' \
@@ -481,16 +479,7 @@ main() {
   enable_services
 
   if [[ "$WITH_EXT" == "1" ]]; then
-    local ov="$SOURCE/overlay/install.sh"
-    [[ -x "$ov" || -f "$ov" ]] || die "нет $ov — обвязка не в снимке"
-    log "обвязка: $ov"
-    if [[ "$DRY_RUN" == "1" ]]; then
-      log "dry-run: overlay/install.sh --dry-run"
-    else
-      local ov_args=(--source "$SOURCE" --target "$CLIENT_HOME")
-      [[ "$SKIP_START" == "1" ]] && ov_args+=(--skip-restart)
-      bash "$ov" "${ov_args[@]}"
-    fi
+    log "провайдеры уже в ядре; отдельная обвязка не ставится"
   fi
 
   log "готово."
@@ -499,9 +488,6 @@ main() {
     echo "Проверка:  $SCRIPT_DIR/verify.sh"
     echo "Логи бота: journalctl -u msb-bot@${BOT_LIST[0]} -f"
     echo "Секреты:   $MSB_HOME/.env  и  $MSB_HOME/bots/<id>/.env"
-    if [[ "$WITH_EXT" != "1" ]]; then
-      echo "Обвязка:   sudo $SOURCE/overlay/install.sh   # Cursor/Codex/Qwen (опционально)"
-    fi
   fi
 }
 

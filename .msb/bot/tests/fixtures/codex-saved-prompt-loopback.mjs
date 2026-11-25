@@ -1,5 +1,5 @@
 /**
- * [Production saved Codex adapter](../../../../overlay/bot/ext/adapters/saved-codex.mjs)
+ * [Production saved Codex adapter](../../../../.msb/bot/src/providers/adapters/saved-codex.mjs)
  * through the real scheduler against a local Responses fixture. Use network-none
  * Docker with the command in [the old contract](../reference/parity-autonomy-contract.txt).
  */
@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { runSavedCodexPrompt } from '../../../../overlay/bot/ext/adapters/saved-codex.mjs';
+import { runSavedCodexPrompt } from '../../../../.msb/bot/src/providers/adapters/saved-codex.mjs';
 import { startScheduler } from '../../src/autonomy/scheduler.mjs';
 import { saveState } from '../../src/state.mjs';
 

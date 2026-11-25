@@ -11,14 +11,14 @@ import { botRoot, sessionDir, workspaceDir } from '../src/paths.mjs';
 import { readConfig } from '../src/config.mjs';
 import { monitorDir } from '../src/monitor/config.mjs';
 import { setEnvKey, deleteEnvKey } from '../src/env/store.mjs';
-import { botDir, extToolsBin } from '../../../overlay/bot/ext/paths.mjs';
-import { botEnvPath, globalEnvPath, readEnvKey } from '../../../overlay/bot/ext/env.mjs';
-import { storePath, setActive, loadStore } from '../../../overlay/bot/ext/store.mjs';
-import { enrichPath } from '../../../overlay/bot/ext/ensure-cli.mjs';
-import { hydrateLocalSshHost, setLocalSshHost } from '../../../overlay/bot/ext/local-ssh.mjs';
-import { updatesStatePath, writeUpdatesState, detectCoreVersion } from '../../../overlay/bot/ext/update/core-id.mjs';
-import { ensureCodexStableTransport } from '../../../overlay/bot/ext/codex-transport.mjs';
-import { buildCodexExecArgs } from '../../../overlay/bot/ext/adapters/codex.mjs';
+import { botDir, extToolsBin } from '../../../.msb/bot/src/providers/paths.mjs';
+import { botEnvPath, globalEnvPath, readEnvKey } from '../../../.msb/bot/src/providers/env.mjs';
+import { storePath, setActive, loadStore } from '../../../.msb/bot/src/providers/store.mjs';
+import { enrichPath } from '../../../.msb/bot/src/providers/ensure-cli.mjs';
+import { hydrateLocalSshHost, setLocalSshHost } from '../../../.msb/bot/src/providers/local-ssh.mjs';
+import { updatesStatePath, writeUpdatesState, detectCoreVersion } from '../../../.msb/bot/src/providers/update/core-id.mjs';
+import { ensureCodexStableTransport } from '../../../.msb/bot/src/providers/codex-transport.mjs';
+import { buildCodexExecArgs } from '../../../.msb/bot/src/providers/adapters/codex.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const shared = fileURLToPath(new URL('../shared/', import.meta.url));
@@ -114,12 +114,12 @@ test('jar1 local env hydration and writes keep IIA keys in the existing files', 
 
 test('the shared source works unchanged in separately packed core and overlay layouts with jar1 release data', async t => {
   const root = await fixture(t);
-  assert.equal(await fs.realpath(path.join(repo, 'overlay/bot/shared/profile.cjs')), await fs.realpath(path.join(shared, 'profile.cjs')));
+  assert.equal(await fs.realpath(path.join(repo, '.msb/bot/shared/profile.cjs')), await fs.realpath(path.join(shared, 'profile.cjs')));
   for (const kind of ['core', 'overlay']) {
     const pkg = path.join(root, kind, 'bot');
     await packageProfile(pkg);
     const sub = kind === 'core' ? 'src' : 'ext';
-    const source = kind === 'core' ? path.join(repo, '.msb/bot/src/paths.mjs') : path.join(repo, 'overlay/bot/ext/paths.mjs');
+    const source = kind === 'core' ? path.join(repo, '.msb/bot/src/paths.mjs') : path.join(repo, '.msb/bot/src/providers/paths.mjs');
     await fs.mkdir(path.join(pkg, sub), { recursive: true });
     await fs.copyFile(source, path.join(pkg, sub, 'paths.mjs'));
     assert.deepEqual(await fs.readFile(path.join(pkg, 'shared/profile.cjs')), await fs.readFile(path.join(shared, 'profile.cjs')));

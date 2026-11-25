@@ -23,7 +23,7 @@ test('native Codex preserves a session, steers its active turn, and aborts its p
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-native-steer-'));
     const home = path.join(root, 'home'), profile = path.join(root, 'profile'), workspace = path.join(root, 'workspace'), bin = path.join(root, 'bin');
     await Promise.all([home, profile, workspace, bin].map(dir => fs.mkdir(dir, { recursive: true, mode: 0o700 })));
-    const shim = fileURLToPath(new URL('../../../overlay/bot/ext/shim/run-turn.mjs', import.meta.url));
+    const shim = fileURLToPath(new URL('../../../.msb/bot/src/providers/shim/run-turn.mjs', import.meta.url));
     await fs.symlink(shim, path.join(bin, 'claude'));
     await fs.symlink(binary, path.join(bin, 'codex'));
     const requests = []; let held, stopHeld, serverError;

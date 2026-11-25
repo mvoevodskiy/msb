@@ -1,7 +1,7 @@
 # Эталонные сценарии open-core
 
 [← Вход ядра](../../src/main.mjs) · [Telegram](../../src/telegram/README.md) ·
-[Overlay](../../../../overlay/bot/ext/README.md) · [Release checks](../../../../tools/release/README.md)
+[Overlay](../../../../.msb/bot/src/providers/README.md) · [Release checks](../../../../tools/release/README.md)
 
 Набор проверяет требуемое поведение настоящих handlers/runner/overlay с fake
 Telegram, Deepgram и CLI. Ожидания не подгоняются под заглушки и не скрываются
@@ -19,8 +19,8 @@ Telegram, Deepgram и CLI. Ожидания не подгоняются под �
 | `/undo` и Codex | [Старый snapshot, вызывающие и локальная схема](parity-undo-evidence.txt) → текущий stub | Без доказанного полного snapshot Codex не заявлен как работающий откат |
 | Codex `/compact` и продолжение | [Контракт и границы](parity-compact-memory-evidence.txt) → adapter → native compact → resume | [Native loopback fixture](codex-compact-memory-native.mjs): synthetic факты и отрицательный контроль; без реальной модели |
 | Codex `/stop` при занятом маркере паузы | [Контракт](parity-codex-stop-lock-contract.txt): ingress → gate → interrupt | [stop-lock regression](../codex-stop-lock.test.mjs); RED в `8c60034` |
-| Claude↔Codex, owner, failed login, error/session | [Интеграция](../../../../overlay/bot/ext/README.md#интеграция-telegram) → shim/adapter | [provider-switch](../../../../overlay/bot/ext/tests/reference/provider-switch.test.mjs), [codex-session](../../../../overlay/bot/ext/tests/codex-session.test.mjs) |
-| Настройки → Движки → Codex | core renderer/router → provider view → existing callback | [engine-menu](../../../../overlay/bot/ext/tests/reference/engine-menu.test.mjs) |
+| Claude↔Codex, owner, failed login, error/session | [Интеграция](../../../../.msb/bot/src/providers/README.md#интеграция-telegram) → shim/adapter | [provider-switch](../../../../.msb/bot/src/providers/tests/reference/provider-switch.test.mjs), [codex-session](../../../../.msb/bot/src/providers/tests/codex-session.test.mjs) |
+| Настройки → Движки → Codex | core renderer/router → provider view → existing callback | [engine-menu](../../../../.msb/bot/src/providers/tests/reference/engine-menu.test.mjs) |
 | Context, MAX, forms и shared profile | [Agent](../../src/agent/README.md), [Telegram](../../src/telegram/README.md), [Shared](../../shared/README.md) | [codex-context](../codex-context.test.mjs), [menu-handlers](../menu-handlers.test.mjs), [runtime-profile](../runtime-profile.test.mjs) |
 
 Пояснения к ранним commits текущего аудита, old provenance, RED→GREEN и границы:
@@ -47,7 +47,7 @@ Bundle `.iia/bot/index.js` совпал с vendor blob `a3285b1062653226c4c4665d
 Из корня source checkout с установленными совместимыми зависимостями:
 
 ```sh
-node --test .msb/bot/tests/reference/*.test.mjs overlay/bot/ext/tests/reference/*.test.mjs
+node --test .msb/bot/tests/reference/*.test.mjs .msb/bot/src/providers/tests/reference/*.test.mjs
 ```
 
 Обычные `npm test` ядра и `test:ext` не включают вложенный reference-набор.

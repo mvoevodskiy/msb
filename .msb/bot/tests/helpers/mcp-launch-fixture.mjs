@@ -9,7 +9,7 @@ export const apifyA='apify_api_fixture_launch_a';
 export const apifyB='apify_api_fixture_launch_b';
 export const supadata='sd_fixture_launch';
 const modelThread='0199a213-81c0-7800-8aa1-bbab2a035a53';
-const shim=new URL('../../../../overlay/bot/ext/shim/run-turn.mjs',import.meta.url).href;
+const shim=new URL('../../../../.msb/bot/src/providers/shim/run-turn.mjs',import.meta.url).href;
 
 export async function nativeFixtures(f) {
   const log=path.join(f.home,'mcp-launch.jsonl');

@@ -2,7 +2,7 @@
 
 **Статус:** In progress (v1 реализован в open-core + overlay hook)  
 **Контекст:** per-bot фиксация провайдера/модели; запрос на auto-выбор по типу задачи без ошибок  
-**Связанные артефакты:** [`projects/README.md`](../../.msb/bot/src/projects/README.md), [`projects/routing.mjs`](../../.msb/bot/src/projects/routing.mjs), [`agent/turn.mjs`](../../.msb/bot/src/agent/turn.mjs), [`overlay/.../apply-project-route.mjs`](../../overlay/bot/ext/apply-project-route.mjs)
+**Связанные артефакты:** [`projects/README.md`](../../.msb/bot/src/projects/README.md), [`projects/routing.mjs`](../../.msb/bot/src/projects/routing.mjs), [`agent/turn.mjs`](../../.msb/bot/src/agent/turn.mjs), [`overlay/.../apply-project-route.mjs`](../../.msb/bot/src/providers/apply-project-route.mjs)
 
 ---
 

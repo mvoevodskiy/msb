@@ -3,7 +3,7 @@
  * Codex → app-server `turn/steer`; Claude → stream-json stdin;
  * Cursor/Grok → ACP (Cursor: send-now via second `session/prompt`;
  * Grok: `_x.ai/interject` when the CLI advertises it).
- * Overlay FD bridge → [claude envelope](./claude.mjs) + [shim](../../../../overlay/bot/ext/shim/steer-control.mjs).
+ * Overlay FD bridge → [claude envelope](./claude.mjs) + [shim](../../../../.msb/bot/src/providers/shim/steer-control.mjs).
  * [Turn gate](./turn.mjs), [envelope checks](../../tests/steer-envelope.test.mjs).
  */
 

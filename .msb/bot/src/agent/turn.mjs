@@ -50,7 +50,7 @@ export function supportsCodexAttachments(state, env = process.env) {
  * captured profile/project [scope check](./intro-pending-scope.mjs), before launch.
  * OpenClaw ordinary turn → [named acpx](./openclaw-turn.mjs), before Claude auth.
  * Аргументы/stream/abort → [runClaudeTurn](./claude.mjs) → существующий PATH shim;
- * native dispatch → [provider runner](../../../../overlay/bot/ext/shim/run-turn.mjs).
+ * native dispatch → [provider runner](../../../../.msb/bot/src/providers/shim/run-turn.mjs).
  * Captured project cwd → [projects](../projects/paths.mjs); base context stays global.
  * Контекст → [system prompt](./system-prompt.mjs), [Codex rollout](./context.mjs),
  * [Claude input and compact threshold](./claude-context.mjs).
@@ -66,7 +66,7 @@ export function supportsCodexAttachments(state, env = process.env) {
  * [control pipe](./steer-channel.mjs) or Claude stdin; fenced by captured provider/session/project.
  * Partial failure telemetry is for delivery. Terminal notices carry no model actions.
  * Проверки: [polling/session fences](../../tests/turn-lifecycle.test.mjs),
- * [provider isolation](../../../../overlay/bot/ext/tests/reference/provider-switch.test.mjs),
+ * [provider isolation](../../../../.msb/bot/src/providers/tests/reference/provider-switch.test.mjs),
  * [project cwd](../../tests/project-execution.test.mjs), [project races](../../tests/project-races.test.mjs).
  */
 export async function runAgentTurn({

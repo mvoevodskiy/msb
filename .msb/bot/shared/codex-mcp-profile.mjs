@@ -1,6 +1,6 @@
 /**
  * Owned, per-invocation Codex profile handoff. The core owns cleanup,
- * the [Codex adapter](../../../overlay/bot/ext/codex-mcp-custom.mjs) publishes
+ * the [Codex adapter](../../../.msb/bot/src/providers/codex-mcp-custom.mjs) publishes
  * the profile after checking native name collisions.
  */
 import fs from 'node:fs/promises';

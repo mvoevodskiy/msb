@@ -1,7 +1,6 @@
 const EXT_ALLOWED_PREFIXES = ['bot/run.mjs', 'bot/ext/', 'bot/systemd/60-ext-entry.conf'];
 const CORE_FORBIDDEN_PREFIXES = [
   'bot/run.mjs',
-  'bot/ext/',
   'bot/systemd/60-ext-entry.conf',
   'bots/',
   'workspace/',

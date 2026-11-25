@@ -138,7 +138,7 @@ function normalizePublishPath(channel, rel) {
     return null; // index.js, package.json и пр. в ext-канал не входят
   }
   if (channel === 'core') {
-    if (r === 'bot/run.mjs' || r.startsWith('bot/ext/') || r === 'bot/systemd/60-ext-entry.conf') return null;
+    if (r === 'bot/run.mjs' || r === 'bot/systemd/60-ext-entry.conf') return null;
     if (r === 'index.js') return 'bot/index.js';
     if (r === 'bot/index.js') return r;
     if (r === 'puller.cjs' || r === 'sync.cjs') return r;

@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {parseClaudeArgv} from '../../../overlay/bot/ext/adapters/parse-args.mjs';
+import {parseClaudeArgv} from '../../../.msb/bot/src/providers/adapters/parse-args.mjs';
 const fixture=fileURLToPath(new URL('./fixtures/session-resume.mjs',import.meta.url));
 function run(provider,scenario){
  const out=spawnSync(process.execPath,[fixture,provider,scenario],{env:{PATH:path.dirname(process.execPath),TMPDIR:os.tmpdir(),...(process.env.FIXTURE_SESSION_SOURCE_ROOT?{FIXTURE_SESSION_SOURCE_ROOT:process.env.FIXTURE_SESSION_SOURCE_ROOT}:{})},encoding:'utf8',timeout:12000});assert.equal(out.status,0,out.stderr);

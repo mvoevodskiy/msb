@@ -1,9 +1,9 @@
 /**
  * The CLI cwd and CODEX_HOME choose the native profile. A relative path follows
  * the validated project for [status](../src/agent/display.mjs) and the
- * [Telegram menu](../../../overlay/bot/ext/menu.mjs). The launcher supplies its
+ * [Telegram menu](../../../.msb/bot/src/providers/menu.mjs). The launcher supplies its
  * captured cwd. This module only resolves paths and reads root preferences.
- * [Checks](../../../overlay/bot/ext/tests/codex-profile-preferences.test.mjs).
+ * [Checks](../../../.msb/bot/src/providers/tests/codex-profile-preferences.test.mjs).
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';

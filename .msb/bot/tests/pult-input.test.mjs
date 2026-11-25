@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { readEnvMap, setEnvKey } from '../src/env/store.mjs';
 import { loadState, saveState } from '../src/state.mjs';
-import { setPendingAuth, getPendingAuth, clearPendingAuth } from '../../../overlay/bot/ext/auth.mjs';
-import { setPendingLocalIp, getPendingLocalIp, clearPendingLocalIp } from '../../../overlay/bot/ext/local-ssh.mjs';
+import { setPendingAuth, getPendingAuth, clearPendingAuth } from '../../../.msb/bot/src/providers/auth.mjs';
+import { setPendingLocalIp, getPendingLocalIp, clearPendingLocalIp } from '../../../.msb/bot/src/providers/local-ssh.mjs';
 
 async function pultFixture(t) {
   let entered;

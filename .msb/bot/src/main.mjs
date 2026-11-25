@@ -1,7 +1,7 @@
 /**
  * Владельцем процесса является main(): config → Telegram polling + schedulers;
  * shutdown прекращает приём, дожидается ходов и останавливает heartbeat.
- * Вход: [index.js](../index.js) после [overlay/run](../../../overlay/bot/run.mjs).
+ * Вход: [index.js](../index.js). Провайдеры подключает [createBot](./telegram/bot.mjs).
  * По задаче: сообщения/команды/кнопки → [createBot](./telegram/bot.mjs);
  * выполнение модели/сессия → [runAgentTurn](./agent/turn.mjs);
  * интервальные задачи и сохранённые таймеры → [autonomy scheduler](./autonomy/scheduler.mjs);

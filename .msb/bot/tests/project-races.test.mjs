@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
-import {parseClaudeArgv} from '../../../overlay/bot/ext/adapters/parse-args.mjs';
+import {parseClaudeArgv} from '../../../.msb/bot/src/providers/adapters/parse-args.mjs';
 const fixture=fileURLToPath(new URL('./fixtures/project-races.mjs',import.meta.url));
 function run(scenario){
  const out=spawnSync(process.execPath,[fixture,scenario],{env:{PATH:path.dirname(process.execPath),TMPDIR:os.tmpdir(),...(process.env.FIXTURE_PROJECT_SOURCE_ROOT?{FIXTURE_PROJECT_SOURCE_ROOT:process.env.FIXTURE_PROJECT_SOURCE_ROOT}:{})},encoding:'utf8',timeout:12000});

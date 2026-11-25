@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { envFilePath, readEnvMap } from '../src/env/store.mjs';
 import { loadState, saveState } from '../src/state.mjs';
-import { setPendingAuth } from '../../../overlay/bot/ext/auth.mjs';
+import { setPendingAuth } from '../../../.msb/bot/src/providers/auth.mjs';
 
 const header = '<b>Какие сервисы подключить?</b>';
 const skipText = 'Готово! Сервисы можно добавить в любое время через /settings → 🔑';

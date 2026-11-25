@@ -7,13 +7,13 @@ import { execFileSync } from 'node:child_process';
 import { loadState, saveState, updateState } from '../src/state.mjs';
 import { statePath } from '../src/paths.mjs';
 
-const extRoot = new URL('../../../overlay/bot/ext/', import.meta.url);
+const extRoot = new URL('../../../.msb/bot/src/providers/', import.meta.url);
 // Optional RED reproduction uses the old sources in memory, never a working tree
 // mutation. Their relative imports still resolve to the isolated candidate tree.
 async function extension(name) {
   const legacyRepo = process.env.MSB_PROVIDER_STATE_LEGACY_REPO;
   if (!legacyRepo) return import(new URL(name, extRoot));
-  const source = execFileSync('git', ['-C', legacyRepo, 'show', `0ade942:overlay/bot/ext/${name}`], { encoding: 'utf8' });
+  const source = execFileSync('git', ['-C', legacyRepo, 'show', `0ade942:.msb/bot/src/providers/${name}`], { encoding: 'utf8' });
   const rewritten = source.replace(/(from\s+)(['"])(\.[^'"]+)\2/g,
     (_all, prefix, quote, relative) => `${prefix}${quote}${new URL(relative, extRoot).href}${quote}`);
   return import(`data:text/javascript;base64,${Buffer.from(rewritten).toString('base64')}`);

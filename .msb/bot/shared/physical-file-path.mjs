@@ -1,7 +1,7 @@
 /**
  * Bind a lock and its writer to the real file, including a missing leaf under
  * a linked parent. Used by [record stores](../src/autonomy/record-file.mjs) and
- * [native Codex config](../../../overlay/bot/ext/codex-config-write.mjs).
+ * [native Codex config](../../../.msb/bot/src/providers/codex-config-write.mjs).
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';

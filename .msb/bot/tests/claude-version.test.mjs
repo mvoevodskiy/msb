@@ -86,8 +86,8 @@ test('hung --version process is killed within its bound and returns unknown', { 
 
 test('native resolver rejects wrapper, JS shim and symlink aliases before executing metadata', async t => {
   const root=await home(t);
-  const shim=await script(root,'ext/shim/bin/claude','#!/bin/sh\nexit 99\n',0o755);
-  const js=await script(root,'ext/shim/run-turn.mjs',"throw Error('shim must never execute');");
+  const shim=await script(root,'src/providers/shim/bin/claude','#!/bin/sh\nexit 99\n',0o755);
+  const js=await script(root,'src/providers/shim/run-turn.mjs',"throw Error('shim must never execute');");
   const alias=path.join(root,'bin/claude');await fs.mkdir(path.dirname(alias),{recursive:true});await fs.symlink(shim,alias);
   assert.equal(isNativeClaudeFile(shim),false);assert.equal(isNativeClaudeFile(js),false);assert.equal(isNativeClaudeFile(alias),false);
   const env={HOME:root,MSB_REAL_CLAUDE:alias,PATH:path.dirname(alias)};

@@ -169,7 +169,7 @@ Lock сериализует запись JSON. Отдельный [interval clai
 и worker на поддерживаемой версии CLI. Флаг helpers:false сохраняет прежнюю
 работу без помощников. [Нативная проба](../../tests/fixtures/claude-saved-helper-loopback.mjs)
 проверяет разрешённые и защищённые пути в дочернем ходе и сохраняет байты
-профиля. [Правила Codex](../../../../overlay/bot/ext/adapters/saved-codex.mjs)
+профиля. [Правила Codex](../../../../.msb/bot/src/providers/adapters/saved-codex.mjs)
 задают отдельный маршрут.
 
 ### Saved-prompt на Cursor
@@ -192,7 +192,7 @@ Lock сериализует запись JSON. Отдельный [interval clai
 с потолком **3600 с**. Workspace — `autonomy/cursor-workspace` (отдельно от
 `cc-workspace`). Continuous session id — `autonomy/cursor-sessions.json` по
 `action.id`; сбой resume → явный `error`/`deferred`, не тихий cold start.
-Раннер: [saved-cursor](../../../../overlay/bot/ext/adapters/saved-cursor.mjs).
+Раннер: [saved-cursor](../../../../.msb/bot/src/providers/adapters/saved-cursor.mjs).
 Due без plan → одна строка `[msb/reminder] skip … reason=no-plan` в journal.
 [Проверки](../../tests/saved-cursor-prompt.test.mjs).
 
@@ -276,7 +276,7 @@ Quiet-задачи (`emptyIsValidOutcome`) обрезают ход мысли д
 [quiet-owner-trim](../../tests/quiet-owner-trim.test.mjs),
 [saved-prompt-action](../../tests/saved-prompt-action.test.mjs),
 [response-delivery](../../tests/response-delivery.test.mjs).
-[Claude CLI](../agent/claude.mjs) использует OAuth или подписку. [Codex](../../../../overlay/bot/ext/adapters/saved-codex.mjs)
+[Claude CLI](../agent/claude.mjs) использует OAuth или подписку. [Codex](../../../../.msb/bot/src/providers/adapters/saved-codex.mjs)
 использует подписку в текущем CODEX_HOME и временную беседу. Доставка, журнал
 и предохранитель общие для обоих маршрутов.
 
@@ -302,7 +302,7 @@ CLI бриф передаётся встроенному помощнику. Cod
 бриф в инструкции для существующего spawn_agent. Адаптер Codex использует
 текстовый режим CLI, помощник получает прежний файловый профиль задачи.
 Пауза прерывает родительский ход вместе с активным помощником.
-В отчёте exec CLI указывает токены родителя. [Локальный приёмник](../../../../overlay/bot/ext/adapters/saved-codex-otlp.mjs)
+В отчёте exec CLI указывает токены родителя. [Локальный приёмник](../../../../.msb/bot/src/providers/adapters/saved-codex-otlp.mjs)
 добавляет подтверждённый расход помощников к входным токенам журнала,
 которые читает суточный лимит. При неполном отчёте в журнал попадает
 известная часть с признаком usageIncomplete. Остановленные и пропущенные
@@ -331,7 +331,7 @@ CLI бриф передаётся встроенному помощнику. Cod
 [Проверки допуска](../../tests/reminder-limits.test.mjs) используют старые
 форматы журналов, тестовый Telegram и отдельные профили.
 
-Codex читает собственную подписку через [нативный запрос](../../../../overlay/bot/ext/adapters/saved-codex-quota.mjs)
+Codex читает собственную подписку через [нативный запрос](../../../../.msb/bot/src/providers/adapters/saved-codex-quota.mjs)
 вне блокировок планировщика. Перед записью попытки и перед запуском
 проверяется тот же аккаунт. При сохранённой паузе расходов наступившее
 сохранённое действие получает одну запись ожидания в [хранилище](reminder-store.mjs).

@@ -82,6 +82,7 @@ import { handleCallback } from './router.mjs';
 import { costScreen, hubScreen, monitorScreen, setupScreen, settingsScreen } from './screens.mjs';
 import { SPEND_PAUSED } from '../billing/owner-spend.mjs';
 import { createEngineSleep } from '../engines/sleep.mjs';
+import { installUpdateHook } from '../providers/integration/update-hook.mjs';
 
 /**
  * @param {ReturnType<import('../config.mjs').readConfig>} cfg
@@ -1151,6 +1152,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     .setMyCommands(commandsForEngine('cc', process.env.JARVIS_CC_ONLY === '1'))
     .catch((err) => console.error('[msb/bot] setMyCommands failed:', err.message));
 
+  installUpdateHook(bot.constructor);
   return bot;
 }
 

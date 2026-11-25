@@ -5,7 +5,7 @@
  * [Checks](../../tests/codex-engine-sleep.test.mjs), [notice](../../tests/codex-sleep.test.mjs) and
  * [handoff/stop](../../tests/codex-sleep-flow.test.mjs) use synthetic I/O;
  * allowStop admits existing stop paths only for selected Codex; provider
- * selection captures a revision for [overlay](../../../../overlay/bot/ext/codex-pause-switch.mjs).
+ * selection captures a revision for [overlay](../../../../.msb/bot/src/providers/codex-pause-switch.mjs).
  * Captured interval provider → [turn](../agent/turn.mjs); [checks](../../tests/interval-provider-pause.test.mjs).
  */
 import fs from 'node:fs/promises';

@@ -2,7 +2,7 @@
 
 [← Вход ядра](../main.mjs) ·
 [Telegram ←](../telegram/README.md) ·
-[CLI-провайдеры →](../../../../overlay/bot/ext/README.md)
+[CLI-провайдеры →](../../../../.msb/bot/src/providers/README.md)
 
 Модуль получает prompt и signal отмены, запускает CLI и возвращает результат.
 Telegram UI, progress и отправка ответа остаются в соседнем модуле. Общий вход —
@@ -22,7 +22,7 @@ Telegram UI, progress и отправка ответа остаются в со�
 | Сформировать prompt из базовых owner files и выбранного cwd | [`system-prompt.mjs`](system-prompt.mjs) → [проектный контекст](../projects/context.mjs) | [project-execution](../../tests/project-execution.test.mjs), [project-context](../../tests/project-context.test.mjs); полнота всех old owner files отдельно не доказана |
 | Передать stream-события в progress и вернуть итог | [`runAgentTurn`](turn.mjs) → [`runClaudeTurn`](claude.mjs) | [voice-progress](../../tests/reference/voice-progress.test.mjs), [turn-lifecycle](../../tests/turn-lifecycle.test.mjs) |
 | Сохранить ID/usage и описание сессии в одной транзакции | [`runAgentTurn`](turn.mjs) → [`applySessionResult`](session-result.mjs) → [`ledger`](../sessions/ledger.mjs), через [`updateState`](../state.mjs) | [session-ledger](../../tests/session-ledger.test.mjs), [turn-lifecycle](../../tests/turn-lifecycle.test.mjs), [state-concurrency](../../tests/state-concurrency.test.mjs) |
-| Сжать текущую сессию по провайдеру | [`compactSession`](compact.mjs) → Claude stream boundary или [Codex app-server](../../../../overlay/bot/ext/compact-codex.mjs) | [compact-routing](../../tests/compact-routing.test.mjs), [compact-codex](../../../../overlay/bot/ext/tests/compact-codex.test.mjs) |
+| Сжать текущую сессию по провайдеру | [`compactSession`](compact.mjs) → Claude stream boundary или [Codex app-server](../../../../.msb/bot/src/providers/compact-codex.mjs) | [compact-routing](../../tests/compact-routing.test.mjs), [compact-codex](../../../../.msb/bot/src/providers/tests/compact-codex.test.mjs) |
 
 Первое знакомство Codex в пустом workspace идёт из /start и обычного входящего
 сообщения через [отдельный сценарий](codex-bootstrap.mjs). Он использует тот же
@@ -79,19 +79,15 @@ meteredCostUsd. Это значение CLI, в том числе возможн
 
 ## CLI и выбор провайдера
 
-[`runClaudeTurn`](claude.mjs) запускает `claude` и читает Claude stream-json.
-Без overlay это штатный CLI. С overlay имя `claude` разрешается через PATH-shim:
-
-[`overlay/run.mjs`](../../../../overlay/bot/run.mjs) устанавливает PATH →
-[`shim/bin/claude`](../../../../overlay/bot/ext/shim/bin/claude) →
-[`shim/run-turn.mjs`](../../../../overlay/bot/ext/shim/run-turn.mjs) читает active provider →
-реальный Claude либо соответствующий adapter → совместимый stream-json для ядра.
+[`runClaudeTurn`](claude.mjs) запускает [`shim/run-turn.mjs`](../providers/shim/run-turn.mjs)
+и читает Claude stream-json. Runner по активному провайдеру вызывает настоящий Claude
+либо adapter и возвращает тот же поток.
 
 | Что искать | Реализация | Проверка |
 |---|---|---|
 | Аргументы Claude CLI и разбор stream | [`claude.mjs`](claude.mjs): `runClaudeTurn`, `parseStreamLine`; вспомогательные тестовые функции в [`claude-testables.mjs`](claude-testables.mjs) | [claude-argv](../../tests/claude-argv.test.mjs) проверяет построение аргументов/разбор |
 | Завершение дочернего процесса и его группы | [`runClaudeTurn`](claude.mjs) | [claude-abort](../../tests/claude-abort.test.mjs), [stop-polling](../../tests/reference/stop-polling.test.mjs) |
-| Provider dispatch, native session и passthrough Claude | [`runAlternate`](../../../../overlay/bot/ext/shim/run-turn.mjs), adapter | [provider-switch](../../../../overlay/bot/ext/tests/reference/provider-switch.test.mjs); [карта обвязки](../../../../overlay/bot/ext/README.md#исполнение-cli) |
+| Provider dispatch, native session и passthrough Claude | [`runAlternate`](../../../../.msb/bot/src/providers/shim/run-turn.mjs), adapter | [provider-switch](../../../../.msb/bot/src/providers/tests/reference/provider-switch.test.mjs); [карта обвязки](../../../../.msb/bot/src/providers/README.md#исполнение-cli) |
 
 Codex не требует значения `state.engine = codex`: это выбор overlay внутри
 штатного CLI-канала `cc`. Отдельный `oc` обрабатывается как другой core engine;

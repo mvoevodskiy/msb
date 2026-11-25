@@ -1,6 +1,6 @@
 /**
  * Native configuration paths and scoped per-bot removal metadata. Shared by the
- * [Claude reader](../src/mcp/claude.mjs), [Codex reader](../../../overlay/bot/ext/codex-mcp.mjs)
+ * [Claude reader](../src/mcp/claude.mjs), [Codex reader](../../../.msb/bot/src/providers/codex-mcp.mjs)
  * and [turn preparation](../src/mcp/launch.mjs).
  */
 import fs from 'node:fs/promises';

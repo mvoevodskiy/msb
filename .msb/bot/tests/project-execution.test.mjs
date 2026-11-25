@@ -1,7 +1,7 @@
 /** Persisted project state → real runner argv/cwd/prompt, fake native child only. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseClaudeArgv} from '../../../overlay/bot/ext/adapters/parse-args.mjs';
+import {parseClaudeArgv} from '../../../.msb/bot/src/providers/adapters/parse-args.mjs';
 import {agentOptionsProbe} from './helpers/agent-options.mjs';
 const probe=(provider,scenario)=>agentOptionsProbe(provider,'auto','opus','high','2.1.316',false,'',scenario);
 for(const provider of ['claude','codex']) {

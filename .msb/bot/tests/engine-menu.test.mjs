@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { enginesScreen } from '../src/telegram/screens.mjs';
 import { nativeEnginesScreen } from '../src/engines/screen.mjs';
-import { buildEngineProviderView, registerEngineProviderView } from '../../../overlay/bot/ext/engine-menu.mjs';
+import { buildEngineProviderView, registerEngineProviderView } from '../../../.msb/bot/src/providers/engine-menu.mjs';
 
 async function fixture(t, active = 'codex') {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'engine-menu-'));

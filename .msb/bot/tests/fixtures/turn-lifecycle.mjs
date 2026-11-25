@@ -257,8 +257,8 @@ try {
       await until(() => report.calls.some((call) => call.applied && call.text === ack), 'reset before switching');
       report.events.push('reset-acknowledged');
     }
-    const { setActive } = await import('../../../../overlay/bot/ext/store.mjs');
-    const { syncExtAuthGate } = await import('../../../../overlay/bot/ext/setup-bypass.mjs');
+    const { setActive } = await import('../../../../.msb/bot/src/providers/store.mjs');
+    const { syncExtAuthGate } = await import('../../../../.msb/bot/src/providers/setup-bypass.mjs');
     await setActive('claude'); await syncExtAuthGate();
     const claudeState = JSON.parse(await fs.readFile(stateFile, 'utf8'));
     if (claudeState.ccSessionId !== 'saved-claude-session') throw new Error('Claude session was not restored');

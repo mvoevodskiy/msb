@@ -1,7 +1,7 @@
 /**
  * Current Codex Telegram command ingress with an owned temporary workspace.
  * [Handlers](../src/telegram/bot.mjs), [catalogue](../src/telegram/commands.mjs),
- * [provider forms](../../../overlay/bot/ext/integration/text-input.mjs).
+ * [provider forms](../../../.msb/bot/src/providers/integration/text-input.mjs).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,8 +10,8 @@ import path from 'node:path';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { loadState, saveState, updateState } from '../src/state.mjs';
 import { INPUT_TTL_MS } from '../shared/input-notices.mjs';
-import { clearPendingAuth, getPendingAuth, setPendingAuth } from '../../../overlay/bot/ext/auth.mjs';
-import { clearPendingLocalIp, getPendingLocalIp, setPendingLocalIp } from '../../../overlay/bot/ext/local-ssh.mjs';
+import { clearPendingAuth, getPendingAuth, setPendingAuth } from '../../../.msb/bot/src/providers/auth.mjs';
+import { clearPendingLocalIp, getPendingLocalIp, setPendingLocalIp } from '../../../.msb/bot/src/providers/local-ssh.mjs';
 
 const hub = /^Готов\. Пиши задачу или выбери действие\./;
 const active = 'ext:codex:0199a213-81c0-7800-8aa1-bbab2a035a53';

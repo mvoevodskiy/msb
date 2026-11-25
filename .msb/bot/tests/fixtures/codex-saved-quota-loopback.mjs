@@ -1,5 +1,5 @@
 /**
- * [Saved quota reader](../../../../overlay/bot/ext/adapters/saved-codex-quota.mjs)
+ * [Saved quota reader](../../../../.msb/bot/src/providers/adapters/saved-codex-quota.mjs)
  * through the pinned native CLI against a synthetic ChatGPT account.
  * Use the network-none Docker command in [the contract](../reference/parity-autonomy-contract.txt).
  */
@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { createSavedCodexQuotaReader } from '../../../../overlay/bot/ext/adapters/saved-codex-quota.mjs';
+import { createSavedCodexQuotaReader } from '../../../../.msb/bot/src/providers/adapters/saved-codex-quota.mjs';
 import { codexQuotaRefusal } from '../../src/autonomy/subscription-gate.mjs';
 
 const binary = process.argv[2];

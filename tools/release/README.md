@@ -4,8 +4,8 @@
 
 Здесь нет патчей поведения и зависимости от прежней рабочей ветки. Сборщик
 читает Git-объекты выбранного commit, сохраняет байты и executable modes.
-Исходники `.msb/bot/src`, `shared` и `overlay/bot/ext` становятся соседними
-`bot/src`, `bot/shared`, `bot/ext`. Профиль — отдельные данные
+Исходники `.msb/bot/src` (включая провайдеры) и `shared` становятся соседними
+`bot/src` и `bot/shared`. Профиль — отдельные данные
 [profiles/jar1.json](./profiles/jar1.json), а не переписывание строк кода.
 
 ## Маршрут по задаче
@@ -67,9 +67,9 @@ python3 tools/release/pack.py --stage /tmp/jar1-release --output /tmp/jar1-relea
 ## Проверка и установка на JAR1
 
 Передать архив и распаковать в новый stage. Runtime/ops/source оставить root-owned
-и недоступными для записи пользователю бота. Создать две dependency-ссылки
-`checks/source/.msb/bot/node_modules` и `checks/source/overlay/bot/node_modules`
-на `/home/client/.iia/bot/node_modules`. Только `checks/results` и `checks/test-home`
+и недоступными для записи пользователю бота. Создать dependency-ссылку
+`checks/source/.msb/bot/node_modules` на `/home/client/.iia/bot/node_modules`.
+Только `checks/results` и `checks/test-home`
 создать writable для client. На JAR1 с одним доступным CPU полный core suite
 может выйти за три минуты. Для него предел пять минут. Остальные suites
 сохраняют трёхминутный предел. Проверку запускать под client:
@@ -147,7 +147,6 @@ if [ "$(id -u)" -ne 0 ]; then
     "$(id -u)" "$(id -g)" >> "$MSB_CHECK_PASSWD"
 fi
 ln -s /opt/msb-deps/node_modules "$MSB_CHECK_STAGE/checks/source/.msb/bot/node_modules"
-ln -s /opt/msb-deps/node_modules "$MSB_CHECK_STAGE/checks/source/overlay/bot/node_modules"
 docker run --rm --init --network none --read-only --user "$(id -u):$(id -g)" \
   --tmpfs /tmp:rw,exec,mode=1777 --env PYTHONDONTWRITEBYTECODE=1 \
   --mount "type=bind,src=$MSB_CHECK_STAGE,dst=/stage,readonly" \

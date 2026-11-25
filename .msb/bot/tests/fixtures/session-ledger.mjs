@@ -19,7 +19,7 @@ try{
  const {fixtureClaudeVersion}=await import('../helpers/claude-version-fixture.mjs');await fixtureClaudeVersion(home,'2.1.316');
  const {runAgentTurn}=await import('../../src/agent/turn.mjs');const {loadState,saveState,updateState}=await import('../../src/state.mjs');
  const {invalidateFirstSession}=await import('../../shared/session-starts.mjs');
- const {switchProviderSession,currentSessionProvider}=await import('../../../../overlay/bot/ext/provider-sessions.mjs');
+ const {switchProviderSession,currentSessionProvider}=await import('../../../../.msb/bot/src/providers/provider-sessions.mjs');
  const {applyProjectSelection}=await import('../../src/projects/selection.mjs');
  const seedRow=n=>({id:id(n),engine:'cc',providerId:provider,project:'alpha',firstPrompt:'seed-first-'+n,startedAt:'2026-01-01T00:00:00Z',lastActivity:'2026-01-01T00:00:00Z',messageCount:3});
  const initial={engine:'cc',extAuthBypass:provider,activeProject:'alpha',sessionEpoch:0,ccModel:'opus',fixturePreserved:true};

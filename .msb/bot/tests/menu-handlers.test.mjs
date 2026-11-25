@@ -14,7 +14,7 @@ import { autonomyDir } from '../src/paths.mjs';
 import { projectPath } from '../src/projects/paths.mjs';
 import { trySessionOperation } from '../src/agent/session-operation.mjs';
 import { presentationAwareRetry } from '../src/telegram/presentation-api.mjs';
-import { installUpdateHook } from '../../../overlay/bot/ext/install.mjs';
+import { installUpdateHook } from '../../../.msb/bot/src/providers/install.mjs';
 
 async function tapConnectionButton(f, label, { options = f.editOptions.at(-1), messageId } = {}) {
   const replyMarkup = options?.reply_markup;
@@ -86,7 +86,7 @@ test('connection Back preserves Agent after the OpenRouter form advances to its 
   assert.match(f.edits.at(-1), /Подключение/);
   await tapConnectionButton(f, '« Назад');
   assert.equal(f.edits.at(-1), agent);
-  const { getPendingAuth } = await import('../../../overlay/bot/ext/auth.mjs');
+  const { getPendingAuth } = await import('../../../.msb/bot/src/providers/auth.mjs');
   assert.equal(getPendingAuth(42), null);
 });
 
@@ -406,7 +406,7 @@ test('all baseline menu button routes remain reachable', async (t) => {
   await fs.writeFile(path.join(f.home, '.msb/autonomy/tasks.json'), JSON.stringify({ tasks: [{ id: 'scope-fixture', title: 'Fixture task', enabled: true }] }));
   const contract = JSON.parse(await fs.readFile(new URL('./fixtures/menu-callbacks-8e8ae21.json', import.meta.url), 'utf8'));
   const screens = await import('../src/telegram/screens.mjs');
-  const overlay = await import('../../../overlay/bot/ext/menu.mjs');
+  const overlay = await import('../../../.msb/bot/src/providers/menu.mjs');
   const callbacks = (v) => v.keyboard.inline_keyboard.flat().map((b) => b.callback_data).filter(Boolean);
   const state = { ...(await loadState()).state, permissionMode: 'auto', autonomyRights: false };
   await saveState(state);
@@ -486,7 +486,7 @@ test('restored Claude engine selector opens its token form without switching Cod
   const f = await fixture(t);
   for (const key of ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY', 'MSB_ANTHROPIC_API_KEY']) delete process.env[key];
   const before = (await loadState()).state.ccSessionId;
-  const { setPendingAuth, getPendingAuth } = await import('../../../overlay/bot/ext/auth.mjs');
+  const { setPendingAuth, getPendingAuth } = await import('../../../.msb/bot/src/providers/auth.mjs');
   setPendingAuth(42, 'cursor', 42);
   await f.callback('settings:engine:set:cc');
   assert.equal(getPendingAuth(42), null);
@@ -503,7 +503,7 @@ test('restored Claude engine selector opens its token form without switching Cod
 
 test('switching explicit forms clears incompatible secret input only', async (t) => {
   const f = await fixture(t);
-  const { setPendingAuth, getPendingAuth } = await import('../../../overlay/bot/ext/auth.mjs');
+  const { setPendingAuth, getPendingAuth } = await import('../../../.msb/bot/src/providers/auth.mjs');
   setPendingAuth(42, 'cursor', 42);
   await f.callback('settings:auth:switch-sub');
   assert.equal(getPendingAuth(42), null);
@@ -743,7 +743,7 @@ test('env parity: protected keys stay protected at both deletion steps', async t
 
 test('env parity: env list and old Cancel clear provider input in the overlay too', async t => {
   const f = await fixture(t);
-  const {setPendingAuth,getPendingAuth,clearPendingAuth}=await import('../../../overlay/bot/ext/auth.mjs');
+  const {setPendingAuth,getPendingAuth,clearPendingAuth}=await import('../../../.msb/bot/src/providers/auth.mjs');
   t.after(()=>clearPendingAuth(42));
   for(const data of ['settings:env','settings:env:cancel']) {
     setPendingAuth(42,'claude',42);

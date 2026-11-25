@@ -1,13 +1,13 @@
 /**
  * Manual pinned0.166 smoke: exact writer -> actual skills/list, owned HOME only.
  * Run: node this-file /absolute/codex SOURCE_SHA; no login/model/thread/config API.
- * [Writer](../../src/skills/install-writer.mjs), [RPC](../../../../overlay/bot/ext/codex-skills-rpc.mjs), [contract](../reference/parity-skills-contract.txt).
+ * [Writer](../../src/skills/install-writer.mjs), [RPC](../../../../.msb/bot/src/providers/codex-skills-rpc.mjs), [contract](../reference/parity-skills-contract.txt).
  * Caller supplies network isolation; this fixture makes no claim about opaque CLI internals.
  */
 import fs from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {execFileSync} from 'node:child_process';
 import {writeInstalledSkill} from '../../src/skills/install-writer.mjs';
 import {parseSkillPayload} from '../../src/skills/install-protocol.mjs';
-import {readCodexSkillList} from '../../../../overlay/bot/ext/codex-skills-rpc.mjs';
+import {readCodexSkillList} from '../../../../.msb/bot/src/providers/codex-skills-rpc.mjs';
 const [command,sourceCommit]=process.argv.slice(2);
 if(!command || !path.isAbsolute(command) || !/^[0-9a-f]{40}$/.test(sourceCommit || ''))throw Error('Pass an absolute pinned binary and full source SHA');
 const home=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'msb-native-skill-home-')));let result;

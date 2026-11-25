@@ -16,8 +16,8 @@ import { ensureDir, statePath } from './paths.mjs';
  * Вход: [Telegram](./telegram/bot.mjs), [agent](./agent/turn.mjs); записи только updateState.
  * Путь/profile → [paths](./paths.mjs), env CRUD → [env/store](./env/store.mjs).
  * Claude keys для доп. ботов: readonly inherit — [provider-env-inherit](../shared/provider-env-inherit.mjs).
- * Отдельные provider IDs/model/effort → [ext store](../../../overlay/bot/ext/store.mjs);
- * переключение бесед → [provider sessions](../../../overlay/bot/ext/provider-sessions.mjs).
+ * Отдельные provider IDs/model/effort → [ext store](../../../.msb/bot/src/providers/store.mjs);
+ * переключение бесед → [provider sessions](../../../.msb/bot/src/providers/provider-sessions.mjs).
  * Effort flag (без записи preference) → [Claude policy](./agent/effort.mjs).
  * removedNativeMcp хранит [удаления из профиля бота](./mcp/native-removal.mjs).
  * managedMcp хранит только [ссылки подключений](./mcp/managed.mjs).

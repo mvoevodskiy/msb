@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { envFilePath, setEnvKey, deleteEnvKey, readEnvMap } from '../src/env/store.mjs';
-import { writeEnvKey, botEnvPath } from '../../../overlay/bot/ext/env.mjs';
+import { writeEnvKey, botEnvPath } from '../../../.msb/bot/src/providers/env.mjs';
 
 async function home(t) {
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'msb-env-order-'));

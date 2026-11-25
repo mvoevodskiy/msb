@@ -6,7 +6,7 @@ import cp from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { syncBuiltinESMExports } from 'node:module';
-import {parseClaudeArgv,buildPrompt} from '../../../../overlay/bot/ext/adapters/parse-args.mjs';
+import {parseClaudeArgv,buildPrompt} from '../../../../.msb/bot/src/providers/adapters/parse-args.mjs';
 const [provider, mode, model = 'opus', effort = 'high', cliVersion = '2.1.154', envDescription, envName, envScenario] = process.argv.slice(2);
 const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-agent-options-'));
 for (const key of Object.keys(process.env)) delete process.env[key];

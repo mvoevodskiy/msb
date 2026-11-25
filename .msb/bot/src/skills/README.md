@@ -12,8 +12,8 @@ parser. Ошибки каталога/metadata пропускаются; сод�
 его контракт — `{ok,entries}` с name/description/fullPath/path/source/size/disabled/
 providerId. Codex не получает чужой Claude каталог при недоступном native reader.
 
-Codex metadata приходит через [overlay reader](../../../../overlay/bot/ext/codex-skills.mjs)
-и его [stdio transport](../../../../overlay/bot/ext/codex-skills-rpc.mjs), только
+Codex metadata приходит через [overlay reader](../../../../.msb/bot/src/providers/codex-skills.mjs)
+и его [stdio transport](../../../../.msb/bot/src/providers/codex-skills-rpc.mjs), только
 initialize/initialized/skills-list для captured cwd. Native enabled/scope и stat
 настоящего файла дают карточку; не требуется login или model turn ради списка.
 Неверный cwd/schema/CLI failure не подменяется пустым или Claude каталогом.

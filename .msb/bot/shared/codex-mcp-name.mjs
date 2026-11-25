@@ -1,7 +1,7 @@
 /**
  * Stable Codex server key for an enrollment owned by one bot. The user-facing
  * service name stays separate from the native table key and tool namespace.
- * [Launch](../../../overlay/bot/ext/codex-mcp-launch.mjs), [catalog](../src/mcp/managed.mjs),
+ * [Launch](../../../.msb/bot/src/providers/codex-mcp-launch.mjs), [catalog](../src/mcp/managed.mjs),
  * [native race regression](../tests/reference/mcp-native-0.166-transport.mjs).
  */
 import {createHash} from 'node:crypto';

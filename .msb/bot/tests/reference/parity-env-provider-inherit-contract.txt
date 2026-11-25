@@ -19,6 +19,6 @@ DASHSCOPE_API_KEY, OPENAI_COMPAT_API_KEY, OPENAI_COMPAT_BASE_URL.
 Потребители: overlay readEnvKey / providerConfigured; Claude hasClaudeAuth,
 spawn env, hasClaudeCreds, isSetupMode, savedPromptProvider.
 
-Проверки: overlay/bot/ext/tests/env.test.mjs (inherit/override/no-BOT_TOKEN),
+Проверки: .msb/bot/src/providers/tests/env.test.mjs (inherit/override/no-BOT_TOKEN),
 .msb/bot/tests/provider-env-inherit.test.mjs (Claude creds peek).
 Откат: удалить shared модуль и вернуть прежний readEnvKey / process-only Claude.

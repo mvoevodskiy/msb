@@ -1,5 +1,5 @@
 /**
- * The [saved Codex adapter](../../../../overlay/bot/ext/adapters/saved-codex.mjs)
+ * The [saved Codex adapter](../../../../.msb/bot/src/providers/adapters/saved-codex.mjs)
  * with real Linux Codex and a synthetic Responses service. The named case starts in
  * the [core runner](../../src/autonomy/prompt-turn.mjs). Run in network-none
  * Docker as described by [the saved task contract](../reference/parity-autonomy-contract.txt).
@@ -10,7 +10,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { runSavedCodexPrompt } from '../../../../overlay/bot/ext/adapters/saved-codex.mjs';
+import { runSavedCodexPrompt } from '../../../../.msb/bot/src/providers/adapters/saved-codex.mjs';
 import { savedPromptPlan } from '../../src/autonomy/prompt-policy.mjs';
 import { runSavedPrompt } from '../../src/autonomy/prompt-turn.mjs';
 import { saveState } from '../../src/state.mjs';

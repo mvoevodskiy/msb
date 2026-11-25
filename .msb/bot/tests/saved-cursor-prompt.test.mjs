@@ -14,8 +14,8 @@ import { createReminderDispatcher } from '../src/autonomy/reminder-dispatch.mjs'
 import { actionRoot } from '../src/paths.mjs';
 import { loadState, saveState } from '../src/state.mjs';
 import { fixture } from './helpers/menu-fixture.mjs';
-import { runSavedCursorPrompt } from '../../../overlay/bot/ext/adapters/saved-cursor.mjs';
-import { botEnvPath } from '../../../overlay/bot/ext/env.mjs';
+import { runSavedCursorPrompt } from '../../../.msb/bot/src/providers/adapters/saved-cursor.mjs';
+import { botEnvPath } from '../../../.msb/bot/src/providers/env.mjs';
 
 const owner = -100777;
 const now = Date.parse('2026-11-11T12:00:00.000Z');

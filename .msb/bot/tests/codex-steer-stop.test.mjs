@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runClaudeTurn } from '../src/agent/claude.mjs';
-import { loadStore } from '../../../overlay/bot/ext/store.mjs';
+import { loadStore } from '../../../.msb/bot/src/providers/store.mjs';
 
 const threadId = '01912345-1234-7123-8123-123456789abc';
-const shim = new URL('../../../overlay/bot/ext/shim/run-turn.mjs', import.meta.url);
-const networkGuard = new URL('../../../overlay/bot/ext/tests/reference/fixtures/network-deny.mjs', import.meta.url);
+const shim = new URL('../../../.msb/bot/src/providers/shim/run-turn.mjs', import.meta.url);
+const networkGuard = new URL('../../../.msb/bot/src/providers/tests/reference/fixtures/network-deny.mjs', import.meta.url);
 const peer = `#!${process.execPath}
 const fs = require('node:fs');
 const readline = require('node:readline');

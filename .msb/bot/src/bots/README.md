@@ -14,8 +14,8 @@
 
 `addBot` передаёт временный env-файл штатному ctl; `removeBot` запрещает удалять
 `default` и текущий бот. Overlay имеет отдельный совместимый constructor-маршрут:
-[local-ssh](../../../../overlay/bot/ext/README.md#локальный-ssh-и-управление-ботами).
+[local-ssh](../../../../.msb/bot/src/providers/README.md#локальный-ssh-и-управление-ботами).
 
 [menu-handlers](../../tests/menu-handlers.test.mjs) проверяет маршруты меню;
-[overlay local-ssh tests](../../../../overlay/bot/ext/tests/local-ssh.test.mjs) — свой backend с подставленным executor.
+[overlay local-ssh tests](../../../../.msb/bot/src/providers/tests/local-ssh.test.mjs) — свой backend с подставленным executor.
 Это не приёмка установки реального дополнительного бота через systemd.

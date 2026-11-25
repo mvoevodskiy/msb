@@ -38,9 +38,9 @@ class ReleaseTest(unittest.TestCase):
                 p.write_text('// fixture entry\n')
         self.write('.msb/bot/src/main.mjs', 'export const fixture = 1;\n')
         self.write('.msb/bot/shared/profile.cjs', 'exports.fixture = true;\n')
-        self.write('overlay/bot/ext/shim/bin/claude', '#!/bin/sh\nexit 0\n', 0o755)
+        self.write('.msb/bot/src/providers/shim/bin/claude', '#!/bin/sh\nexit 0\n', 0o755)
         self.write('.msb/bot/tests/example.test.mjs', '// fixture test\n')
-        self.write('overlay/bot/ext/tests/example.test.mjs', '// fixture test\n')
+        self.write('.msb/bot/src/providers/tests/example.test.mjs', '// fixture test\n')
         self.write('bootstrap/workspace-seed/SOUL.md', '# fixture seed identity\n')
         self.write('bootstrap/workspace-seed/memory/.gitkeep', '')
         self.write('usr-local-lib/msb-engine/client_markers.py', 'from client_fs import open_dir\n')
@@ -48,7 +48,6 @@ class ReleaseTest(unittest.TestCase):
         self.write('.msb/bot/vendor/deobfuscated.js', '// inert reference\n')
         self.write('tools/release/build.py', (TOOLS / 'build.py').read_text())
         self.write('tools/release/verify.py', '# fixture operator\n')
-        (self.repo / 'overlay/bot/shared').symlink_to('../../.msb/bot/shared')
         self.write('.msb/bots/default/.env', 'TOKEN=fixture-only-never-package\n')
         self.write('workspace/MEMORY.md', 'fixture user data\n')
         self.commit = self.commit_all()
@@ -81,8 +80,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(inventory(a / 'runtime'), inventory(b / 'runtime'))
         for row in release['files']:
             self.assertEqual((self.repo / row['source']).read_bytes(), (a / 'runtime' / row['target']).read_bytes())
-        self.assertEqual((a / 'runtime/bot/ext/shim/bin/claude').stat().st_mode & 0o777, 0o755)
-        self.assertTrue((a / 'checks/source/overlay/bot/shared').is_symlink())
+        self.assertEqual((a / 'runtime/bot/src/providers/shim/bin/claude').stat().st_mode & 0o777, 0o755)
         self.assertEqual(len(list((a / 'runtime').rglob('profile.cjs'))), 1)
         self.assertFalse(any(p.name in ['.env', 'MEMORY.md', 'auth.json'] for p in (a / 'runtime').rglob('*')))
         self.assertFalse(any('/tests/' in x for x in expected))
@@ -187,16 +185,16 @@ class ReleaseTest(unittest.TestCase):
         stage = self.export()
         live = self.root / 'live'
         shutil.copytree(stage / 'runtime', live)
-        shim = live / 'bot/ext/shim/bin/claude'
+        shim = live / 'bot/src/providers/shim/bin/claude'
         shim.chmod(0o644)
         value = plan(stage, live)
-        self.assertIn('bot/ext/shim/bin/claude', value['changes'])
+        self.assertIn('bot/src/providers/shim/bin/claude', value['changes'])
         owner = backup_code(live, self.root / 'backup', value)
         install_code(stage, live, value, owner, os.getuid(), os.getgid())
         self.assertEqual(shim.stat().st_mode & 0o777, 0o755)
         restore_code(live, self.root / 'backup')
         self.assertEqual(shim.stat().st_mode & 0o777, 0o644)
-        (stage / 'runtime/bot/ext/shim/bin/claude').chmod(0o644)
+        (stage / 'runtime/bot/src/providers/shim/bin/claude').chmod(0o644)
         with self.assertRaisesRegex(ValueError, 'Artifact drift'):
             validate_release(stage)
 

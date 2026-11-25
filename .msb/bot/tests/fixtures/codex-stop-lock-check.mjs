@@ -55,8 +55,8 @@ for (const overlay of [false, true]) {
   }
 }
 
-const auth = await import('../../../../overlay/bot/ext/auth.mjs');
-const localIp = await import('../../../../overlay/bot/ext/local-ssh.mjs');
+const auth = await import('../../../../.msb/bot/src/providers/auth.mjs');
+const localIp = await import('../../../../.msb/bot/src/providers/local-ssh.mjs');
 async function markPaused() {
   const marker = path.join(process.env.MSB_RUNTIME_ROOT, 'engine', 'sleep.default');
   await fs.mkdir(path.dirname(marker), { recursive: true });

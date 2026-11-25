@@ -10,8 +10,8 @@ import { randomUUID } from 'node:crypto';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { loadState, saveState } from '../src/state.mjs';
 import { createBot } from '../src/telegram/bot.mjs';
-import { setActive, loadStore } from '../../../overlay/bot/ext/store.mjs';
-import { syncExtAuthGate } from '../../../overlay/bot/ext/setup-bypass.mjs';
+import { setActive, loadStore } from '../../../.msb/bot/src/providers/store.mjs';
+import { syncExtAuthGate } from '../../../.msb/bot/src/providers/setup-bypass.mjs';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(predicate, label) {

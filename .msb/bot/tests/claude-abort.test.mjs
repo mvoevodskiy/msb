@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const execute = promisify(execFile);
 const harness = fileURLToPath(new URL('./fixtures/abort-harness.mjs', import.meta.url));
-const networkGuard = new URL('../../../overlay/bot/ext/tests/reference/fixtures/network-deny.mjs', import.meta.url).href;
+const networkGuard = new URL('../../../.msb/bot/src/providers/tests/reference/fixtures/network-deny.mjs', import.meta.url).href;
 
 async function runFixture(t, scenario) {
   const fixtureHome = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-abort-'));

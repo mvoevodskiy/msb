@@ -6,7 +6,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {createInterface} from 'node:readline';
-import {prepareCodexMcp} from '../../../../overlay/bot/ext/codex-mcp-launch.mjs';
+import {prepareCodexMcp} from '../../../../.msb/bot/src/providers/codex-mcp-launch.mjs';
 import {codexManagedMcpName} from '../../shared/codex-mcp-name.mjs';
 
 const binary=process.argv[2];

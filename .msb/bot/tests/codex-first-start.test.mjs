@@ -1,5 +1,5 @@
 /**
- * Fresh profile → real [overlay startup](../../../overlay/bot/ext/integration/startup.mjs)
+ * Fresh profile → real [overlay startup](../../../.msb/bot/src/providers/integration/startup.mjs)
  * and [Telegram ingress](../src/telegram/bot.mjs) → guarded introduction/handoff.
  * No injected provider state: the native login route owns selection in [state](../src/state.mjs).
  * Telegram transport and the [owned Codex executable](./fixtures/codex-first-start-cli.cjs) are synthetic.
@@ -47,7 +47,7 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   const bin = path.join(home, 'bin');
   const codex = path.join(bin, 'codex');
   const tmp = path.join(home, 'tmp');
-  const shim = fileURLToPath(new URL('../../../overlay/bot/ext/shim/bin/', import.meta.url));
+  const shim = fileURLToPath(new URL('../../../.msb/bot/src/providers/shim/bin/', import.meta.url));
   const previousEnv = { ...process.env };
   let bot, guardedSpawn;
   t.after(async () => {
@@ -80,8 +80,8 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   t.mock.method(globalThis, 'fetch', () => assert.fail('External fetch in first-run fixture'));
 
   // The actual overlay prepares the same grammY class that receives the updates.
-  const { prepare } = await import('../../../overlay/bot/ext/install.mjs');
-  const { storePath } = await import('../../../overlay/bot/ext/store.mjs');
+  const { prepare } = await import('../../../.msb/bot/src/providers/install.mjs');
+  const { storePath } = await import('../../../.msb/bot/src/providers/store.mjs');
   const { statePath } = await import('../src/paths.mjs');
   const stateFile = statePath();
   const providerFile = storePath();

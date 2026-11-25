@@ -28,7 +28,7 @@ bootstrap MSB/IIA names (profile/root/paths/owner), без запрета обы
 
 Проверки: [monitor-env](../../tests/monitor-env.test.mjs),
 [menu-handlers](../../tests/menu-handlers.test.mjs), [runtime-profile](../../tests/runtime-profile.test.mjs).
-Provider auth обвязки: [ext/env.mjs](../../../../overlay/bot/ext/env.mjs).
+Provider auth обвязки: [ext/env.mjs](../../../../.msb/bot/src/providers/env.mjs).
 Shared fallback для речи: [media/STT](../media/README.md).
 
 AI provider keys: дополнительные боты **читают** токены из `bots/default/.env`,
@@ -37,7 +37,7 @@ Override в своём `.env` / process сохраняется; CRUD и UI list 
 per-bot. [Контракт](../../tests/reference/parity-env-provider-inherit-contract.txt),
 [проверки](../../tests/provider-env-inherit.test.mjs).
 
-Set/delete и provider writer [ext/env](../../../../overlay/bot/ext/env.mjs)
+Set/delete и provider writer [ext/env](../../../../.msb/bot/src/providers/env.mjs)
 используют одну [process queue](../../shared/env-writes.mjs), как old xK.
 Target закреплён до ожидания; весь read/modify/rename/env update — внутри.
 Ошибка освобождает очередь. Это не lock внешних редакторов/других процессов.

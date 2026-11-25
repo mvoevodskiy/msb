@@ -1,11 +1,10 @@
 # Общий runtime profile
 
 [← Вход ядра](../src/main.mjs) · [Core](../OPEN-CORE.md) ·
-[Overlay](../../../overlay/bot/ext/README.md) · [Выпуск](../../../tools/release/README.md)
+[Overlay](../../../.msb/bot/src/providers/README.md) · [Выпуск](../../../tools/release/README.md)
 
-[profile.cjs](profile.cjs) — единственный resolver для ядра, overlay и entrypoints.
-В исходниках `overlay/bot/shared` — ссылка на этот каталог; release кладёт одну
-копию в `bot/shared`. Native auth paths профиль не переносит.
+[profile.cjs](profile.cjs) — единственный resolver для ядра и провайдеров.
+Release кладёт одну копию в `bot/shared`. Native auth paths профиль не переносит.
 
 | Профиль | Root по умолчанию | Env / Codex HTTP ID | OS-engine |
 |---|---|---|---|
@@ -26,7 +25,7 @@ HOME, bot ID и root разрешаются при вызове, default вып�
 | Потребитель | Следующий файл |
 |---|---|
 | Core paths / env | [src/paths.mjs](../src/paths.mjs), [env/store](../src/env/store.mjs) |
-| Overlay paths / auth env | [ext/paths](../../../overlay/bot/ext/paths.mjs), [ext/env](../../../overlay/bot/ext/env.mjs) |
+| Overlay paths / auth env | [ext/paths](../../../.msb/bot/src/providers/paths.mjs), [ext/env](../../../.msb/bot/src/providers/env.mjs) |
 | Защита от legacy vendor updater | `shouldSkipVendorUpdate` → [puller](../../puller.cjs), [sync](../../sync.cjs) |
 | Профиль экспортированного runtime | [release profile](../../../tools/release/profiles/jar1.json), [profile-smoke](../../../tools/release/profile-smoke.mjs) |
 

@@ -1,7 +1,7 @@
 /**
  * Captured bot/provider -> launch metadata and dedicated credential env.
  * [Registry](./managed.mjs), [core runner](../agent/turn.mjs), [CLI argv/env](../agent/claude.mjs),
- * [Codex projection](../../../../overlay/bot/ext/codex-mcp-launch.mjs).
+ * [Codex projection](../../../../.msb/bot/src/providers/codex-mcp-launch.mjs).
  * [Launch checks](../../tests/mcp-launch.test.mjs).
  */
 import fs from 'node:fs/promises';

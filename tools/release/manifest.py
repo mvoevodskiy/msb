@@ -5,10 +5,10 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 
-ROOT_FILES = {'puller.cjs', 'sync.cjs', 'bot/index.js', 'bot/run.mjs',
+ROOT_FILES = {'puller.cjs', 'sync.cjs', 'bot/index.js',
               'bot/package.json', 'bot/package-lock.json', 'bot/OPEN-CORE.md',
               'bot/runtime-profile.json', 'bot/release.json'}
-MANAGED_DIRS = ('bot/src', 'bot/ext', 'bot/shared')
+MANAGED_DIRS = ('bot/src', 'bot/shared')
 
 def digest(path):
     path = Path(path)

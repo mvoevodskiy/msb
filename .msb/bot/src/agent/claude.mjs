@@ -1,7 +1,7 @@
 /**
  * Запуск Claude Code CLI в режиме stream-json.
- * Контракт совместим с закрытым [msb/agent-cc] и overlay shim (PATH→claude).
- * Навигация: [Исполнение](./README.md), [provider shim](../../../../overlay/bot/ext/shim/run-turn.mjs).
+ * Контракт совместим с закрытым [msb/agent-cc]. Ход запускает [runner](../providers/shim/run-turn.mjs) напрямую.
+ * Навигация: [Исполнение](./README.md), [provider runner](../providers/shim/run-turn.mjs).
  * Managed MCP launch metadata comes from [turn preparation](../mcp/launch.mjs).
  * Native total_cost_usd is CLI metering; paid spend belongs to a verified billing source.
  * Terminal helper usage feeds [saved prompt accounting](../autonomy/prompt-turn.mjs).
@@ -18,7 +18,7 @@
  * Optional steer: overlay FD → [steer channel](./steer-channel.mjs);
  * Claude stdin stream-json → [steer support](./steer-support.mjs).
  * [envelope checks](../../tests/steer-envelope.test.mjs).
- * [Native-shim regression](../../../../overlay/bot/ext/tests/reference/provider-switch.test.mjs).
+ * [Native-shim regression](../../../../.msb/bot/src/providers/tests/reference/provider-switch.test.mjs).
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -34,6 +34,7 @@ import { createSteerChannel } from './steer-channel.mjs';
 import { usesSteerControlFd } from './steer-support.mjs';
 
 const DEFAULT_MAX_TURNS = 200;
+const TURN_RUNNER = fileURLToPath(new URL('../providers/shim/run-turn.mjs', import.meta.url));
 const DEFAULT_ALLOWED_TOOLS = 'Bash,WebSearch,WebFetch,Agent,Task,Workflow,Monitor,Skill,Read,Edit,Write,Glob,Grep';
 const PROMPT_FILE_THRESHOLD = 40 * 1024;
 
@@ -184,7 +185,7 @@ export async function runClaudeTurn(opts) {
   }
 
   console.error(
-    `[msb/agent-cc] Spawning: claude ${args.slice(0, 3).join(' ')}... (session=${(opts.sessionId || 'new').slice(0, 8)}, model=${opts.model || 'default'}, prompt=${promptBytes}B)`,
+    `[msb/agent-cc] Spawning turn runner ${args.slice(0, 3).join(' ')}... (session=${(opts.sessionId || 'new').slice(0, 8)}, model=${opts.model || 'default'}, prompt=${promptBytes}B)`,
   );
 
   // Readonly inherit from bots/default when this bot has no own Claude creds.
@@ -205,7 +206,7 @@ export async function runClaudeTurn(opts) {
       try { child?.stdin?.end(); } catch { /* already closed */ }
     };
     try {
-      child = spawn('claude', args, {
+      child = spawn(process.execPath, [TURN_RUNNER, ...args], {
         cwd,
         env: {
           ...(opts.isolated ? isolatedEnvironment() : process.env),

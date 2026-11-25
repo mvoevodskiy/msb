@@ -39,7 +39,7 @@ def verify(stage, dependencies, node='node'):
     for item in release['files']:
         if digest(source / item['source']) != item['sha256']:
             raise ValueError('Test snapshot is not byte-identical to release source: ' + item['source'])
-    for relative in ['.msb/bot/node_modules', 'overlay/bot/node_modules']:
+    for relative in ['.msb/bot/node_modules']:
         link = source / relative
         if link.exists() or link.is_symlink():
             if not link.is_symlink() or link.resolve() != dependencies:
@@ -71,8 +71,8 @@ def verify(stage, dependencies, node='node'):
             failures.append({'file': str(Path(file).relative_to(stage)), 'error': result.stderr})
     checks.append({'suite': 'syntax', 'exit_code': int(bool(failures)), 'files': len(syntax), 'failures': failures})
     for name, patterns in [('core', ['.msb/bot/tests/*.test.mjs']),
-                           ('overlay', ['overlay/bot/ext/tests/*.test.mjs']),
-                           ('reference', ['.msb/bot/tests/reference/*.test.mjs', 'overlay/bot/ext/tests/reference/*.test.mjs'])]:
+                           ('providers', ['.msb/bot/src/providers/tests/*.test.mjs']),
+                           ('reference', ['.msb/bot/tests/reference/*.test.mjs', '.msb/bot/src/providers/tests/reference/*.test.mjs'])]:
         files = [str(p.relative_to(source)) for pattern in patterns for p in sorted(source.glob(pattern))]
         if not files:
             raise ValueError('Empty required test suite: ' + name)

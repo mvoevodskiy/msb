@@ -175,7 +175,7 @@ async function nativeFixture(t, { ordinarySession = false, seed = false } = {}) 
   const providers = JSON.parse(await fs.readFile(f.storeFile, 'utf8'));
   await fs.writeFile(f.storeFile, JSON.stringify({ ...providers, sessions: { codex: ordinary } }));
   process.env.CODEX_HOME = 'native-profile';
-  const shim = fileURLToPath(new URL('../../../overlay/bot/ext/shim/bin/', import.meta.url));
+  const shim = fileURLToPath(new URL('../../../.msb/bot/src/providers/shim/bin/', import.meta.url));
   process.env.PATH = [shim, bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
   const fake = '#!' + process.execPath + '\n' + [
     'const fs = require("node:fs");',

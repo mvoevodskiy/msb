@@ -8,7 +8,7 @@ import { envScreen } from '../src/telegram/screens.mjs';
 import { loadState } from '../src/state.mjs';
 import { buildSystemPrompt } from '../src/agent/system-prompt.mjs';
 import { agentOptionsReport } from './helpers/agent-options.mjs';
-import { parseClaudeArgv,buildPrompt } from '../../../overlay/bot/ext/adapters/parse-args.mjs';
+import { parseClaudeArgv,buildPrompt } from '../../../.msb/bot/src/providers/adapters/parse-args.mjs';
 const SECRET='fixture-description-only-value-6c86';
 const DESC='Описание <личного> сервиса';
 const cancelButton = { text: '✖ Отмена', callback_data: 'settings:env:cancel' };

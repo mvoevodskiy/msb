@@ -9,7 +9,6 @@ import subprocess
 REPO = Path(__file__).resolve().parents[2]
 SINGLE = {
     '.msb/bot/index.js': 'bot/index.js',
-    'overlay/bot/run.mjs': 'bot/run.mjs',
     '.msb/bot/package.json': 'bot/package.json',
     '.msb/bot/package-lock.json': 'bot/package-lock.json',
     '.msb/bot/OPEN-CORE.md': 'bot/OPEN-CORE.md',
@@ -17,8 +16,8 @@ SINGLE = {
     '.msb/sync.cjs': 'sync.cjs',
     'tools/release/profiles/jar1.json': 'bot/runtime-profile.json',
 }
-TREES = {'.msb/bot/src/': 'bot/src/', '.msb/bot/shared/': 'bot/shared/', 'overlay/bot/ext/': 'bot/ext/'}
-CHECK_TREES = ('.msb/bot/tests/', 'overlay/bot/ext/tests/', 'bootstrap/workspace-seed/', 'tools/release/tests/')
+TREES = {'.msb/bot/src/': 'bot/src/', '.msb/bot/shared/': 'bot/shared/'}
+CHECK_TREES = ('.msb/bot/tests/', '.msb/bot/src/providers/tests/', 'bootstrap/workspace-seed/', 'tools/release/tests/')
 CHECK_FILES = {
     'usr-local-lib/msb-engine/client_markers.py',
     'usr-local-lib/msb-engine/client_fs.py',
@@ -68,21 +67,14 @@ def build(repo, ref, output):
     for source, mode, kind, oid in tracked(repo, commit):
         target = runtime_target(source)
         test_source = source in CHECK_FILES or source.startswith(CHECK_TREES)
-        shared_link = source == 'overlay/bot/shared'
         tool_source = source.startswith('tools/release/') and source.endswith(('.py', '.mjs')) and '/tests/' not in source
-        if not (target or test_source or shared_link or tool_source):
+        if not (target or test_source or tool_source):
             continue
         if kind != 'blob' or mode not in ['100644', '100755', '120000']:
             raise ValueError(f'Unsupported tracked object: {source}')
         content = git(repo, 'cat-file', 'blob', oid)
         if mode == '120000':
-            if not shared_link or content.decode() != '../../.msb/bot/shared':
-                raise ValueError(f'Unexpected source symlink: {source}')
-            link = output / 'checks/source' / source
-            link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(content.decode())
-            sources.append({'source': source, 'sha256': sha(content), 'symlink': content.decode()})
-            continue
+            raise ValueError(f'Unexpected source symlink: {source}')
         write_blob(output / 'checks/source' / source, content, mode)
         sources.append({'source': source, 'sha256': sha(content), 'mode': '0755' if mode == '100755' else '0644'})
         if tool_source:
@@ -115,8 +107,9 @@ def build(repo, ref, output):
         'excluded_data': ['.env', 'bots/', 'workspace/', 'sessions/', 'native auth', 'node_modules/'],
         'dependency_lock_sha256': sha((output / 'runtime/bot/package-lock.json').read_bytes())}
     body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
-    (output / 'release.json').write_text(body)
-    (output / 'runtime/bot/release.json').write_text(body)
+    for file in (output / 'release.json', output / 'runtime/bot/release.json'):
+        file.write_text(body)
+        file.chmod(0o644)
     return manifest
 
 def main():

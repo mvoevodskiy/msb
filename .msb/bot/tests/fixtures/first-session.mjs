@@ -41,8 +41,8 @@ globalThis.fetch = () => { throw Error('Network forbidden'); };
 const waitFor = async n => { for (let i = 0; i < 200; i++) { if (children.length >= n) return; await new Promise(r => setTimeout(r, 5)); } throw Error('Spawn timeout'); };
 let bot;
 try {
-  const { setActive, setSession, loadStore } = await import('../../../../overlay/bot/ext/store.mjs');
-  const { syncExtAuthGate } = await import('../../../../overlay/bot/ext/setup-bypass.mjs');
+  const { setActive, setSession, loadStore } = await import('../../../../.msb/bot/src/providers/store.mjs');
+  const { syncExtAuthGate } = await import('../../../../.msb/bot/src/providers/setup-bypass.mjs');
   const { runAgentTurn } = await import('../../src/agent/turn.mjs');
   const { Api } = await import('grammy');
   Api.prototype.setMyCommands = async () => true;
@@ -67,7 +67,7 @@ try {
   if (scenario === provider + '-menu-reset') await reset('menu:newtask');
   if (scenario === 'claude-model-reset') await (await import('../../src/telegram/actions.mjs')).applyModelFamily('sonnet');
   if (scenario === 'claude-permission-reset') await (await import('../../src/telegram/actions.mjs')).applyPermMode('control');
-  if (scenario.endsWith('-overlay-permission')) await (await import('../../../../overlay/bot/ext/integration/actions.mjs')).writeBotPermissionMode('control');
+  if (scenario.endsWith('-overlay-permission')) await (await import('../../../../.msb/bot/src/providers/integration/actions.mjs')).writeBotPermissionMode('control');
   if (!scenario.endsWith('-existing')) await select(other);
   if (scenario.endsWith('-other-reset')) await reset('/clear');
   if (scenario.endsWith('-roundtrip')) await select(provider);

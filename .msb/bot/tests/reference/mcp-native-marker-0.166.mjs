@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {stageCodexMcp} from '../../shared/codex-mcp-profile.mjs';
 import {codexManagedMcpName} from '../../shared/codex-mcp-name.mjs';
-import {prepareCodexMcp} from '../../../../overlay/bot/ext/codex-mcp-launch.mjs';
+import {prepareCodexMcp} from '../../../../.msb/bot/src/providers/codex-mcp-launch.mjs';
 
 const binary=process.argv[2];
 assert.ok(path.isAbsolute(binary));

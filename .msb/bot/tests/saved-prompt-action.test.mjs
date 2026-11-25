@@ -21,7 +21,7 @@ const owner = -100777;
 const action = (id, changes = {}) => ({ id, name: 'Сбор ' + id, enabled: true, runner: 'auto',
   trigger: { kind: 'interval', intervalMinutes: 60 }, task: { kind: 'prompt', prompt: 'Задание ' + id },
   capability: 'read', authority: { profile: 'standard' }, output: { format: 'tg-message', store: false }, ...changes });
-const shim = fileURLToPath(new URL('../../../overlay/bot/ext/shim/bin', import.meta.url));
+const shim = fileURLToPath(new URL('../../../.msb/bot/src/providers/shim/bin', import.meta.url));
 
 async function profile(t, actions, {
   state = {}, text = 'Отчёт задачи <данные>', hold = false, version = '2.1.154', helperEvents = [],

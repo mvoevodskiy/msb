@@ -1,6 +1,6 @@
 /**
  * Latest incoming UI read/view and ordered delivery per bot/chat; no profile/data I/O.
- * [Core router](../src/telegram/router.mjs) and [overlay admission](../../../overlay/bot/ext/integration/update-hook.mjs)
+ * [Core router](../src/telegram/router.mjs) and [overlay admission](../../../.msb/bot/src/providers/integration/update-hook.mjs)
  * share actual incoming-event scopes across awaits/detached continuations.
  * [Skills command](../src/telegram/bot.mjs) uses its real message, without synthetic callbacks.
  * Read observers/backoff may abort; an accepted Telegram edit drains before the next view.

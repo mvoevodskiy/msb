@@ -15,7 +15,7 @@ import { actionRoot, statePath } from '../src/paths.mjs';
 import { loadState, saveState } from '../src/state.mjs';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { stageCodexMcp } from '../shared/codex-mcp-profile.mjs';
-import { savedWorkspaceTools } from '../../../overlay/bot/ext/adapters/saved-workspace-tools.mjs';
+import { savedWorkspaceTools } from '../../../.msb/bot/src/providers/adapters/saved-workspace-tools.mjs';
 
 const now = Date.parse('2026-11-09T12:00:00.000Z');
 const owner = 42;

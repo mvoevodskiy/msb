@@ -53,7 +53,7 @@ agent_message + turn.failed + exit 1 для invalid_prompt и model_not_found.
 Границы ADD_MCP переиспользуются, чтобы вырезать в том числе незакрытый
 пакет с ключами из диагностического текста перед отправкой и записью.
 
-Проверки в overlay/bot/ext/tests/reference/provider-switch.test.mjs идут
+Проверки в .msb/bot/src/providers/tests/reference/provider-switch.test.mjs идут
 через обработчик Telegram, реальные процессы shim и синтетический Codex.
 Охватывают первый ID, продолжение, ошибку без текста, счётчик, несовпадение
 ID, сеть, переполнение, завершённые команды из модели, инертную диагностику

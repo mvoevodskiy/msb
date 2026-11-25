@@ -20,7 +20,7 @@ try {
  const {fixture}=await load('.msb/bot/tests/helpers/menu-fixture.mjs');
  const {runAgentTurn}=await load('.msb/bot/src/agent/turn.mjs');
  const {loadState,saveState,updateState}=await load('.msb/bot/src/state.mjs');
- const {switchProviderSession,currentSessionProvider}=await load('overlay/bot/ext/provider-sessions.mjs');
+ const {switchProviderSession,currentSessionProvider}=await load('.msb/bot/src/providers/provider-sessions.mjs');
  f=await fixture({after:fn=>cleanup.push(fn)},async request=>{const out=await runAgentTurn(request);results.push(out);return out;},{overlay:false});
  process.env.CLAUDE_CODE_OAUTH_TOKEN='fixture-race-auth';
  const root=path.join(path.dirname(f.workspace),'projects'),alpha=path.join(root,'alpha'),beta=path.join(root,'beta');

@@ -21,8 +21,8 @@ const fixtureHome = path.join(fixtureRoot, 'user');
 const fixtureCodex = path.join(fixtureRoot, 'codex');
 const fixtureWorkspace = path.join(fixtureRoot, 'workspace');
 const fixtureBin = path.join(fixtureRoot, 'bin');
-const { runCodexTurn } = await import(pathToFileURL(path.join(source, 'overlay/bot/ext/adapters/codex.mjs')));
-const { compactCodex, runCodexCompaction } = await import(pathToFileURL(path.join(source, 'overlay/bot/ext/compact-codex.mjs')));
+const { runCodexTurn } = await import(pathToFileURL(path.join(source, '.msb/bot/src/providers/adapters/codex.mjs')));
+const { compactCodex, runCodexCompaction } = await import(pathToFileURL(path.join(source, '.msb/bot/src/providers/compact-codex.mjs')));
 const fixtureToken = 'loopback-fixture-access';
 const jwt = 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({
   'https://api.openai.com/auth': { chatgpt_account_id: 'fixture-account' },

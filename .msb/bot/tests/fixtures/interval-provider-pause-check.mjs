@@ -16,8 +16,8 @@ mock.module(mod('.msb/bot/src/autonomy/openclaw-reminder-dispatch.mjs'),{namedEx
 mock.module(mod('.msb/bot/src/autonomy/reminder-dispatch.mjs'),{namedExports:{createReminderDispatcher:idle}});
 mock.module(mod('.msb/bot/src/autonomy/legacy-dispatch.mjs'),{namedExports:{dispatchLegacyTimers:async()=>{},admitLegacyTimerRuns:async()=>[]}});
 let fakeCodexBin;
-const ensure=await import(mod('overlay/bot/ext/ensure-cli.mjs'));
-mock.module(mod('overlay/bot/ext/ensure-cli.mjs'),{namedExports:{...ensure,ensureProviderCli:async provider=>{
+const ensure=await import(mod('.msb/bot/src/providers/ensure-cli.mjs'));
+mock.module(mod('.msb/bot/src/providers/ensure-cli.mjs'),{namedExports:{...ensure,ensureProviderCli:async provider=>{
   if(provider!=='codex'||!fakeCodexBin)throw Error('unexpected fixture CLI request');
   await fs.access(fakeCodexBin,fsConstants.X_OK);
   return {ok:true,bin:fakeCodexBin,skipped:true};
@@ -37,7 +37,7 @@ const {saveState,loadState,updateState,NO_STATE_WRITE}=await import(mod('.msb/bo
 const {statePath}=await import(mod('.msb/bot/src/paths.mjs'));
 const {withFileLock}=await import(mod('.msb/bot/shared/file-lock.mjs'));
 const {addTask,listTasks}=await import(mod('.msb/bot/src/autonomy/store.mjs'));
-const {setActive}=await import(mod('overlay/bot/ext/store.mjs'));
+const {setActive}=await import(mod('.msb/bot/src/providers/store.mjs'));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function until(fn,label){const end=Date.now()+6000;while(Date.now()<end){if(await fn())return;await delay(10);}throw Error('timeout '+label);}
 

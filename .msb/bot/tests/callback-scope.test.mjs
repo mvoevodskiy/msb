@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beginCallbackRender, runCallbackScope, stopCallbackRenders, drainCallbackTasks } from '../shared/callback-renders.mjs';
-import { editOrReply } from '../../../overlay/bot/ext/integration/shared.mjs';
+import { editOrReply } from '../../../.msb/bot/src/providers/integration/shared.mjs';
 
 function fixture(t) {
   const calls = [], bot = { api: {
