@@ -138,8 +138,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     return false;
   }
 
-  // Совмещённый экран: штатные Claude/OpenRouter/OpenClaw + CLI обвязки.
-  // На движке OpenClaw штатные «Подключения» не подменяем.
+  // Один список подключений. На движке OpenClaw этот экран не подменяем.
   if (data === 'settings:auth' || data === 'settings:conn' || data === 'ext:conn') {
     if (ccOnly()) return false;
     if ((await readEngine()) === 'oc') return false;

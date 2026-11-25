@@ -83,35 +83,17 @@ export async function buildConnMenu(env = process.env, home, back = BACK) {
   ];
 
   const rows = [];
-
-  // Штатное меню бандла — callback_data без префикса ext:, уходит в index.js.
-  rows.push([btn('—— Штатные ——', 'ext:conn:noop')]);
-  rows.push([
-    btn('👾 Claude · токен', 'settings:auth:switch-sub'),
-    btn('🌐 OpenRouter', 'settings:auth:openrouter'),
-  ]);
-  rows.push([
-    btn('🦞 OpenClaw', 'settings:engine:set:oc'),
-    btn('👾 Движок Claude', 'settings:engine:set:cc'),
-  ]);
-  rows.push([btn('❓ Штатная справка', 'settings:auth:help')]);
-
-  rows.push([btn('—— Обвязка (CLI) ——', 'ext:conn:noop')]);
-  for (const p of PROVIDERS) {
-    if (p.id === 'claude') {
-      // Claude уже в штатном блоке; в обвязке — только «сделать активным CLI-каналом».
-      const isActive = store.active === 'claude';
-      rows.push([
-        btn(isActive ? '👾 Claude CLI ✓' : '👾 Claude CLI', 'ext:conn:set:claude'),
-      ]);
-      continue;
-    }
+  const order = ['claude', 'codex', 'cursor', 'grok', 'qwen', 'openai'];
+  for (const id of order) {
+    const p = getProvider(id);
     const isActive = p.id === store.active;
     const has = !!configured[p.id];
     const row = [
       btn(providerButtonLabel(p, { active: isActive, configured: has }), `ext:conn:set:${p.id}`),
     ];
-    if (p.authViaNative) {
+    if (p.authViaStock) {
+      row.push(btn(has ? '🔑 Новый токен' : '🔑 Токен', 'settings:auth:switch-sub'));
+    } else if (p.authViaNative) {
       row.push(btn('🔐 Вход', `ext:auth:${p.id}`));
     } else if (p.authViaWizard || p.id === 'openai') {
       row.push(btn(has ? '⚙️ Заново' : '⚙️ Настроить', `ext:auth:${p.id}`));
@@ -120,6 +102,8 @@ export async function buildConnMenu(env = process.env, home, back = BACK) {
     }
     rows.push(row);
   }
+  rows.push([btn('🦞 OpenClaw', 'settings:engine:set:oc')]);
+  rows.push([btn('❓ Что выбрать', 'settings:auth:help')]);
   rows.push([btn('« Назад', back)]);
 
   return { text: lines.join('\n'), keyboard: keyboard(rows), active: store.active, configured };

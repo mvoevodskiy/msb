@@ -17,17 +17,19 @@ test('buildConnMenu marks active provider and lists CLI + openai-compat', async 
   assert.match(menu.text, /Codex/);
   assert.match(menu.text, /OpenAI-совместимый/);
   const flat = menu.keyboard.inline_keyboard.flat().map((b) => b.callback_data);
-  assert.ok(flat.includes('ext:conn:set:claude'));
-  assert.ok(flat.includes('ext:conn:set:cursor'));
-  assert.ok(flat.includes('ext:conn:set:codex'));
-  assert.ok(flat.includes('ext:conn:set:qwen'));
-  assert.ok(flat.includes('ext:conn:set:openai'));
-  assert.ok(flat.some((d) => d === 'ext:auth:cursor'));
+  assert.deepEqual(flat.filter((d) => d.startsWith('ext:conn:set:')), [
+    'ext:conn:set:claude', 'ext:conn:set:codex', 'ext:conn:set:cursor',
+    'ext:conn:set:grok', 'ext:conn:set:qwen', 'ext:conn:set:openai',
+  ]);
+  assert.ok(flat.includes('ext:auth:cursor'));
   assert.ok(flat.includes('ext:auth:openai'));
   assert.ok(flat.includes('settings:auth:switch-sub'));
-  assert.ok(flat.includes('settings:auth:openrouter'), 'штатный OpenRouter');
-  assert.ok(flat.includes('settings:engine:set:oc'), 'штатный OpenClaw');
-  assert.ok(flat.includes('settings:engine:set:cc'), 'штатный движок Claude');
+  assert.ok(flat.includes('settings:engine:set:oc'));
+  assert.ok(flat.includes('settings:auth:help'));
+  assert.ok(!flat.includes('ext:conn:noop'));
+  assert.ok(!flat.includes('settings:auth:openrouter'));
+  assert.ok(!flat.includes('settings:engine:set:cc'));
+  assert.ok(menu.keyboard.inline_keyboard.every((row) => row.every((b) => !/Штатн|Обвязка/.test(b.text))));
   assert.ok(flat.includes('menu:settings'), 'Назад из подключений → настройки');
   assert.ok(!flat.includes('menu:agent'), 'Назад не должен вести в Агент/Модель');
 });
