@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { setTimeout } from 'node:timers/promises';
 import { loadState, saveState } from '../src/state.mjs';
+import { readPrivateTopicSessionId } from '../src/sessions/private-topic.mjs';
 import { loadStore, setSession } from '../../../overlay/bot/ext/store.mjs';
 import { switchProviderSession } from '../../../overlay/bot/ext/provider-sessions.mjs';
 
@@ -148,4 +149,25 @@ test('an empty owner profile leaves bootstrap and the first primary slot untouch
   assert.equal(state.pendingCcSessionStarts, undefined);
   assert.equal(state.sessionHistory, undefined);
   assert.equal((await loadStore(f.env)).sessions.codex, f.stale);
+});
+
+test('topic status shows only the resumable native ID without reserving or updating state', async t => {
+  const f = await fixture(t);
+  await f.turn(22, 'in this project');
+  const { state, file } = await loadState(f.env);
+  const before = await fs.readFile(file, 'utf8'), snapshot = structuredClone(state);
+  const address = { chatId: 42, threadId: 22 };
+  const id = state.privateTopics.topics[22].codexSession.sessionId;
+  assert.equal(await readPrivateTopicSessionId(state, address, f.env), id);
+  for (const changed of [{ ...state, extAuthBypass: undefined }, { ...state, activeProject: undefined },
+    { ...state, activeProject: 'missing' }, { ...state, ccSessionId: id }, { ...state, privateTopicPilot: false }]) {
+    assert.equal(await readPrivateTopicSessionId(changed, address, f.env), undefined);
+  }
+  assert.equal(await readPrivateTopicSessionId(state, address, { ...f.env, CODEX_HOME: 'another-profile' }), undefined);
+  assert.equal(await readPrivateTopicSessionId(state, address, { ...f.env, JARVIS_CC_ONLY: '1' }), undefined);
+  assert.equal(await readPrivateTopicSessionId(state, { chatId: 42, threadId: 11 }, f.env), undefined);
+  await fs.rename(f.env.CODEX_HOME, path.join(f.home, 'previous-profile'));
+  assert.equal(await readPrivateTopicSessionId(state, address, f.env), undefined);
+  assert.deepEqual(state, snapshot);
+  assert.equal(await fs.readFile(file, 'utf8'), before);
 });

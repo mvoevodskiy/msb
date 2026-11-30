@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { resolveCodexProfileDir } from '../../shared/codex-profile.mjs';
 import { isProviderSession } from '../../shared/session-starts.mjs';
+import { isCodexSelected } from '../engines/codex-active.mjs';
 import { resolveProjectCwd } from '../projects/paths.mjs';
 import { rememberCodexUsageSession } from './codex-usage-sessions.mjs';
 
@@ -30,19 +31,35 @@ function belongsElsewhere(state, threadId, sessionId) {
       id !== String(threadId) && row?.codexSession?.sessionId === sessionId);
 }
 
-export async function reservePrivateTopicTurn(state, address, env, workspace) {
+async function resolveTopicSession(state, address, env, workspace) {
   const cwd = await fs.realpath(await resolveProjectCwd(state, env, workspace));
   const selectedProfile = resolveCodexProfileDir(cwd, env);
-  const profileDir = await fs.realpath(selectedProfile).catch(error => {
-    if (error.code === 'ENOENT') return selectedProfile;
+  const existingProfile = await fs.realpath(selectedProfile).catch(error => {
+    if (error.code === 'ENOENT') return undefined;
     throw error;
   });
   const row = state.privateTopics.topics[address.threadId], saved = row.codexSession;
-  const sessionId = saved?.cwd === cwd && saved.profileDir === profileDir && isProviderSession(saved.sessionId, 'codex') &&
+  const sessionId = existingProfile && saved?.cwd === cwd && saved.profileDir === existingProfile && isProviderSession(saved.sessionId, 'codex') &&
     !belongsElsewhere(state, address.threadId, saved.sessionId) ? saved.sessionId : undefined;
+  return { cwd, profileDir: existingProfile ?? selectedProfile, sessionId };
+}
+
+/** Read-only /status lookup. Display only the ID that the next topic turn could resume. */
+export async function readPrivateTopicSessionId(state, address, env = process.env) {
+  if (privateTopicRoute(state, address) !== 'separate' || !isCodexSelected(state) ||
+      env.JARVIS_CC_ONLY === '1' || !state.privateTopics.topics[address.threadId].codexSession) return undefined;
+  try {
+    return (await resolveTopicSession(state, address, env)).sessionId;
+  } catch {
+    return undefined; // A missing or inaccessible project/profile has no verifiable current ID.
+  }
+}
+
+export async function reservePrivateTopicTurn(state, address, env, workspace) {
+  const scope = await resolveTopicSession(state, address, env, workspace);
   const token = randomUUID();
-  row.pendingCodexTurn = token;
-  return { chatId: address.chatId, threadId: address.threadId, token, sessionId, cwd, profileDir, project: state.activeProject };
+  state.privateTopics.topics[address.threadId].pendingCodexTurn = token;
+  return { chatId: address.chatId, threadId: address.threadId, token, ...scope, project: state.activeProject };
 }
 
 export function privateTopicTurnCurrent(state, turn) {
