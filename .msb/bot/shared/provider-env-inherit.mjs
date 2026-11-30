@@ -121,7 +121,7 @@ export async function* providerEnvLayers(keys, env = process.env, home = env.HOM
   yield selectedValues(keys, key => fileValue(root, key));
 }
 
-function* peekProviderEnvLayers(keys, env, home, extraKeys = []) {
+function* peekProviderEnvLayers(keys, env, home, extraKeys = [], { ownedRoot = false } = {}) {
   const selected = [...keys, ...extraKeys];
   yield { scope: 'process', values: selectedValues(selected, key => processValue(key, env)) };
   const current = peekFileValues(botEnvFilePath(env, home));
@@ -133,7 +133,9 @@ function* peekProviderEnvLayers(keys, env, home, extraKeys = []) {
     }
   }
   const root = peekFileValues(rootEnvFilePath(env, home));
-  yield { scope: 'root', values: selectedValues(selected, key => fileValue(root, key)) };
+  if (!ownedRoot || sameServiceOwner(env, current, root)) {
+    yield { scope: 'root', values: selectedValues(selected, key => fileValue(root, key)) };
+  }
 }
 
 export async function readEnvKeyChain(key, env = process.env, home) {
@@ -176,6 +178,25 @@ export function resolveClaudeCreds(env = process.env, home = env.HOME || os.home
     }
   }
   return { oauth: '', anthropic: '', ok: false };
+}
+
+/** Only subscription OAuth may be added to the isolated Claude environment. */
+export function resolveSavedClaudeOAuth(env = process.env, home = env.HOME || os.homedir()) {
+  const oauthKey = 'CLAUDE_CODE_OAUTH_TOKEN';
+  if (env[oauthKey]?.trim()) return env[oauthKey];
+  const apiKeys = ['ANTHROPIC_API_KEY', 'MSB_ANTHROPIC_API_KEY', 'IIA_ANTHROPIC_API_KEY'];
+  const settings = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN'];
+  if ([...apiKeys, ...settings].some(key => env[key])) return '';
+  for (const { scope, values } of peekProviderEnvLayers([oauthKey, ...apiKeys], env, home, settings, { ownedRoot: true })) {
+    if (scope === 'process') continue;
+    if ([...apiKeys, ...settings].some(key => values.get(key))) {
+      if (scope === 'current') return '';
+      continue;
+    }
+    const oauth = values.get(oauthKey);
+    if (oauth) return oauth;
+  }
+  return '';
 }
 
 /** Qwen's primary and DashScope spellings are aliases at each layer. */
