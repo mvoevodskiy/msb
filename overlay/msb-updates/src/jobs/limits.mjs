@@ -10,7 +10,12 @@ export function backupRetention(backups) {
   if (!backups) return null;
   const min = backups.keep_min ?? backups.keep;
   const max = backups.keep_max ?? backups.keep;
-  return { min: Number(min), max: Number(max) };
+  const every = Number(backups.every_days);
+  return {
+    min: Number(min),
+    max: Number(max),
+    every_days: Number.isInteger(every) && every > 0 ? every : null,
+  };
 }
 
 export function vmSize(numbers) {

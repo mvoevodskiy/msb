@@ -15,6 +15,8 @@ import { assertRuntimeConfig, readConfig } from './config.mjs';
 import { startHeartbeat } from './heartbeat.mjs';
 import { startScheduler } from './autonomy/scheduler.mjs';
 import { startMonitorScheduler } from './monitor/scheduler.mjs';
+import { startBackupScheduler } from './backup/schedule.mjs';
+import { runBackup } from './backup/run.mjs';
 import { createBot, runPolling } from './telegram/bot.mjs';
 import { ensureDir, botRoot, sessionDir, autonomyDir } from './paths.mjs';
 import { restoreProjectState } from './projects/restore.mjs';
@@ -46,6 +48,7 @@ export async function main() {
     api: bot.api,
     adminId: cfg.adminId,
   });
+  const backups = startBackupScheduler({ run: runBackup });
 
   let shuttingDown = false;
   const shutdown = async (sig) => {
@@ -53,6 +56,7 @@ export async function main() {
     shuttingDown = true;
     const savedDispatch = scheduler.stop();
     monitor.stop();
+    backups.stop();
     console.error(`[msb/open] ${sig} — shutting down`);
     try {
       await bot.stop();

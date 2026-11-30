@@ -133,6 +133,21 @@ export async function listGdriveCopies({ creds, kind, fetch: fetchImpl = globalT
   }) || [];
 }
 
+export async function deleteGdriveCopy({ creds, kind, stamp, fetch: fetchImpl = globalThis.fetch }) {
+  assertStamp(stamp);
+  const { token, folder } = await kindFolder(creds, kind, fetchImpl);
+  if (!token || !folder) return false;
+  const found = await api(fetchImpl, token, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({
+    q: `name = '${stamp}.tar.gz' and '${folder}' in parents and trashed = false`,
+    fields: 'files(id,name)',
+    pageSize: '1',
+  })}`);
+  const file = (await found.json()).files?.[0];
+  if (!file?.id || file.name !== `${stamp}.tar.gz` || !/^[A-Za-z0-9_-]+$/.test(file.id)) return false;
+  await api(fetchImpl, token, `https://www.googleapis.com/drive/v3/files/${file.id}`, { method: 'DELETE' });
+  return true;
+}
+
 export async function downloadGdrive({ creds, kind, stamp, file, fetch: fetchImpl = globalThis.fetch }) {
   assertStamp(stamp);
   const { token, folder } = await kindFolder(creds, kind, fetchImpl);

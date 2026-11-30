@@ -23,8 +23,8 @@ test('machine size, projects and backup copies are read from the config on the n
   assert.equal(withinProjectLimit(5, before.tariffs.start), true);
   assert.equal(withinProjectLimit(6, before.tariffs.start), false);
   assert.equal(withinProjectLimit(99, before.tariffs.max), true);
-  assert.deepEqual(backupRetention(before.tariffs.full.backups), { min: 3, max: 3 });
-  assert.deepEqual(backupRetention(before.tariffs.max.backups), { min: 3, max: 5 });
+  assert.deepEqual(backupRetention(before.tariffs.full.backups), { min: 3, max: 3, every_days: 5 });
+  assert.deepEqual(backupRetention(before.tariffs.max.backups), { min: 3, max: 5, every_days: 1 });
   await jobs.writeNumbers({ vm: { disk_gb: 40 }, tariffs: { start: { projects_max: 2 } } });
   const after = await jobs.readNumbers();
   assert.equal(after.vm.memory_mb, 4096);
@@ -76,7 +76,7 @@ test('manual tariff activation is the same job as the automatic one', async () =
   assert.equal(during.limits.file_max_mb, 50);
   assert.equal(during.limits.projects_max, null);
   assert.equal(during.limits.bots_max, 7);
-  assert.deepEqual(during.limits.backups, { min: 3, max: 3 });
+  assert.deepEqual(during.limits.backups, { min: 3, max: 3, every_days: 5 });
   await jobs.writeNumbers({ tariffs: { full: { file_max_mb: 80 } } });
   const changed = await jobs.viewByToken(issued.token, new Date('2026-12-01T00:00:00Z'));
   assert.equal(changed.limits.file_max_mb, 80);

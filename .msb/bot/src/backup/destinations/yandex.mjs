@@ -79,6 +79,18 @@ export async function listYandexCopies({ token, kind, fetch: fetchImpl = globalT
   });
 }
 
+export async function deleteYandexCopy({ token, kind, stamp, fetch: fetchImpl = globalThis.fetch }) {
+  assertKind(kind);
+  assertStamp(stamp);
+  const remote = `disk:/MSB-backups/${kind}/${stamp}.tar.gz`;
+  const response = await yandex(fetchImpl, token, `${API}/resources?${new URLSearchParams({ path: remote, permanently: 'true' })}`, { method: 'DELETE' });
+  if (response.status === 404) return false;
+  if (!response.ok && response.status !== 202 && response.status !== 204) {
+    throw new Error('Не удалось удалить лишнюю копию на Яндекс.Диске');
+  }
+  return true;
+}
+
 export async function downloadYandex({ token, kind, stamp, file, fetch: fetchImpl = globalThis.fetch }) {
   assertKind(kind);
   assertStamp(stamp);

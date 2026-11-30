@@ -1,6 +1,7 @@
 /**
  * Один запуск: собрать выбранный набор и отдать его в выбранное хранилище.
  * Локально набор остаётся каталогом ~/backups/<kind>/. Облако получает отдельный архив того же kind.
+ * Лишние облачные архивы этого набора снимаются по числу тарифа. Локальные 14 копий не трогаются.
  * Диалог: [route](../telegram/routes/backup.mjs). Проверка: [backup-snapshot](../../tests/backup-snapshot.test.mjs).
  */
 import { execFile } from 'node:child_process';
@@ -8,6 +9,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { destinationById } from './destinations.mjs';
+import { pruneRemoteCopies } from './schedule.mjs';
+import { readPortalLimits } from '../providers/update/limits.mjs';
 import { downloadGdrive, listGdriveCopies } from './destinations/gdrive.mjs';
 import { downloadYandex, listYandexCopies } from './destinations/yandex.mjs';
 import { KIND_IDS, KIND_TITLE, STORAGE_TITLE, assertKind, backupsRoot } from './kinds.mjs';
@@ -43,7 +46,11 @@ export async function runBackup({ kind, env = process.env, fetch, now }) {
   try {
     if (dest.id === 'local') return { ok: true, ...(await dest.store(snap, { env })) };
     archive = await pack(snap.dir, path.join(path.dirname(snap.dir), `${snap.stamp}-${kind}.tar.gz`));
-    return { ok: true, ...(await dest.store(snap, { env, cfg, fetch, archive })) };
+    const stored = await dest.store(snap, { env, cfg, fetch, archive });
+    let limits = null;
+    try { limits = await readPortalLimits(env, fetch); } catch { limits = null; }
+    if (limits?.backups) await pruneRemoteCopies({ storage: dest.id, kind, cfg, fetch, limits });
+    return { ok: true, ...stored };
   } catch (err) {
     await fs.rm(snap.dir, { recursive: true, force: true });
     throw err;
