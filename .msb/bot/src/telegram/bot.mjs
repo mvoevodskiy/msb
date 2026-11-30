@@ -82,7 +82,7 @@ import { adminGuard, hasCodexSetup, isAdmin, isSetupMode } from './auth.mjs';
 import { HELP_CC, HELP_OC, commandsForEngine } from './commands.mjs';
 import { handleCallback } from './router.mjs';
 import { privateTopicMenu } from './private-topic-menu.mjs';
-import { isOwnerPrivate, messageThread } from './private-topics.mjs';
+import { isOwnerPrivate, messageThread, topicLink } from './private-topics.mjs';
 import { costScreen, hubScreen, monitorScreen, setupScreen, settingsScreen } from './screens.mjs';
 import { SPEND_PAUSED } from '../billing/owner-spend.mjs';
 import { createEngineSleep } from '../engines/sleep.mjs';
@@ -939,6 +939,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       const telemetry = out.ok || out.partialReply ? {
         elapsedMs: performance.now() - startedAt, costUsd: result?.costUsd,
         context: out.partialReply ? out.partialReply.context : result?.context,
+        primaryTopic: telegramTopic?.threadId === 1 ? topicLink(privateProfile, privateProfile?.primaryThreadId) : null,
       } : {};
       const plan = parsePlanResponse(replyText);
       const cleanText = restoreText(plan?.cleanText ?? replyText);

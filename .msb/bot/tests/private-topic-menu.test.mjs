@@ -128,6 +128,32 @@ test('a group /start leaves the owner’s registered private topics isolated', a
   assert.equal(state.ccSessionId, ownerSession);
 });
 
+test('General identifies the primary session while replies stay at their original Telegram destinations', async t => {
+  const f = await pilot(t, async ({telegramTopic}) => ({ ok: true, text: `Ответ из теста ${telegramTopic.threadId}` }));
+  const send = f.api.sendMessage;
+  function replyFrom(threadId) {
+    const {promise, resolve} = Promise.withResolvers();
+    f.api.sendMessage = async (chatId, text, options, signal) => {
+      const sent = await send(chatId, text, options, signal);
+      if (text.includes(`Ответ из теста ${threadId}`)) resolve({text, options});
+      return sent;
+    };
+    return f.send('Обычное поручение', threadId).then(() => promise);
+  }
+  const notice = /Сессия: <a href="https:\/\/t\.me\/PilotDemoBot\/101">Север<\/a> · ответ в общей ленте/;
+  assert.doesNotMatch((await replyFrom(1)).text, notice, 'a bot with one chat has no alias');
+  await setUp(f);
+
+  const general = await replyFrom(1);
+  assert.match(general.text, notice);
+  assert.equal(general.options.message_thread_id, undefined);
+  for (const threadId of [101, 102]) {
+    const reply = await replyFrom(threadId);
+    assert.doesNotMatch(reply.text, notice);
+    assert.equal(reply.options.message_thread_id, threadId);
+  }
+});
+
 test('a pending plan comment in each topic consumes only its own reply', async () => {
   const calls=[];
   const p=createPlanActions({enqueue:(ctx,text)=>calls.push([ctx.message.message_thread_id,text])});

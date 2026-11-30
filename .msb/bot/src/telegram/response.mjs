@@ -143,7 +143,7 @@ export function renderResponseHtml(value) {
   return html + stack.reverse().map((name) => `</${name}>`).join('');
 }
 
-export function formatTurnFooter({ elapsedMs, costUsd, context } = {}) {
+export function formatTurnFooter({ elapsedMs, costUsd, context, primaryTopic } = {}) {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return '';
   const parts = [`⏱ ${(elapsedMs / 1000).toFixed(1)}s`];
   if (Number.isFinite(costUsd) && costUsd >= 0.001) parts.push(`$${costUsd.toFixed(3)}`);
@@ -156,7 +156,8 @@ export function formatTurnFooter({ elapsedMs, costUsd, context } = {}) {
       parts.push(`${dots} ${percent}%`);
     }
   }
-  return `\n\n<blockquote>${parts.join(' · ')}</blockquote>`;
+  const route = primaryTopic ? `\nСессия: <a href="${escape(primaryTopic.url).replaceAll('"', '&quot;')}">${escape(primaryTopic.text)}</a> · ответ в общей ленте` : '';
+  return `\n\n<blockquote>${parts.join(' · ')}${route}</blockquote>`;
 }
 
 /** Encoded HTML -> visible UTF16 units for Telegram's after-entities text budget. */

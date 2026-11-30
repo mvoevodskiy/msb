@@ -42,10 +42,19 @@ function settingsOf(me) {
   return Object.fromEntries(settingsKeys.map(key => [key, me[key] === true]));
 }
 
+export function topicLink(profile, id) {
+  const threadId = Number(id);
+  const name = profile?.topics?.[threadId]?.name;
+  if (!name || !Number.isSafeInteger(threadId) || threadId <= 1 || !/^[A-Za-z0-9_]+$/.test(profile.username || '')) return null;
+  return { text: name, url: `https://t.me/${profile.username}/${threadId}` };
+}
+
 export function topicLinks(profile, showArchive = false) {
-  const rows = Object.entries(profile?.topics || {}).map(([id, topic]) => [
-    { text: topic.name, url: 'https://t.me/' + profile.username + '/' + id },
-  ]);
+  const rows = [];
+  for (const id of Object.keys(profile?.topics || {})) {
+    const link = topicLink(profile, id);
+    if (link) rows.push([link]);
+  }
   rows.push([{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }]);
   if (showArchive) rows.push([{ text: 'Архив сессий', callback_data: 'topics:archive' }]);
   if (profile?.request) rows.push([{ text: 'Продолжить создание', callback_data: 'topics:continue' }]);
