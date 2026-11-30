@@ -21,12 +21,13 @@ export function createMemoryStore() {
 
   function tx() {
     return {
-      async ensureClient({ tgUserId, username, name }) {
-        let row = state.clients.find((item) => item.tg_user_id === Number(tgUserId));
+      async ensureClient({ tgUserId, username, name, channel = 'telegram' }) {
+        let row = state.clients.find((item) => item.channel === channel && item.tg_user_id === Number(tgUserId));
         if (!row) {
           row = {
             id: randomUUID(),
             tg_user_id: Number(tgUserId),
+            channel,
             username: username || null,
             name: name || null,
           };
@@ -56,13 +57,16 @@ export function createMemoryStore() {
       async getInstallation(id) {
         return copy(state.installations.find((item) => item.id === id) || null);
       },
-      async getOpenTicket(tgUserId) {
-        return copy(state.tickets.find((item) => item.tg_user_id === Number(tgUserId) && item.status === 'open') || null);
+      async getOpenTicket(tgUserId, channel = 'telegram') {
+        return copy(state.tickets.find((item) => (
+          item.channel === channel && item.tg_user_id === Number(tgUserId) && item.status === 'open'
+        )) || null);
       },
       async insertTicket(fields) {
         const row = {
           id: randomUUID(),
           tg_user_id: Number(fields.tgUserId),
+          channel: fields.channel || 'telegram',
           client_id: fields.clientId,
           installation_id: fields.installationId,
           source: fields.source,
@@ -120,7 +124,11 @@ export function createMemoryStore() {
         if (!row) return null;
         row.status = 'processing';
         const ticket = state.tickets.find((item) => item.id === row.ticket_id);
-        return { ...copy(row), tg_user_id: ticket?.tg_user_id ?? null };
+        return {
+          ...copy(row),
+          tg_user_id: ticket?.tg_user_id ?? null,
+          channel: ticket?.channel || 'telegram',
+        };
       },
       async finishOutbox(id, status) {
         const row = state.outbox.find((item) => item.id === id && item.status === 'processing');

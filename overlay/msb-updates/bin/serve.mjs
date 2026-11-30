@@ -16,6 +16,7 @@ import { createTicketService } from '../src/portal/ticket-service.mjs';
 import { createBackupService } from '../src/portal/backups.mjs';
 import { createInstallationOps } from '../src/portal/installation-ops.mjs';
 import { createSupportBot } from '../src/bot/support.mjs';
+import { createMaxSupport } from '../src/bot/max-support.mjs';
 import { ensureDir } from '../src/util.mjs';
 import { createJobService } from '../src/jobs/service.mjs';
 import { collectDue } from '../src/jobs/clock.mjs';
@@ -77,9 +78,19 @@ const ctx = { config, auth, releases, intents, worker, clients, secretBox, porta
 const botApp = createInstallerBot(ctx);
 if (botApp) ctx.botHandleUpdate = botApp.handleUpdate;
 const supportBot = createSupportBot(ctx);
-if (supportBot) {
-  ctx.supportHandleUpdate = supportBot.handleUpdate;
-  if (tickets) setInterval(() => { tickets.deliverNext((row) => supportBot.send(row)).catch(() => {}); }, 1000);
+const maxSupport = createMaxSupport(ctx);
+if (supportBot) ctx.supportHandleUpdate = supportBot.handleUpdate;
+if (tickets && (supportBot || maxSupport)) {
+  setInterval(() => {
+    tickets.deliverNext(async (row) => {
+      if (row.channel === 'max') {
+        if (!maxSupport) throw Object.assign(new Error('max_off'), { code: 'max_off' });
+        return maxSupport.send(row);
+      }
+      if (!supportBot) throw Object.assign(new Error('support_off'), { code: 'support_off' });
+      return supportBot.send(row);
+    }).catch(() => {});
+  }, 1000);
 }
 
 const server = createServer(ctx);
@@ -92,4 +103,5 @@ server.listen(config.port, '0.0.0.0', () => {
 const starts = [];
 if (botApp) starts.push(botApp.start());
 if (supportBot) starts.push(supportBot.start());
+if (maxSupport) starts.push(maxSupport.start());
 if (starts.length) await Promise.all(starts);

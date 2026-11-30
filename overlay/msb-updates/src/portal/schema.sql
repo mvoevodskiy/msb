@@ -59,10 +59,17 @@ CREATE TABLE IF NOT EXISTS installation_capabilities (
 
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS tg_user_id bigint;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS case_revision integer NOT NULL DEFAULT 0;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'telegram';
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'telegram';
 ALTER TABLE outbox ADD COLUMN IF NOT EXISTS operation_id text;
+ALTER TABLE clients DROP CONSTRAINT IF EXISTS clients_tg_user_id_key;
 
-CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_open_tg
-  ON tickets (tg_user_id)
+CREATE UNIQUE INDEX IF NOT EXISTS clients_channel_user
+  ON clients (channel, tg_user_id);
+
+DROP INDEX IF EXISTS tickets_one_open_tg;
+CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_open_channel
+  ON tickets (channel, tg_user_id)
   WHERE status = 'open' AND tg_user_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS outbox_operation

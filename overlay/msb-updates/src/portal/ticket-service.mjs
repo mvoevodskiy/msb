@@ -1,5 +1,5 @@
 // Правила тикета поверх хранилища.
-// Вход: человек, текст, источник bot|web, установка если есть.
+// Вход: человек, текст, источник bot|web|max, установка если есть.
 // Выход: открытый тикет, сообщение, очередь отправки.
 // Закрытие не меняет статус установки. Неизвестный исход отправки не ставится в повтор.
 // Проверка: tests/tickets.test.mjs. Бот: src/bot/support.mjs. Страница: src/crm/http.mjs.
@@ -15,21 +15,27 @@ function checkText(text) {
   return body;
 }
 
+function channelOf(source) {
+  return source === 'max' ? 'max' : 'telegram';
+}
+
 async function acceptOnce(store, input) {
   const body = checkText(input.text);
-  if (input.source !== 'bot' && input.source !== 'web') throw coded('bad_source');
+  if (input.source !== 'bot' && input.source !== 'web' && input.source !== 'max') throw coded('bad_source');
+  const channel = channelOf(input.source);
   return store.transaction(async (tx) => {
     const client = await tx.ensureClient({
       tgUserId: input.tgUserId,
       username: input.username || null,
       name: input.name || null,
+      channel,
     });
     let installationId = null;
     if (input.installation?.id) {
       await tx.ensureInstallation(input.installation, client.id);
       installationId = input.installation.id;
     }
-    let ticket = await tx.getOpenTicket(input.tgUserId);
+    let ticket = await tx.getOpenTicket(input.tgUserId, channel);
     let created = false;
     if (!ticket) {
       ticket = await tx.insertTicket({
@@ -37,6 +43,7 @@ async function acceptOnce(store, input) {
         clientId: client.id,
         installationId,
         source: input.source,
+        channel,
         status: 'open',
         caseRevision: 1,
       });

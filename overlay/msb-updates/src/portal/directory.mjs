@@ -27,9 +27,9 @@ export function createDirectorySync(portal) {
 
 async function upsertClient(query, rec) {
   await query(
-    `INSERT INTO clients (id, tg_user_id, username, name)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (tg_user_id) DO UPDATE
+    `INSERT INTO clients (id, tg_user_id, username, name, channel)
+     VALUES ($1, $2, $3, $4, 'telegram')
+     ON CONFLICT (channel, tg_user_id) DO UPDATE
        SET username = EXCLUDED.username,
            name = EXCLUDED.name,
            updated_at = now()`,
@@ -43,7 +43,10 @@ async function upsertInstallation(query, rec) {
     username: rec.owner_username,
     name: rec.owner_name,
   });
-  const client = await query('SELECT id FROM clients WHERE tg_user_id = $1', [Number(rec.owner_tg_user_id)]);
+  const client = await query(
+    `SELECT id FROM clients WHERE tg_user_id = $1 AND channel = 'telegram'`,
+    [Number(rec.owner_tg_user_id)],
+  );
   await query(
     `INSERT INTO installations
        (id, client_id, owner_tg_user_id, origin, provider, host, status)

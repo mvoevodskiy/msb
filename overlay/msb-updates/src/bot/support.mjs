@@ -12,16 +12,19 @@ const REPLIES = {
   text_too_long: 'Сообщение длиннее 4000 символов.',
 };
 
+export function supportReply(code, created) {
+  if (code === 'accepted') {
+    return created ? 'Обращение принято.' : 'Сообщение добавлено в открытое обращение.';
+  }
+  return REPLIES[code] || 'Сообщение не принято.';
+}
+
 export function createSupportBot(deps) {
   if (!deps.config.supportBotToken) return null;
   const bot = new Bot(deps.config.supportBotToken);
 
   async function answer(ctx, code, created) {
-    if (code === 'accepted') {
-      await ctx.reply(created ? 'Обращение принято.' : 'Сообщение добавлено в открытое обращение.');
-      return;
-    }
-    await ctx.reply(REPLIES[code] || 'Сообщение не принято.');
+    await ctx.reply(supportReply(code, created));
   }
 
   bot.command('start', async (ctx) => {

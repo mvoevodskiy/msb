@@ -12,6 +12,7 @@ function rowTicket(row) {
     client_id: row.client_id,
     installation_id: row.installation_id,
     source: row.source,
+    channel: row.channel || 'telegram',
     status: row.status,
     case_revision: Number(row.case_revision),
   };
@@ -20,16 +21,16 @@ function rowTicket(row) {
 export function createSqlStore(portal) {
   function tx(query) {
     return {
-      async ensureClient({ tgUserId, username, name }) {
+      async ensureClient({ tgUserId, username, name, channel = 'telegram' }) {
         const result = await query(
-          `INSERT INTO clients (id, tg_user_id, username, name)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (tg_user_id) DO UPDATE
+          `INSERT INTO clients (id, tg_user_id, username, name, channel)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (channel, tg_user_id) DO UPDATE
              SET username = EXCLUDED.username,
                  name = EXCLUDED.name,
                  updated_at = now()
-           RETURNING id, tg_user_id, username, name`,
-          [randomUUID(), Number(tgUserId), username, name],
+           RETURNING id, tg_user_id, username, name, channel`,
+          [randomUUID(), Number(tgUserId), username, name, channel],
         );
         return result.rows[0];
       },
@@ -60,26 +61,27 @@ export function createSqlStore(portal) {
         const result = await query('SELECT id, status FROM installations WHERE id = $1', [id]);
         return result.rows[0] || null;
       },
-      async getOpenTicket(tgUserId) {
+      async getOpenTicket(tgUserId, channel = 'telegram') {
         const result = await query(
-          `SELECT id, tg_user_id, client_id, installation_id, source, status, case_revision
+          `SELECT id, tg_user_id, client_id, installation_id, source, channel, status, case_revision
              FROM tickets
-            WHERE tg_user_id = $1 AND status = 'open'`,
-          [Number(tgUserId)],
+            WHERE tg_user_id = $1 AND channel = $2 AND status = 'open'`,
+          [Number(tgUserId), channel],
         );
         return rowTicket(result.rows[0]);
       },
       async insertTicket(fields) {
         const result = await query(
           `INSERT INTO tickets
-             (id, client_id, installation_id, source, status, tg_user_id, case_revision)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           RETURNING id, tg_user_id, client_id, installation_id, source, status, case_revision`,
+             (id, client_id, installation_id, source, channel, status, tg_user_id, case_revision)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING id, tg_user_id, client_id, installation_id, source, channel, status, case_revision`,
           [
             randomUUID(),
             fields.clientId,
             fields.installationId,
             fields.source,
+            fields.channel || 'telegram',
             fields.status,
             Number(fields.tgUserId),
             fields.caseRevision,
@@ -94,14 +96,14 @@ export function createSqlStore(portal) {
                   case_revision = COALESCE($3, case_revision),
                   updated_at = now()
             WHERE id = $1
-          RETURNING id, tg_user_id, client_id, installation_id, source, status, case_revision`,
+          RETURNING id, tg_user_id, client_id, installation_id, source, channel, status, case_revision`,
           [id, patch.status ?? null, patch.caseRevision ?? null],
         );
         return rowTicket(result.rows[0]);
       },
       async getTicket(id) {
         const result = await query(
-          `SELECT id, tg_user_id, client_id, installation_id, source, status, case_revision
+          `SELECT id, tg_user_id, client_id, installation_id, source, channel, status, case_revision
              FROM tickets WHERE id = $1`,
           [id],
         );
@@ -167,8 +169,12 @@ export function createSqlStore(portal) {
         );
         const row = result.rows[0];
         if (!row) return null;
-        const ticket = await query('SELECT tg_user_id FROM tickets WHERE id = $1', [row.ticket_id]);
-        return { ...row, tg_user_id: ticket.rows[0] ? Number(ticket.rows[0].tg_user_id) : null };
+        const ticket = await query('SELECT tg_user_id, channel FROM tickets WHERE id = $1', [row.ticket_id]);
+        return {
+          ...row,
+          tg_user_id: ticket.rows[0] ? Number(ticket.rows[0].tg_user_id) : null,
+          channel: ticket.rows[0]?.channel || 'telegram',
+        };
       },
       async finishOutbox(id, status) {
         const result = await query(
@@ -182,7 +188,7 @@ export function createSqlStore(portal) {
       },
       async listOpen() {
         const result = await query(
-          `SELECT id, tg_user_id, client_id, installation_id, source, status, case_revision
+          `SELECT id, tg_user_id, client_id, installation_id, source, channel, status, case_revision
              FROM tickets
             WHERE status = 'open'
             ORDER BY updated_at DESC`,
