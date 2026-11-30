@@ -191,7 +191,7 @@ export async function runClaudeTurn(opts) {
   );
 
   // Resolve against the endpoint and explicit auth actually supplied to the child.
-  const creds = opts.isolated ? { oauth: '', anthropic: '' } : resolveClaudeCreds(process.env);
+  const creds = opts.isolated ? { oauth: '', anthropic: '' } : resolveClaudeCreds(toolEnv);
 
   return new Promise((resolve, reject) => {
     let child;
@@ -226,10 +226,10 @@ export async function runClaudeTurn(opts) {
             ? fileURLToPath(new URL('./intro-summary.schema.json', import.meta.url)) : undefined,
           CI: '1',
           ...(!opts.isolated ? {
-            ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
-            ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
+            ANTHROPIC_BASE_URL: toolEnv.ANTHROPIC_BASE_URL,
+            ANTHROPIC_AUTH_TOKEN: toolEnv.ANTHROPIC_AUTH_TOKEN,
           } : {}),
-          CLAUDE_CODE_OAUTH_TOKEN: creds.oauth || process.env.CLAUDE_CODE_OAUTH_TOKEN,
+          CLAUDE_CODE_OAUTH_TOKEN: creds.oauth || toolEnv.CLAUDE_CODE_OAUTH_TOKEN,
           ...(creds.anthropic && !opts.isolated
             ? { ANTHROPIC_API_KEY: creds.anthropic, MSB_ANTHROPIC_API_KEY: creds.anthropic }
             : {}),
