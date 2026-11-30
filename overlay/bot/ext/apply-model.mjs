@@ -11,7 +11,7 @@ import { physicalFilePath } from '../shared/physical-file-path.mjs';
 import { resolveSelectedCodexProfileDir } from '../shared/codex-profile.mjs';
 import { readBotState } from './paths.mjs';
 import { wireQwenAuth } from './auth-wire.mjs';
-import { readEnvKey } from './env.mjs';
+import { resolveQwenKey } from '../shared/provider-env-inherit.mjs';
 
 function upsertTomlScalar(text, key, value) {
   const tableAt = text.search(/^\s*\[/m);
@@ -49,9 +49,7 @@ async function saveCodexPreference(setSelection, key, value, env, home) {
 }
 
 async function upsertQwenModel(modelId, env, home) {
-  const key =
-    (await readEnvKey('QWEN_API_KEY', env, home)) ||
-    (await readEnvKey('DASHSCOPE_API_KEY', env, home));
+  const key = await resolveQwenKey(env, home);
   if (key) {
     await wireQwenAuth(key, home);
   }
