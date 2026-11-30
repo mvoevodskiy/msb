@@ -90,6 +90,59 @@ export function bindTopicResult(state, topic, result) {
   return true;
 }
 
+const sameTopicName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+
+/** One in-flight create. A lost Telegram response keeps the name for /topicbind. */
+export function reserveTopicCreate(state, chatId, fields) {
+  if (!topicsActive(state) || !fields?.name) return 'inactive';
+  const profile = state.privateTopics ||= { chatId, topics: {} };
+  if (profile.chatId && profile.chatId !== chatId) return 'foreign';
+  profile.chatId = chatId;
+  profile.topics ||= {};
+  if (profile.pending) return 'pending';
+  profile.pending = { name: fields.name, fields: { ...fields } };
+  return 'reserved';
+}
+
+export function dropTopicPending(state, name) {
+  const pending = state.privateTopics?.pending;
+  if (!pending || (name && !sameTopicName(pending.name, name))) return false;
+  delete state.privateTopics.pending;
+  return true;
+}
+
+export function bindTopicPending(state, threadId, name) {
+  const profile = state.privateTopics;
+  const pending = profile?.pending;
+  if (!pending || !sameTopicName(pending.name, name)) return { ok: false };
+  if (!Number.isSafeInteger(threadId) || threadId <= 1) return { ok: false };
+  profile.topics ||= {};
+  if (profile.topics[threadId]) {
+    return { ok: sameTopicName(profile.topics[threadId].name, name) };
+  }
+  const fields = { ...pending.fields };
+  const handoff = fields.handoff || '';
+  delete fields.handoff;
+  profile.topics[threadId] = fields;
+  delete profile.pending;
+  return { ok: true, handoff };
+}
+
+export function openTopicRows(profile) {
+  return Object.entries(profile?.topics || {})
+    .map(([id, row]) => ({ threadId: Number(id), name: row?.name || '' }))
+    .filter(row => row.threadId > 1 && row.name)
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+}
+
+export function openTopicsPage(profile, page = 0) {
+  const rows = openTopicRows(profile);
+  const size = 8;
+  const pages = Math.max(1, Math.ceil(rows.length / size) || 1);
+  const current = Math.max(0, Math.min(Number.isFinite(page) ? page : 0, pages - 1));
+  return { rows: rows.slice(current * size, current * size + size), page: current, pages, total: rows.length };
+}
+
 export function clearTopicSession(state, threadId) {
   const row = topicRow(state, threadId);
   if (!row) return false;

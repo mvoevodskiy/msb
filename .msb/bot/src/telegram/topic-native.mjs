@@ -44,6 +44,13 @@ export async function appendTopicTranscript(threadId, userText, assistantText, e
   await fs.appendFile(file, block);
 }
 
+/** Copy saved text into a new topic. The source file and native session stay untouched. */
+export async function writeTopicHandoff(threadId, text, env = process.env) {
+  const file = transcriptPath(threadId, env);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, String(text || '').trim() + '\n');
+}
+
 export async function readTopicTranscriptTail(threadId, env = process.env) {
   try {
     const text = await fs.readFile(transcriptPath(threadId, env), 'utf8');

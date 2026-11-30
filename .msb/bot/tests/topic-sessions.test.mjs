@@ -10,9 +10,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { applySessionResult } from '../src/agent/session-result.mjs';
 import {
-  clearTopicSession, compactDecision, commandOf, isManagementCommand, sessionTopicName,
+  bindTopicPending, clearTopicSession, compactDecision, commandOf, isManagementCommand,
+  openTopicsPage, reserveTopicCreate, sessionTopicName,
 } from '../src/sessions/topic.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript } from '../src/telegram/topic-native.mjs';
+import { createInbox } from '../src/telegram/inbox.mjs';
 
 const codex = 'ext:codex:01234567-89ab-cdef-0123-456789abcdef';
 
@@ -87,6 +89,53 @@ test('a Codex session is present only when its rollout file is the only match', 
   assert.equal(await nativeSessionPresent(codex, 'codex', env), true);
   await fs.writeFile(path.join(root, `copy-${codex.slice(10)}.jsonl`), '{}\n');
   assert.equal(await nativeSessionPresent(codex, 'codex', env), false);
+});
+
+test('a lost topic create stays pending until /topicbind names it', () => {
+  const state = { privateTopicPilot: true, engine: 'cc' };
+  const fields = { name: 'Оплата', placeholder: true };
+  assert.equal(reserveTopicCreate(state, 7, fields), 'reserved');
+  assert.equal(reserveTopicCreate(state, 7, { name: 'Другая' }), 'pending');
+  assert.deepEqual(bindTopicPending(state, 4, 'другая'), { ok: false });
+  const bound = bindTopicPending(state, 4, 'оплата');
+  assert.equal(bound.ok, true);
+  assert.equal(state.privateTopics.topics[4].name, 'Оплата');
+  assert.equal(state.privateTopics.pending, undefined);
+});
+
+test('a carried topic keeps the handoff text and not the source session', () => {
+  const state = { privateTopicPilot: true, engine: 'cc', privateTopics: { chatId: 7, topics: {} } };
+  const fields = { name: 'Оплата продолжение', transcriptPending: true, handoff: 'черновик', sessionId: 'must-not-stick' };
+  delete fields.sessionId;
+  assert.equal(reserveTopicCreate(state, 7, fields), 'reserved');
+  const bound = bindTopicPending(state, 9, fields.name);
+  assert.equal(bound.handoff, 'черновик');
+  assert.equal(state.privateTopics.topics[9].sessionId, undefined);
+  assert.equal(state.privateTopics.topics[9].transcriptPending, true);
+});
+
+test('an empty topic is listed before anyone writes in it', () => {
+  const profile = { username: 'bot', topics: {
+    3: { name: 'Пустая', placeholder: true },
+    8: { name: 'Живая', sessionId: 'ext:codex:01234567-89ab-cdef-0123-456789abcdef' },
+  } };
+  const page = openTopicsPage(profile, 0);
+  assert.equal(page.total, 2);
+  assert.deepEqual(page.rows.map(row => row.name), ['Живая', 'Пустая']);
+});
+
+test('a queued compact is not merged into the dialogue', async () => {
+  const seen = [];
+  const inbox = createInbox({
+    run: async entry => { seen.push(entry.compact ? 'compact' : entry.text); },
+    status: () => {},
+    cancel: () => {},
+  });
+  const ctx = { chat: { id: 1 }, message: { message_thread_id: 3, text: 'привет' } };
+  inbox.push({ ctx, text: 'привет', voice: false });
+  inbox.push({ ctx, compact: true, text: '', voice: false });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(seen, ['привет', 'compact']);
 });
 
 test('a topic transcript keeps the dialogue and returns its tail', async () => {

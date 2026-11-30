@@ -8,10 +8,11 @@ import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { cliSessionEntries } from '../sessions/scope.mjs';
 import { resolveSessionReference } from '../sessions/callback-key.mjs';
 import {
-  CONTROL_TOPIC_NAME, clearTopicSession, commandOf, detachToGeneral, isManagementCommand,
-  isOwnerPrivate, messageThread, sessionTopicName, topicForSession, topicRow, topicsActive,
+  CONTROL_TOPIC_NAME, bindTopicPending, clearTopicSession, commandOf, detachToGeneral,
+  dropTopicPending, isManagementCommand, isOwnerPrivate, messageThread, openTopicsPage,
+  reserveTopicCreate, sessionTopicName, topicForSession, topicRow, topicsActive,
 } from '../sessions/topic.mjs';
-import { nativeSessionPresent } from './topic-native.mjs';
+import { nativeSessionPresent, readTopicTranscriptTail, writeTopicHandoff } from './topic-native.mjs';
 
 const CONTROL_HINT = 'Это управление. Диалог идёт в теме.\n/newtask — новая сессия, /sessions — прежние.';
 let setupFailedAt = 0;
@@ -27,15 +28,54 @@ function takenNames(profile) {
 }
 
 async function rememberTopic(chatId, threadId, fields) {
+  let handoff = '';
+  let bound = false;
   await updateState(state => {
-    if (!topicsActive(state)) return NO_STATE_WRITE;
-    const profile = state.privateTopics ||= { chatId, topics: {} };
-    if (profile.chatId && profile.chatId !== chatId) return NO_STATE_WRITE;
-    profile.chatId = chatId;
-    profile.topics ||= {};
-    profile.topics[threadId] = fields;
-    return state;
+    const result = bindTopicPending(state, threadId, fields.name);
+    bound = result.ok;
+    handoff = result.handoff || '';
+    return bound ? state : NO_STATE_WRITE;
   });
+  if (bound && handoff) await writeTopicHandoff(threadId, handoff);
+  return bound;
+}
+
+export function topicCreateError(error) {
+  if (error?.message === 'uncertain') {
+    return 'Telegram мог создать тему. Открой её и отправь /topicbind ' + (error.nameHint || 'название');
+  }
+  if (error?.message === 'pending') return 'Сначала привяжи предыдущую тему командой /topicbind.';
+  const status = error?.error_code;
+  return 'Не удалось создать тему' + (status ? ` (код ${status})` : '') + '.';
+}
+
+export async function createDialogueTopic(api, chatId, fields) {
+  let reservation = 'inactive';
+  await updateState(state => {
+    reservation = reserveTopicCreate(state, chatId, fields);
+    return reservation === 'reserved' ? state : NO_STATE_WRITE;
+  });
+  if (reservation === 'pending') throw new Error('pending');
+  if (reservation !== 'reserved') throw new Error('topic_id');
+  let topic;
+  try {
+    topic = await api.createForumTopic(chatId, fields.name);
+  } catch (error) {
+    if (error?.error_code >= 400 && error.error_code < 500) {
+      await updateState(state => dropTopicPending(state, fields.name) ? state : NO_STATE_WRITE);
+      throw error;
+    }
+    const uncertain = new Error('uncertain');
+    uncertain.nameHint = fields.name;
+    throw uncertain;
+  }
+  const threadId = topic?.message_thread_id;
+  if (!await rememberTopic(chatId, threadId, fields)) {
+    const uncertain = new Error('uncertain');
+    uncertain.nameHint = fields.name;
+    throw uncertain;
+  }
+  return threadId;
 }
 
 export async function ensureControlTopic(api, chatId) {
@@ -67,14 +107,6 @@ export async function ensureControlTopic(api, chatId) {
   }
 }
 
-export async function createDialogueTopic(api, chatId, fields) {
-  const topic = await api.createForumTopic(chatId, fields.name);
-  const threadId = topic.message_thread_id;
-  if (!Number.isSafeInteger(threadId) || threadId <= 1) throw new Error('topic_id');
-  await rememberTopic(chatId, threadId, fields);
-  return threadId;
-}
-
 async function openSavedSession(api, ctx, reference) {
   const { state } = await loadState();
   const entries = cliSessionEntries(state);
@@ -104,6 +136,54 @@ async function openSavedSession(api, ctx, reference) {
     : `Нативной сессии уже нет. Тема ${where} хранит текст и начнёт новую, когда туда напишешь.`);
 }
 
+function topicsKeyboard(profile, page) {
+  const view = openTopicsPage(profile, page);
+  const keyboard = [];
+  for (const row of view.rows) {
+    const link = topicLink(profile, row.threadId);
+    const open = link
+      ? { text: link.text, url: link.url }
+      : { text: row.name, callback_data: 'topicopen:' + row.threadId };
+    keyboard.push([open, { text: 'Перенести', callback_data: 'topicmove:' + row.threadId }]);
+  }
+  if (view.pages > 1) {
+    const nav = [];
+    if (view.page > 0) nav.push({ text: '«', callback_data: 'topicpage:' + (view.page - 1) });
+    if (view.page < view.pages - 1) nav.push({ text: '»', callback_data: 'topicpage:' + (view.page + 1) });
+    if (nav.length) keyboard.push(nav);
+  }
+  return { inline_keyboard: keyboard };
+}
+
+async function replyOpenTopics(ctx, profile, page) {
+  const view = openTopicsPage(profile, page);
+  if (!view.total) return;
+  await ctx.reply('Открытые темы. Пустая тема тоже здесь, пока в неё не написали.', {
+    reply_markup: topicsKeyboard(profile, page),
+  });
+}
+
+async function carryTopic(api, ctx, sourceId) {
+  const { state } = await loadState();
+  const source = topicRow(state, sourceId);
+  if (!source) {
+    await ctx.reply('Этой темы уже нет.');
+    return;
+  }
+  const tail = await readTopicTranscriptTail(sourceId).catch(() => '');
+  if (!tail.trim()) {
+    await ctx.reply('В теме «' + source.name + '» ещё нет сохранённого текста. Перенос не открывает исходную сессию.');
+    return;
+  }
+  const name = sessionTopicName({ firstPrompt: source.name + ' продолжение' }, takenNames(state.privateTopics));
+  const handoff = 'Контекст из темы «' + source.name + '». Исходная сессия не изменялась.\n\n' + tail;
+  const threadId = await createDialogueTopic(api, ctx.chat.id, { name, transcriptPending: true, handoff });
+  const link = topicLink((await loadState()).state.privateTopics, threadId);
+  await ctx.reply(link
+    ? 'Новая тема со справкой: ' + link.url + '. Исходная сессия не открывалась.'
+    : 'Новая тема «' + name + '» хранит справку. Исходная сессия не открывалась.');
+}
+
 export function topicMiddleware(api, pending) {
   return async (ctx, next) => {
     if (!isOwnerPrivate(ctx)) return next();
@@ -126,15 +206,68 @@ export function topicMiddleware(api, pending) {
         const link = topicLink((await loadState()).state.privateTopics, threadId);
         await ctx.reply(link ? `Новая сессия: ${link.url}` : `Новая сессия «${name}».`);
       } catch (error) {
-        await ctx.reply('Не удалось создать тему' + (error.error_code ? ` (код ${error.error_code})` : '') + '.');
+        await ctx.reply(topicCreateError(error));
       }
       return;
     }
     if (data.startsWith('session:')) {
       await ctx.answerCallbackQuery().catch(() => {});
       try { await openSavedSession(api, ctx, data.slice(8)); }
-      catch (error) { await ctx.reply('Не удалось открыть сессию темой' + (error.error_code ? ` (код ${error.error_code})` : '') + '.'); }
+      catch (error) { await ctx.reply(topicCreateError(error)); }
       return;
+    }
+    if (data.startsWith('topicpage:')) {
+      await ctx.answerCallbackQuery().catch(() => {});
+      const profile = (await loadState()).state.privateTopics;
+      await replyOpenTopics(ctx, profile, Number(data.slice(9)));
+      return;
+    }
+    if (data.startsWith('topicopen:')) {
+      await ctx.answerCallbackQuery().catch(() => {});
+      const row = topicRow(state, Number(data.slice(10)));
+      await ctx.reply(row ? 'Тема «' + row.name + '».' : 'Этой темы уже нет.');
+      return;
+    }
+    if (data.startsWith('topicmove:')) {
+      await ctx.answerCallbackQuery().catch(() => {});
+      try { await carryTopic(api, ctx, Number(data.slice(10))); }
+      catch (error) { await ctx.reply(topicCreateError(error)); }
+      return;
+    }
+    if (commandOf(text) === 'topicbind' && thread > 1) {
+      const name = text.replace(/^\/topicbind(?:@[\w_]+)?\s*/i, '').trim();
+      let bound = false;
+      let handoff = '';
+      await updateState(current => {
+        const result = bindTopicPending(current, thread, name);
+        bound = result.ok;
+        handoff = result.handoff || '';
+        return bound ? current : NO_STATE_WRITE;
+      });
+      if (bound && handoff) await writeTopicHandoff(thread, handoff).catch(error => {
+        console.error('[msb/bot] topic handoff failed:', error.message);
+      });
+      await ctx.reply(bound
+        ? 'Тема привязана. Можно писать в неё.'
+        : 'Название не совпадает с темой, которую бот только что создавал.');
+      return;
+    }
+    if (ctx.message?.forum_topic_created && thread > 1) {
+      const created = ctx.message.forum_topic_created.name;
+      let handoff = '';
+      let bound = false;
+      await updateState(current => {
+        const result = bindTopicPending(current, thread, created);
+        bound = result.ok;
+        handoff = result.handoff || '';
+        return bound ? current : NO_STATE_WRITE;
+      });
+      if (bound && handoff) await writeTopicHandoff(thread, handoff).catch(() => {});
+      return;
+    }
+    if (commandOf(text) === 'sessions' || data === 'menu:sessions') {
+      const profile = (await loadState()).state.privateTopics;
+      await replyOpenTopics(ctx, profile, 0);
     }
     if (commandOf(text) === 'clear' && thread > 1) {
       if (!topicRow(state, thread)) {
@@ -156,7 +289,10 @@ export function topicMiddleware(api, pending) {
       return;
     }
     if (thread > 1 && ctx.message && !ctx.message.forum_topic_created && !topicRow(state, thread) && !text.startsWith('/')) {
-      await ctx.reply('Тема не привязана к сессии. Открой /sessions в Управлении.');
+      const pendingName = state.privateTopics?.pending?.name;
+      await ctx.reply(pendingName
+        ? 'Тема не привязана. Если это она, отправь /topicbind ' + pendingName
+        : 'Тема не привязана к сессии. Открой /sessions в Управлении.');
       return;
     }
     return next();

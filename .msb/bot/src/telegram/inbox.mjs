@@ -11,6 +11,7 @@
  * can reach it. Other entries stay in [FIFO](../../tests/legacy-timer-dispatch.test.mjs).
  * Queued correction reservations and cancellation: [steering contract](../../tests/reference/codex-steer-contract.txt)
  * and [reservation checks](../../tests/steer-inbox.test.mjs).
+ * A queued `/compact` is its own item and is not merged into dialogue text.
  */
 import { randomBytes } from 'node:crypto';
 import { buildReplyContext } from './reply-context.mjs';
@@ -20,7 +21,7 @@ export const FORWARD_MAX_MS = 25_000;
 export const BATCH_MAX_ITEMS = 300;
 export const isForwarded = message => Boolean(message?.forward_origin || message?.forward_date || message?.forward_from || message?.forward_from_chat);
 const keyOf = item => `${item.ctx.chat.id}:${(item.ctx.message || item.ctx.callbackQuery?.message)?.message_thread_id || 1}`;
-const isReadyText = item => item?.ready && !item.recovered && !item.items && !item.voice && !item.attachment;
+const isReadyText = item => item?.ready && !item.compact && !item.recovered && !item.items && !item.voice && !item.attachment;
 
 // Each queued message owns its quote. Keep raw text separately for the journal.
 export function textPrompt(item) {
@@ -66,7 +67,7 @@ export function createInbox({ run, status, cancel, canRun = () => true, onError 
   let active, closed = false, steerReservation;
   const steerTokens = new WeakMap();
   function eligible(item) {
-    return Boolean(item.ctx?.message && !item.scheduled && !item.legacyRun && !item.recovered &&
+    return Boolean(!item.compact && item.ctx?.message && !item.scheduled && !item.legacyRun && !item.recovered &&
       !item.items && !item.attachment && !item.isAutoTurn && !isForwarded(item.ctx.message) &&
       (item.voice === true || (item.voice === false && typeof item.text === 'string')));
   }
@@ -178,6 +179,13 @@ export function createInbox({ run, status, cancel, canRun = () => true, onError 
   }
   function push(item) {
     if (closed) return;
+    if (item.compact) {
+      item.ready = true;
+      if (active || queue.length || !canRun()) show(item, '⏳ в очереди');
+      queue.push(item);
+      kick();
+      return;
+    }
     const key = keyOf(item), forwarded = !item.recovered && isForwarded(item.ctx.message);
     let batch = item.recovered ? undefined : collectors.get(key);
     if (forwarded || batch) {

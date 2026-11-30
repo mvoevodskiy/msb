@@ -127,6 +127,16 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       // Register the turn before the asynchronous sleep check: /stop and
       // shutdown must be able to cancel it before a model process starts.
       turn.done = (async () => {
+        if (entry.compact) {
+          if (stopping || turn.controller.signal.aborted) return;
+          const release = trySessionOperation();
+          if (!release) {
+            await entry.ctx.reply('⏳ Сейчас идёт фоновый ход — повтори /compact, когда освобожусь.').catch(() => {});
+            return;
+          }
+          await executeCompact(entry.ctx, turn, release);
+          return;
+        }
         let blockedByCodexSleep = false;
         const blocked = await engineSleep.queued(entry, () => { blockedByCodexSleep = true; });
         if (cancelled()) {
@@ -455,6 +465,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   bot.command('compact', async (ctx) => {
     const chatId = ctx.chat.id;
     if (stopping) return;
+    const { state } = await loadState();
+    const thread = messageThread(ctx);
+    if (topicsActive(state) && thread > 1 && (running.size || inbox.size)) {
+      inbox.push({ ctx, compact: true, text: '', voice: false });
+      return;
+    }
     if (running.size || inbox.size) {
       await ctx.reply('Уже работаю над предыдущим сообщением. /stop — прервать.');
       return;
