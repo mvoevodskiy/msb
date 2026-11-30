@@ -43,6 +43,7 @@ REGRESSIONS = (
     '.msb/bot/tests/codex-pause-switch.test.mjs',
     '.msb/bot/tests/provider-env-inherit.test.mjs',
     '.msb/bot/tests/service-inheritance.test.mjs',
+    '.msb/bot/tests/saved-prompt-action.test.mjs',
     'overlay/bot/ext/tests/env.test.mjs',
     'overlay/bot/ext/tests/openai-compat.test.mjs',
 )
