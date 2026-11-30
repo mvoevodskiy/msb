@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { msbRoot, botId as currentBotId } from '../paths.mjs';
 import { seedFreshInstall } from '../providers/store.mjs';
+import { readPortalLimits } from '../providers/update/limits.mjs';
 
 const BOT_CTL = process.env.MSB_BOT_CTL || '/usr/local/bin/bot-ctl.sh';
 
@@ -59,6 +60,13 @@ export async function addBot(token, opts = {}, env = process.env) {
   const tok = String(token || '').trim();
   if (!/^\d+:[A-Za-z0-9_-]{20,}$/.test(tok)) {
     return { ok: false, error: 'Токен не похож на BotFather (вид: 123456:ABC…).' };
+  }
+  const limits = await readPortalLimits(env);
+  if (limits && limits.bots_max != null) {
+    const bots = await listBots(env);
+    if (bots.length >= Number(limits.bots_max)) {
+      return { ok: false, error: `На тарифе не больше ${limits.bots_max} ботов.` };
+    }
   }
   let id = (opts.botId || '').trim();
   if (!id) {

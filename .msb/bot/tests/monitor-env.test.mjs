@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,4 +76,25 @@ test('own updates stub', async () => {
   const r = await checkOwnUpdates({});
   assert.equal(r.status, 'unconfigured');
   assert.match(r.message, /MSB_OWN_UPDATES_URL/);
+});
+
+test('the system update screen reads the installation archive', async t => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-own-updates-'));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const bytes = Buffer.from('bot');
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async url => String(url).includes('/blobs/')
+    ? new Response(bytes)
+    : new Response(JSON.stringify({ version: '9', files: [{ path: 'bot/index.js', sha256: sha }] }));
+  const env = { HOME: home, MSB_UPDATES_URL: 'https://updates.example', MSB_UPDATES_TOKEN: 'fixture' };
+  const before = await checkOwnUpdates(env);
+  assert.equal(before.update_available, true);
+  assert.equal(before.remote, '9');
+  const { applyOwnUpdates } = await import('../src/updates/client.mjs');
+  const applied = await applyOwnUpdates(env);
+  assert.equal(applied.ok, true);
+  const after = await checkOwnUpdates(env);
+  assert.equal(after.update_available, false);
 });

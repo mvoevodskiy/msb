@@ -1,19 +1,48 @@
 /**
  * Канал обновлений владельца open-core (не vendor creator).
  *
- * Позже: свой сервис манифеста.
- * Сейчас: безопасная заглушка — проверяет MSB_OWN_UPDATES_URL, ничего не качает
- * без явного MSB_OWN_UPDATES_APPLY=1.
+ * Портал: MSB_UPDATES_URL и MSB_UPDATES_TOKEN читают архив установки.
+ * Без них остаётся прежняя проверка MSB_OWN_UPDATES_URL, без скачивания.
  *
  * Vendor puller/sync создателя уже отключены при наличии OPEN-CORE.md.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyExt, check } from '../providers/update/client.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+function portalReady(env) {
+  return Boolean(String(env.MSB_UPDATES_URL || '').trim() && String(env.MSB_UPDATES_TOKEN || '').trim());
+}
+
 export async function checkOwnUpdates(env = process.env) {
+  if (portalReady(env)) {
+    try {
+      const status = await check(env, env.HOME);
+      if (!status.updates) {
+        return {
+          ok: true,
+          status: 'closed',
+          update_available: false,
+          message: 'Подписка кончилась: новые файлы не отдаются.',
+        };
+      }
+      return {
+        ok: true,
+        status: 'ready',
+        update_available: status.update_available,
+        local: status.applied_version,
+        remote: status.archive_version,
+        message: status.update_available
+          ? `Доступна ${status.archive_version}. Стоит ${status.applied_version || 'ничего'}.`
+          : `Стоит ${status.applied_version || 'та же версия'}.`,
+      };
+    } catch (err) {
+      return { ok: false, status: 'error', update_available: false, message: err.message };
+    }
+  }
   const url = (env.MSB_OWN_UPDATES_URL || '').replace(/\/$/, '');
   if (!url) {
     return {
@@ -53,12 +82,20 @@ export async function checkOwnUpdates(env = process.env) {
   }
 }
 
-export async function applyOwnUpdates(_env = process.env) {
-  return {
-    ok: false,
-    message:
-      'Apply своего канала ещё не реализован. Когда сервис будет готов — включится здесь. Vendor apply намеренно недоступен.',
-  };
+export async function applyOwnUpdates(env = process.env) {
+  if (!portalReady(env)) {
+    return {
+      ok: false,
+      message:
+        'Apply своего канала ещё не реализован. Когда сервис будет готов — включится здесь. Vendor apply намеренно недоступен.',
+    };
+  }
+  try {
+    const applied = await applyExt(env, env.HOME);
+    return { ok: true, message: `Поставлена версия ${applied.version}.` };
+  } catch (err) {
+    return { ok: false, message: err.code === 'archive_refused' ? 'Подписка кончилась: новые файлы не отдаются.' : err.message };
+  }
 }
 
 async function localVersion() {

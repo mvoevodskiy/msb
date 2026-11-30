@@ -5,6 +5,8 @@
  * Навигация: [Обвязка](../README.md).
  */
 import profile from '../../../shared/profile.cjs';
+
+const execFileAsync = promisify(execFile);
 import { AUTH_INPUT_EXPIRED } from '../../../shared/input-notices.mjs';
 import { setActive, setSelectedModel } from '../store.mjs';
 import { saveProviderSecret } from '../env.mjs';
@@ -15,9 +17,46 @@ import { ensureProviderCli, enrichPath } from '../ensure-cli.mjs';
 import { wireProviderAuth } from '../auth-wire.mjs';
 import { syncExtAuthGate } from '../setup-bypass.mjs';
 import { saveOpenaiCompatConfig, normalizeOpenaiBaseUrl } from '../openai-compat.mjs';
-import { setLocalSshHost, getPendingLocalIp, clearPendingLocalIp, isValidLocalSshHost } from '../local-ssh.mjs';
+import { setLocalSshHost, getPendingLocalIp, clearPendingLocalIp, isValidLocalSshHost, isValidIpv4 } from '../local-ssh.mjs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { getPendingSshGrant, clearPendingSshGrant, grantSshIp } from '../ssh-allow.mjs';
 import { buildLocalSshMenu } from '../menu.mjs';
 import { EXT_MARKER } from './shared.mjs';
+
+export async function handleSshGrantMessage(bot, msg) {
+  const userId = msg.from?.id;
+  const chatId = msg.chat?.id;
+  if (!userId || !chatId) return false;
+  const pending = getPendingSshGrant(userId, { chatId });
+  if (!pending) return false;
+  const text = (msg.text || '').trim();
+  if (!text || text.startsWith('/')) {
+    clearPendingSshGrant(userId, { chatId });
+    return false;
+  }
+  clearPendingSshGrant(userId, { chatId });
+  if (!isValidIpv4(text) || text === '0.0.0.0') {
+    await sendInputNotice(bot, chatId, 'Нужен один IPv4, не сеть целиком.');
+    return true;
+  }
+  try {
+    const saved = await grantSshIp({
+      ip: text,
+      mode: pending.mode,
+      home: process.env.HOME,
+      now: new Date(),
+      execFile: execFileAsync,
+    });
+    const tail = pending.mode === 'until' && saved.until
+      ? ` до ${saved.until.slice(0, 16).replace('T', ' ')}`
+      : '';
+    await sendInputNotice(bot, chatId, `SSH открыт для <code>${text}</code>${tail}. Вход: <code>ssh client@сервер</code>`, { parse_mode: 'HTML' });
+  } catch (err) {
+    await sendInputNotice(bot, chatId, `Не удалось открыть адрес: ${String(err.message || err).slice(0, 160)}`);
+  }
+  return true;
+}
 
 export async function handleLocalSshIpMessage(bot, msg) {
   const userId = msg.from?.id;
@@ -74,9 +113,11 @@ export async function handleAuthMessage(bot, msg) {
   if (msg.text?.startsWith('/')) {
     clearPendingAuth(userId, { chatId });
     clearPendingLocalIp(userId, { chatId });
+    clearPendingSshGrant(userId, { chatId });
     return false;
   }
 
+  if (await handleSshGrantMessage(bot, msg)) return true;
   if (await handleLocalSshIpMessage(bot, msg)) return true;
 
   const pending = getPendingAuth(userId, { chatId, includeExpired: true });

@@ -5,7 +5,8 @@
  * Настройки/формы → [settings](./routes/settings.mjs), модели → [models](./routes/models.mjs), auth/права → [agent](./routes/agent.mjs),
  * выбор движка → [engines](./routes/engines.mjs), проекты → [projects](./routes/projects.mjs),
  * навыки → [skills](./routes/skills.mjs), MCP → [workspace](./routes/workspace.mjs), сессии → [sessions](./routes/sessions.mjs),
- * задачи → [autonomy](./routes/autonomy.mjs), источники → [monitor](./routes/monitor.mjs).
+ * задачи → [autonomy](./routes/autonomy.mjs), источники → [monitor](./routes/monitor.mjs),
+ * копии → [backup](./routes/backup.mjs).
  * Подтверждение паузы таймеров → [pause](./pause-confirmation.mjs),
  * снятие лимита → [limit](./limit-confirmation.mjs), частота → [frequency](./frequency-confirmation.mjs),
  * удаление задачи → [task removal](./task-removal-confirmation.mjs), перенос → [reschedule](./task-reschedule-confirmation.mjs).
@@ -28,6 +29,7 @@ import { handleNavigationRoute, handleMiscRoute } from './routes/navigation.mjs'
 import { handleModelRoute, isModelSelectionCallback } from './routes/models.mjs';
 import { handleAgentRoute, handleSetupRoute } from './routes/agent.mjs';
 import { handleSystemRoute } from './routes/system.mjs';
+import { handleBackupRoute } from './routes/backup.mjs';
 import { handleBotsRoute } from './routes/bots.mjs';
 import { handleSettingsRoute } from './routes/settings.mjs';
 import { handleNoticeRoute, isNoticeCallback } from './routes/notifications.mjs';
@@ -56,6 +58,7 @@ const ROUTES = [
   handleNavigationRoute,
   handleModelRoute,
   handleAgentRoute,
+  handleBackupRoute,
   handleSystemRoute,
   handleBotsRoute,
   handleSettingsRoute,

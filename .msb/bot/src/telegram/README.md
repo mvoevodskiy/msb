@@ -114,6 +114,7 @@ Owner boundary остаётся перед core router: middleware бота и h
 | [models](routes/models.mjs) | `handleModelRoute`: family/Versions, один lock alert до ack, сохранение CLI choice без reset |
 | [agent](routes/agent.mjs) | `handleAgentRoute`: auth, effort, права; `handleSetupRoute`: поздний `setup:*` fallback |
 | [system](routes/system.mjs) | `handleSystemRoute`: системный экран, restart, SSH и updates |
+| [backup](routes/backup.mjs) | `handleBackupRoute`: три набора копий, локально или своё облако |
 | [bots](routes/bots.mjs) | `handleBotsRoute`: список, карточка, формы добавления/удаления бота |
 | [settings](routes/settings.mjs) | `handleSettingsRoute`: `.env`, timezone, лимиты, сведения, STT и уведомления |
 | [engines](routes/engines.mjs) | `handleEnginesRoute`: обычный экран и опциональный OS dispatcher |
@@ -139,6 +140,7 @@ Owner boundary остаётся перед core router: middleware бота и h
 | [settings](screens/settings.mjs) | Настройки, `.env`, timezone, сведения о сервере, уведомления |
 | [spend](screens/spend.mjs) | /cost, история по дням владельца и прежние значения дневного лимита |
 | [system](screens/system.mjs) | Системные пункты, обновления, restart, SSH и STT |
+| [backup](screens/backup.mjs) | Три набора копий и выбор локального каталога или своего облака |
 | [engines](screens/engines.mjs) | `enginesScreen` — прежние controls и опциональный provider view |
 | [sessions](screens/sessions.mjs) → [list](screens/session-list.mjs) | CLI ledger/pages; `statusScreen` — текущий агент и native-контекст |
 | [autonomy](screens/autonomy.mjs) | Задачи, история и права автономки |

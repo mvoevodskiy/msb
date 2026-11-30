@@ -25,6 +25,12 @@ export { botsScreen, botDetailScreen } from './screens/bots.mjs';
 export { mcpScreen, mcpWorkspaceScreen, mcpAddScreen } from './screens/workspace.mjs';
 export { sessionsScreen, statusScreen } from './screens/sessions.mjs';
 export { placeholder } from './screens/shared.mjs';
+export {
+  backupScreen,
+  backupKindScreen,
+  backupDestinationScreen,
+  backupCloudScreen,
+} from './screens/backup.mjs';
 
 export {projectsScreen} from './screens/projects.mjs';
 

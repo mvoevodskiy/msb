@@ -2,7 +2,8 @@
  * Текстовые формы до обычного prompt/очереди. Один dispatcher, не второй путь
  * входящих сообщений: [createBot](./bot.mjs) владеет pending и принимает результат.
  * Auth → [forms/auth](./forms/auth.mjs), env → [forms/env](./forms/env.mjs),
- * Pult → [forms/pult](./forms/pult.mjs), проект → [forms/projects](./forms/projects.mjs);
+ * Pult → [forms/pult](./forms/pult.mjs), проект → [forms/projects](./forms/projects.mjs),
+ * копии → [forms/backup](./forms/backup.mjs);
  * MCP → [forms/mcp](./forms/mcp.mjs), источники → [forms/monitor](./forms/monitor.mjs).
  * Timezone остаётся после reply-stop в createBot, чтобы сохранить прежний приоритет.
  * [Контракт](../../tests/reference/parity-forms-contract.txt), [проверки](../../tests/menu-handlers.test.mjs).
@@ -18,6 +19,7 @@ import { handleEnvNameInput, handleEnvValueInput, handleEnvCommentInput } from '
 import {handleMcpInput} from './forms/mcp.mjs';
 import {handleMonitorSourceInput} from './forms/monitor.mjs';
 import { handlePultInput, PULT_KINDS } from './forms/pult.mjs';
+import { handleBackupInput, BACKUP_KINDS } from './forms/backup.mjs';
 import { BOOTSTRAP_SERVICE_INPUT } from './pending-input.mjs';
 import { handleBootstrapServiceInput } from './bootstrap-services.mjs';
 
@@ -30,7 +32,9 @@ const HANDLERS = {
 export async function handleFormInput(options) {
   const {kind,ctx} = options;
   const handler = kind?.startsWith('env-comment:') ? handleEnvCommentInput : kind?.startsWith('env:') ? handleEnvValueInput
-    : PULT_KINDS.has(kind) ? handlePultInput : Object.hasOwn(HANDLERS, kind) ? HANDLERS[kind] : undefined;
+    : PULT_KINDS.has(kind) ? handlePultInput
+    : BACKUP_KINDS.has(kind) ? handleBackupInput
+    : Object.hasOwn(HANDLERS, kind) ? HANDLERS[kind] : undefined;
   if (!handler) return false;
   await handler({...options, chatId:ctx.chat.id});
   return true;

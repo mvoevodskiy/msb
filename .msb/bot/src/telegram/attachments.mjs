@@ -13,6 +13,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { bytesFromMb, readPortalLimits } from '../providers/update/limits.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { downloadTelegramFile } from '../media/telegram-download.mjs';
@@ -23,6 +24,16 @@ import { buildReplyContext } from './reply-context.mjs';
 const exec = promisify(execFile);
 const ALBUM_QUIET_MS = 2500;
 const MAX_BYTES = 20 * 1024 * 1024;
+
+async function maxUploadBytes(env) {
+  const limits = await readPortalLimits(env);
+  return bytesFromMb(limits?.file_max_mb) || MAX_BYTES;
+}
+
+function tooBigDocument(name, size, cap) {
+  if (cap === MAX_BYTES) return `Файл ${name} слишком большой (${sizeLabel(size)}). Максимум 20MB.`;
+  return `Файл ${name} слишком большой (${sizeLabel(size)}). Максимум ${Math.round(cap / (1024 * 1024))} МБ.`;
+}
 const TEXT_INLINE_MAX = 20_480;
 const TEXT_EXT = new Set(['.txt', '.md', '.json', '.csv', '.ts', '.js', '.py', '.yaml', '.yml', '.sh', '.log', '.toml', '.xml', '.html', '.css', '.sql', '.env.example']);
 const IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp']);
@@ -169,7 +180,10 @@ async function prepareVideo(entry, botToken, signal) {
   if (!video) throw Error('Нет видео в сообщении');
   const isNote = Boolean(message.video_note);
   const size = video.file_size || 0;
-  if (size > MAX_BYTES) throw Error('Видео слишком большое (>20MB). Попробуй сжать или отправить ссылку.');
+  const cap = await maxUploadBytes(entry.env);
+  if (size > cap) throw Error(cap === MAX_BYTES
+    ? 'Видео слишком большое (>20MB). Попробуй сжать или отправить ссылку.'
+    : `Видео слишком большое. Максимум ${Math.round(cap / (1024 * 1024))} МБ.`);
   const { bytes } = await downloadTelegramFile(entry.ctx.api, botToken, video.file_id, { signal, sizeHint: size });
   const saved = await saveBytes(bytes, isNote ? 'video_note.mp4' : 'video.mp4', entry.env);
   const insights = await extractVideoInsights(bytes, video.duration || 0, { signal, isNote });
@@ -232,7 +246,8 @@ async function prepareDocument(entry, botToken, signal) {
   if (!doc) throw Error('Нет документа в сообщении');
   const info = documentInfo(doc);
   const { name, size, image, textual } = info;
-  if (size > MAX_BYTES) throw Error(`Файл ${name} слишком большой (${sizeLabel(size)}). Максимум 20MB.`);
+  const cap = await maxUploadBytes(entry.env);
+  if (size > cap) throw Error(tooBigDocument(name, size, cap));
   const saved = await saveDocument(entry, botToken, signal, info);
   if (image) return withReply(entry.ctx, photoPrompt([saved], entry.ctx.message.caption));
   const caption = entry.ctx.message.caption || `Проанализируй файл ${name}`;
@@ -253,7 +268,8 @@ export async function prepareForwardedDocument(entry, botToken, signal, budget) 
   const info = documentInfo(doc);
   const { name, size, image, textual } = info;
   const label = `файл ${name}${size ? ` (${sizeLabel(size)})` : ''}`;
-  if (size > MAX_BYTES) return { label: `${label} — не скачан (>20MB, лимит Telegram)` };
+  const cap = await maxUploadBytes(entry.env);
+  if (size > cap) return { label: `${label} — не скачан (${cap === MAX_BYTES ? '>20MB, лимит Telegram' : `больше ${Math.round(cap / (1024 * 1024))} МБ`})` };
   if (!doc.file_id) return { label: `${label} — не удалось скачать` };
   if (budget.downloads === 0) return { label: `${label} — не скачан (предел пачки)` };
   budget.downloads--;

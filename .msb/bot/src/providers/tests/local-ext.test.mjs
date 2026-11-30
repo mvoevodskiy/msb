@@ -14,7 +14,7 @@ import {
   resetLocalExtState,
 } from '../local-ext.mjs';
 import { assertSafeExtInstallPath } from '../update/safe-path.mjs';
-import { applyExt } from '../update/client.mjs';
+import { applyExt, check } from '../update/client.mjs';
 import { msbRoot } from '../paths.mjs';
 
 async function tmpHome() {
@@ -121,6 +121,9 @@ test('msbApi выше контракта — skip, загрузка осталь
   assert.equal(r.summary.skip, 1);
   assert.equal(r.summary.ok, 1);
   assert.deepEqual(r.packages.map((p) => p.id), ['ok-pkg']);
+  assert.equal(r.notices[0].id, 'future');
+  assert.match(await fs.readFile(path.join(localExtRoot(home), 'future', 'disabled.json'), 'utf8'), /msbApi/);
+  await assert.rejects(fs.readFile(path.join(localExtRoot(home), 'ok-pkg', 'disabled.json')));
   assert.match(formatLocalExtStatus(r.summary), /local: 1 ok \/ 1 skip/);
 });
 
@@ -195,11 +198,64 @@ test('applyExt preserves the owner package when a release path points to it', as
   await fs.symlink(owner, path.join(root, 'bot/ext/demo'), 'dir');
   const bytes = Buffer.from('released fixture');
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  t.mock.method(globalThis, 'fetch', async url => url.includes('/channels/')
-    ? new Response(JSON.stringify({ release: { version: 'test', files: [{ path: 'bot/ext/demo/manifest.json', sha256 }] } }))
-    : new Response(bytes));
+  t.mock.method(globalThis, 'fetch', async url => String(url).includes('/blobs/')
+    ? new Response(bytes)
+    : new Response(JSON.stringify({ version: 'test', files: [{ path: 'bot/ext/demo/manifest.json', sha256 }] })));
 
   const outcome = await applyExt(env, home).catch(error => error);
   assert.equal(await fs.readFile(target, 'utf8'), before);
   assert.match(outcome.message, /refusing local/);
+});
+
+test('applyExt writes the archive and drops a file the tariff no longer includes', async t => {
+  const home = await tmpHome();
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const env = { HOME: home, MSB_UPDATES_URL: 'https://updates.example', MSB_UPDATES_TOKEN: 'fixture' };
+  const root = msbRoot(home, env);
+  const first = Buffer.from('bot-v1');
+  const extra = Buffer.from('ext-v1');
+  const firstSha = createHash('sha256').update(first).digest('hex');
+  const extraSha = createHash('sha256').update(extra).digest('hex');
+  const second = Buffer.from('bot-v2');
+  const secondSha = createHash('sha256').update(second).digest('hex');
+  const archives = [
+    { version: '1', files: [
+      { path: 'bot/index.js', sha256: firstSha },
+      { path: 'bot/src/providers/local-ext/tool.js', sha256: extraSha },
+    ] },
+    { version: '2', files: [{ path: 'bot/index.js', sha256: secondSha }] },
+  ];
+  let step = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    const target = String(url);
+    if (target.includes('/blobs/')) {
+      const sha = target.split('/blobs/')[1];
+      const body = sha === firstSha ? first : sha === extraSha ? extra : second;
+      return new Response(body);
+    }
+    return new Response(JSON.stringify(archives[step]));
+  });
+  await applyExt(env, home);
+  assert.equal(await fs.readFile(path.join(root, 'bot/index.js'), 'utf8'), 'bot-v1');
+  assert.equal(await fs.readFile(path.join(root, 'bot/src/providers/local-ext/tool.js'), 'utf8'), 'ext-v1');
+  step = 1;
+  await applyExt(env, home);
+  assert.equal(await fs.readFile(path.join(root, 'bot/index.js'), 'utf8'), 'bot-v2');
+  await assert.rejects(fs.readFile(path.join(root, 'bot/src/providers/local-ext/tool.js')));
+  const closed = await check({ ...env, MSB_UPDATES_TOKEN: 'fixture' }, home);
+  assert.equal(closed.update_available, false);
+});
+
+test('a closed subscription does not write archive bytes', async t => {
+  const home = await tmpHome();
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const env = { HOME: home, MSB_UPDATES_URL: 'https://updates.example', MSB_UPDATES_TOKEN: 'fixture' };
+  const root = msbRoot(home, env);
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ error: 'archive_refused' }), { status: 403 }));
+  const outcome = await applyExt(env, home).catch(error => error);
+  assert.equal(outcome.code, 'archive_refused');
+  await assert.rejects(fs.readFile(path.join(root, 'bot/index.js')));
+  const status = await check(env, home);
+  assert.equal(status.updates, false);
+  assert.equal(status.update_available, false);
 });

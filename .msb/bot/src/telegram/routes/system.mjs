@@ -189,6 +189,11 @@ export async function handleSystemRoute({ data, show, chatId, bot, pending, sign
   }
   if (data === 'settings:ssh') return show(sshUnavailableScreen());
   if (data === 'settings:updates') return show(await updatesScreen());
+  if (data === 'settings:updates:apply') {
+    const { applyOwnUpdates } = await import('../../updates/client.mjs');
+    const result = await applyOwnUpdates();
+    return show(await updatesScreen(result.message));
+  }
   return UNHANDLED;
 }
 

@@ -71,6 +71,8 @@ export async function showLocalAwareSshHome(bot, chatId, messageId, { manage = f
     rows.push([{ text: '🌐 Открыть IP', callback_data: 'settings:ssh:add-ip' }]);
     rows.push([{ text: '👁 Показать IP', callback_data: 'settings:ssh:list-ips' }]);
   } else {
+    rows.push([{ text: '🌐 IP навсегда', callback_data: 'settings:ssh:ip:forever' }]);
+    rows.push([{ text: '⏱ IP на время', callback_data: 'settings:ssh:ip:until' }]);
     rows.push([{ text: '🔄 Обновить', callback_data: 'settings:ssh' }]);
   }
   rows.push([

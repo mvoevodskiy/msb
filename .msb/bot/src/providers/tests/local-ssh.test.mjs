@@ -279,7 +279,7 @@ test('SSH status does not offer management actions whose open-core callbacks are
   const shown = () => edits.at(-1).options.reply_markup.inline_keyboard.flat().map(button => button.callback_data);
   await handleCallback(bot, query, false);
   assert.match(edits.at(-1).text, /Ключей: 1/);
-  assert.deepEqual(shown(), ['settings:ssh', 'ext:ssh:local', 'settings:ssh:help', 'settings:extras']);
+  assert.deepEqual(shown(), ['settings:ssh:ip:forever', 'settings:ssh:ip:until', 'settings:ssh', 'ext:ssh:local', 'settings:ssh:help', 'settings:extras']);
   await handleCallback(bot, query, true);
   assert.ok(shown().includes('settings:ssh:add-key'));
 });

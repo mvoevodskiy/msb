@@ -30,6 +30,10 @@ export function getLocalExtSummary() {
   return state?.summary ? { ...state.summary } : { ok: 0, skip: 0, error: 0 };
 }
 
+export function getLocalExtNotices() {
+  return state?.notices ? state.notices.map((item) => ({ ...item })) : [];
+}
+
 export function formatLocalExtStatus(summary = getLocalExtSummary()) {
   const { ok = 0, skip = 0, error = 0 } = summary || {};
   if (ok === 0 && skip === 0 && error === 0) return null;
@@ -142,6 +146,7 @@ export async function loadLocalExt({
 
   const summary = { ok: 0, skip: 0, error: 0 };
   const packages = [];
+  const notices = [];
   const extRoot = root || localExtRoot(home, env);
 
   let dirNames;
@@ -149,7 +154,7 @@ export async function loadLocalExt({
     dirNames = await listPackageDirs(extRoot);
   } catch (err) {
     console.error(`${MARK}: list failed:`, err?.message || err);
-    state = { packages, summary, root: extRoot };
+    state = { packages, summary, notices, root: extRoot };
     return state;
   }
 
@@ -160,9 +165,15 @@ export async function loadLocalExt({
       const result = await loadOnePackage(pkgDir, name, apiVersion, hooks);
       if (result.kind === 'skip') {
         summary.skip += 1;
+        notices.push({ id: name, reason: result.reason });
+        await fsp.writeFile(path.join(pkgDir, 'disabled.json'), `${JSON.stringify({
+          reason: result.reason,
+          at: new Date().toISOString(),
+        }, null, 2)}\n`);
         console.error(`${MARK}: skip ${name}: ${result.reason}`);
         continue;
       }
+      await fsp.rm(path.join(pkgDir, 'disabled.json'), { force: true });
       discovered.push(result.package);
     } catch (err) {
       summary.error += 1;
@@ -200,7 +211,7 @@ export async function loadLocalExt({
     }
   }
 
-  state = { packages, summary, root: extRoot };
+  state = { packages, summary, notices, root: extRoot };
   const line = formatLocalExtStatus(summary);
   if (line) console.error(`${EXT_MARKER} ${line}`);
   return state;

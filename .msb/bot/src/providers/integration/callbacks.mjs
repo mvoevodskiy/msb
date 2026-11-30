@@ -15,6 +15,7 @@ import { updateBotState } from '../state-update.mjs';
 import { syncExtAuthGate, hasClaudeCreds } from '../setup-bypass.mjs';
 import { applyProviderModel, applyProviderEffort } from '../apply-model.mjs';
 import { setLocalSshHost, setPendingLocalIp, clearPendingLocalIp } from '../local-ssh.mjs';
+import { setPendingSshGrant, clearPendingSshGrant } from '../ssh-allow.mjs';
 import { buildLocalSshMenu, localSshPrompt } from '../menu.mjs';
 import { ccOnly, readEngine, editOrReply } from './shared.mjs';
 import {
@@ -48,13 +49,25 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
       await showSshHelp(bot, chatId, messageId);
       return true;
     }
-    await editOrReply(bot, chatId, messageId, 'Управление SSH-ключами и firewall через это меню пока не подключено. Существующий доступ к серверу не меняется.', { inline_keyboard: [[{ text: '« Назад', callback_data: 'settings:ssh' }]] });
+    if (data === 'settings:ssh:ip:forever' || data === 'settings:ssh:ip:until') {
+      const mode = data.endsWith('forever') ? 'forever' : 'until';
+      setPendingSshGrant(userId, { chatId, messageId, mode });
+      const hint = mode === 'forever'
+        ? 'Пришли IPv4. Он останется открытым, пока его не уберут.'
+        : 'Пришли IPv4. Он закроется сам, когда выйдет срок.';
+      await editOrReply(bot, chatId, messageId, `${hint}\nВход остаётся пользователем <code>client</code>. <code>root</code> и <code>msb-admin</code> не выдаются.`, {
+        inline_keyboard: [[{ text: '« Назад', callback_data: 'settings:ssh' }]],
+      });
+      return true;
+    }
+    await editOrReply(bot, chatId, messageId, 'Управление SSH-ключами через это меню пока не подключено. Существующий доступ к серверу не меняется.', { inline_keyboard: [[{ text: '« Назад', callback_data: 'settings:ssh' }]] });
     return true;
   }
 
   // SSH-экран: показываем статус + кнопку локального IP (иначе на LAN всё красное).
   if (data === 'settings:ssh') {
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
+    clearPendingSshGrant(userId, { chatId });
     await showLocalAwareSshHome(bot, chatId, messageId, { manage: closedCore });
     return true;
   }

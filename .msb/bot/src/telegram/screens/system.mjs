@@ -7,11 +7,16 @@ import profile from '../../../shared/profile.cjs';
  */
 import { InlineKeyboard } from 'grammy';
 import { parsePultStatus } from '../../pult/status.mjs';
+import { getLocalExtNotices } from '../../providers/local-ext.mjs';
 import { checkOwnUpdates } from '../../updates/client.mjs';
 import { escapeHtml } from '../edit.mjs';
 import { BLANK } from './shared.mjs';
 
 export function extrasScreen() {
+  const notices = getLocalExtNotices();
+  const disabled = notices.length
+    ? `\n\nПакет выключен: ${notices.map((item) => `<code>${escapeHtml(item.id)}</code>`).join(', ')}. Он не совместим с этой версией.`
+    : '';
   return {
     text: `<b>🔧 Системные</b>
 
@@ -20,7 +25,8 @@ export function extrasScreen() {
 🎤 <b>Расшифровка голоса</b> — Deepgram / STT_COMMAND.
 🖥 <b>Пульт</b> — веб-панель ботов, задач и сервера (выкл по умолчанию).
 📦 <b>Обновления</b> — свой канал (не vendor создателя).
-💾 <b>Хранилище мониторинга</b> — в Мониторинг → ⚙️ Настройки.`,
+💾 <b>Резервные копии</b> — проекты, workspace и параметры ботов отдельно.
+💾 <b>Хранилище мониторинга</b> — в Мониторинг → ⚙️ Настройки.${disabled}`,
     keyboard: new InlineKeyboard()
       .text('🌐 SSH доступ к серверу', 'settings:ssh')
       .row()
@@ -31,6 +37,8 @@ export function extrasScreen() {
       .text('🖥 Пульт', 'settings:pult')
       .row()
       .text('📦 Обновления', 'settings:updates')
+      .row()
+      .text('💾 Резервные копии', 'settings:backup')
       .row()
       .text('« Назад', 'settings:back'),
   };
@@ -133,8 +141,14 @@ ${BLANK}`,
   };
 }
 
-export async function updatesScreen() {
+export async function updatesScreen(note = '') {
   const st = await checkOwnUpdates();
+  const keyboard = new InlineKeyboard();
+  if (st.update_available) keyboard.text('📦 Установить', 'settings:updates:apply').row();
+  keyboard.text('🔄 Проверить', 'settings:updates').row().text('« Назад', 'settings:extras');
+  const pending = st.status === 'unconfigured' || st.status === 'empty'
+    ? 'Установка обновлений через меню пока не реализована.'
+    : '';
   return {
     text: `<b>📦 Обновления</b>
 
@@ -142,12 +156,8 @@ Vendor-канал создателя закрытого ядра <b>отключ
 
 Свой сервис: <code>${profile.profileEnvKey('MSB_OWN_UPDATES_URL')}</code>
 Статус: ${escapeHtml(st.message)}
-Установка обновлений через меню пока не реализована.
-${BLANK}`,
-    keyboard: new InlineKeyboard()
-      .text('🔄 Проверить', 'settings:updates')
-      .row()
-      .text('« Назад', 'settings:extras'),
+${pending ? `${pending}\n` : ''}${note ? `${escapeHtml(note)}\n` : ''}${BLANK}`,
+    keyboard,
   };
 }
 
