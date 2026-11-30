@@ -59,10 +59,10 @@ function parseEnvFile(text) {
     if (eq <= 0) continue;
     const key = line.slice(0, eq);
     if (!values.has(key)) values.set(key, line.slice(eq + 1).trim());
-    const ownerKey = key.trim();
-    if (ownerKey === 'ADMIN_ID' || ownerKey === 'OWNER_USER_ID') {
+    const setting = key.trim();
+    if (setting === 'ADMIN_ID' || setting === 'OWNER_USER_ID' || setting === 'ANTHROPIC_BASE_URL') {
       const value = line.slice(eq + 1).trim().replace(/^(["'])(.*)\1$/, '$2');
-      values.set(ownerKey, value);
+      values.set(setting, value);
     }
   }
   return values;
@@ -121,18 +121,19 @@ export async function* providerEnvLayers(keys, env = process.env, home = env.HOM
   yield selectedValues(keys, key => fileValue(root, key));
 }
 
-function* peekProviderEnvLayers(keys, env, home) {
-  yield selectedValues(keys, key => processValue(key, env));
+function* peekProviderEnvLayers(keys, env, home, extraKeys = []) {
+  const selected = [...keys, ...extraKeys];
+  yield { scope: 'process', values: selectedValues(selected, key => processValue(key, env)) };
   const current = peekFileValues(botEnvFilePath(env, home));
-  yield selectedValues(keys, key => fileValue(current, key));
+  yield { scope: 'current', values: selectedValues(selected, key => fileValue(current, key)) };
   if (allowsDefault(keys, env)) {
     const defaultValues = peekFileValues(defaultBotEnvFilePath(env, home));
     if (sameServiceOwner(env, current, defaultValues)) {
-      yield selectedValues(keys, key => fileValue(defaultValues, key));
+      yield { scope: 'default', values: selectedValues(selected, key => fileValue(defaultValues, key)) };
     }
   }
   const root = peekFileValues(rootEnvFilePath(env, home));
-  yield selectedValues(keys, key => fileValue(root, key));
+  yield { scope: 'root', values: selectedValues(selected, key => fileValue(root, key)) };
 }
 
 export async function readEnvKeyChain(key, env = process.env, home) {
@@ -147,19 +148,32 @@ export async function readEnvKeyChain(key, env = process.env, home) {
 export function peekEnvKeyChain(key, env = process.env, home = env.HOME || os.homedir()) {
   const fromProcess = processValue(key, env);
   if (fromProcess !== null) return fromProcess;
-  for (const values of peekProviderEnvLayers([key], env, home)) {
+  for (const { values } of peekProviderEnvLayers([key], env, home)) {
     if (values.get(key)) return values.get(key);
   }
   return '';
 }
 
-/** OAuth and API keys are alternate authentication modes of the same provider. */
+/** Inherit Claude auth only for its usual endpoint. Custom endpoint setup stays local. */
 export function resolveClaudeCreds(env = process.env, home = env.HOME || os.homedir()) {
   const keys = ['CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY', 'MSB_ANTHROPIC_API_KEY'];
-  for (const values of peekProviderEnvLayers(keys, env, home)) {
+  const extras = ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN'];
+  const endpoint = env.ANTHROPIC_BASE_URL || '';
+  for (const { scope, values } of peekProviderEnvLayers(keys, env, home, extras)) {
     const oauth = values.get(keys[0]);
     const anthropic = values.get(keys[1]) || values.get(keys[2]);
-    if (oauth || anthropic) return { oauth, anthropic, ok: true };
+    const fileEndpoint = values.get(extras[0]);
+    const authToken = values.get(extras[1]);
+    if (scope === 'process') {
+      if (oauth || anthropic || env.ANTHROPIC_AUTH_TOKEN) return { oauth, anthropic, ok: true };
+    } else if (scope === 'current') {
+      // A configured file endpoint cannot supply credentials to a different running endpoint.
+      if (fileEndpoint && fileEndpoint !== endpoint) break;
+      if (oauth || anthropic) return { oauth, anthropic, ok: true };
+      if (endpoint || fileEndpoint || authToken) break;
+    } else if (!fileEndpoint && !authToken && (oauth || anthropic)) {
+      return { oauth, anthropic, ok: true };
+    }
   }
   return { oauth: '', anthropic: '', ok: false };
 }
