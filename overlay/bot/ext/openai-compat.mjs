@@ -2,7 +2,8 @@
  * Конфиг произвольного OpenAI-compatible endpoint: ключ + base URL + модель.
  * Навигация: [Обвязка](./README.md) → [adapters/openai](./adapters/openai.mjs).
  */
-import { readEnvKey, writeEnvKey } from './env.mjs';
+import { providerEnvLayers } from '../shared/provider-env-inherit.mjs';
+import { writeEnvKey } from './env.mjs';
 import { getSelectedModel, setSelectedModel } from './store.mjs';
 
 export const OPENAI_COMPAT_KEY = 'OPENAI_COMPAT_API_KEY';
@@ -40,10 +41,14 @@ export function chatCompletionsEndpoint(baseUrl) {
 }
 
 export async function readOpenaiCompatConfig(env = process.env, home) {
-  const apiKey = (await readEnvKey(OPENAI_COMPAT_KEY, env, home)) || '';
-  const baseUrl = (await readEnvKey(OPENAI_COMPAT_URL, env, home)) || '';
   const model = (await getSelectedModel('openai', env, home)) || '';
-  return { apiKey, baseUrl, model };
+  for await (const values of providerEnvLayers([OPENAI_COMPAT_KEY, OPENAI_COMPAT_URL], env, home)) {
+    const apiKey = values.get(OPENAI_COMPAT_KEY);
+    const baseUrl = values.get(OPENAI_COMPAT_URL);
+    // A partial override needs local completion. Never send a key from another layer to its endpoint.
+    if (apiKey || baseUrl) return { apiKey, baseUrl, model };
+  }
+  return { apiKey: '', baseUrl: '', model };
 }
 
 export async function openaiCompatConfigured(env = process.env, home) {

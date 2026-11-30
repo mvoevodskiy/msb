@@ -12,7 +12,8 @@ import {
 } from '../openai-compat.mjs';
 import { runOpenaiTurn } from '../adapters/openai.mjs';
 import { isProviderId, getProvider } from '../providers.mjs';
-import { loadStore } from '../store.mjs';
+import { loadStore, setSelectedModel } from '../store.mjs';
+import { writeEnvKey } from '../env.mjs';
 
 async function tempEnv() {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-openai-'));
@@ -139,4 +140,38 @@ test('runOpenaiTurn surfaces HTTP errors', async () => {
   assert.equal(result.ok, false);
   assert.match(result.text, /401/);
   assert.match(result.text, /invalid api key/);
+});
+
+test('OpenAI-compatible partial overrides cannot borrow a credential or endpoint from another layer', async t => {
+  const { home, env: main } = await tempEnv();
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const extra = { ...main, MSB_BOT_ID: 'extra' };
+  await writeEnvKey('ADMIN_ID', '42', main, home);
+  await saveOpenaiCompatConfig({
+    apiKey: 'default-secret-key', baseUrl: 'https://default.invalid/v1', model: 'demo',
+  }, main, home);
+  await writeEnvKey('OWNER_USER_ID', '42', extra, home);
+  await setSelectedModel('openai', 'demo', extra, home);
+  const inherited = await readOpenaiCompatConfig(extra, home);
+  assert.deepEqual(inherited, { apiKey: 'default-secret-key', baseUrl: 'https://default.invalid/v1', model: 'demo' });
+
+  await writeEnvKey('OPENAI_COMPAT_BASE_URL', 'https://extra.invalid/v1', extra, home);
+  assert.equal(await openaiCompatConfigured(extra, home), false);
+  assert.deepEqual(await readOpenaiCompatConfig(extra, home), { apiKey: '', baseUrl: 'https://extra.invalid/v1', model: 'demo' });
+  const blocked = await runOpenaiTurn({
+    prompt: 'fixture', parsed: {}, cwd: home, env: extra,
+    fetchImpl: () => assert.fail('partial override must not reach HTTP transport'),
+  });
+  assert.equal(blocked.ok, false);
+
+  await fs.writeFile(path.join(home, '.msb', 'bots', 'extra', '.env'), 'OWNER_USER_ID=42\nOPENAI_COMPAT_API_KEY=extra-secret-key\n');
+  delete extra.OPENAI_COMPAT_BASE_URL;
+  assert.equal(await openaiCompatConfigured(extra, home), false);
+  assert.deepEqual(await readOpenaiCompatConfig(extra, home), { apiKey: 'extra-secret-key', baseUrl: '', model: 'demo' });
+
+  await fs.appendFile(path.join(home, '.msb', 'bots', 'extra', '.env'), 'OPENAI_COMPAT_BASE_URL=https://extra.invalid/v1\n');
+  assert.equal(await openaiCompatConfigured(extra, home), true);
+  assert.deepEqual(await readOpenaiCompatConfig(extra, home), {
+    apiKey: 'extra-secret-key', baseUrl: 'https://extra.invalid/v1', model: 'demo',
+  });
 });
