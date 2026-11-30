@@ -161,6 +161,7 @@ Owner boundary остаётся перед core router: middleware бота и h
 | Часть сценария | Функция и ответственность | Проверка |
 |---|---|---|
 | Получить файл из Telegram, скачать, учесть исходный reply | [`recognizeVoice`](voice.mjs), [`buildReplyContext`](reply-context.mjs) | [voice-lifecycle](../../tests/voice-lifecycle.test.mjs), [reply-context](../../tests/reply-context.test.mjs) |
+| Пересланное голосовое, пришедшее файлом ogg/opus | [`voiceNoteFile`](voice.mjs) → тот же [`recognizeVoice`](voice.mjs) | [attachment turn](../../tests/attachment-turn.test.mjs) |
 | Выбрать STT backend, env, timeout; получить полный текст | [`resolveSttConfig`, `transcribeVoice`](../media/stt.mjs) | [stt](../../tests/stt.test.mjs) |
 | Показать прежнюю цитату до 300 позиций и волну | [`voicePreview`](voice.mjs) | [voice-preview](../../tests/voice-preview.test.mjs) |
 | Проверить связный старый сценарий voice → CLI → ответ | [`executeTurn`](bot.mjs) | [voice-progress reference](../../tests/reference/voice-progress.test.mjs) |

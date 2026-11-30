@@ -38,7 +38,7 @@ import { presentationAwareRetry, presentationSignal } from './presentation-api.m
 import { handleFormInput } from './forms.mjs';
 import { BOOTSTRAP_SERVICE_INPUT, PendingInputs, pendingInputNotice } from './pending-input.mjs';
 import { bootstrapServiceOwnsInput, deliverBootstrapServices } from './bootstrap-services.mjs';
-import { recognizeVoice, voicePreview, STT_ONBOARDING } from './voice.mjs';
+import { recognizeVoice, voiceNoteFile, voicePreview, STT_ONBOARDING } from './voice.mjs';
 import { prepareQueuedSteerVoice } from './steer-voice.mjs';
 import { createSteerAction } from './steer-action.mjs';
 import { attachmentStatusText, createAttachmentAlbums, prepareAttachment } from './attachments.mjs';
@@ -1050,13 +1050,17 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   }
   bot[Symbol.for('msb.recoverIntroPending')] = recoverIntroPending;
 
-  bot.on('message:voice', async ctx => {
+  async function acceptVoice(ctx) {
     const { state } = await loadState();
     if (isSetupMode(state)) { await ctx.reply('Сначала подключи AI: /start'); return; }
     if (stopping) return;
     // Speech never passes through pending text forms or fabricated updates.
     await recoverIntroPending().catch(() => console.error('[msb/bot] introduction recovery unavailable'));
     inbox.push({ ctx, text: '', voice: true });
+  }
+
+  bot.on('message:voice', async ctx => {
+    await acceptVoice(ctx);
   });
 
   async function acceptAttachment(ctx, kind, build) {
@@ -1123,6 +1127,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   bot.on('message:document', async ctx => {
     const doc = ctx.message?.document;
     if (!doc) return;
+    // A forwarded voice note can arrive as an ogg/opus file instead of message.voice.
+    if (voiceNoteFile(ctx.message)?.kind === 'file' && (isForwarded(ctx.message) || inbox.isCollecting(ctx))) {
+      await acceptVoice(ctx);
+      return;
+    }
     await acceptAttachment(ctx, 'document', (album) => album
       ? {
         ctx,

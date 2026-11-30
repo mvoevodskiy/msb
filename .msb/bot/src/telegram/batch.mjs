@@ -52,6 +52,8 @@ export async function prepareBatch(entry, botToken, signal) {
     if (item.text) parts.push(item.text);
     if (media && item.ctx.message.caption) parts.push(item.ctx.message.caption);
     if (transcript) parts.push(`Расшифровка голосового: ${transcript}`);
+    // A forwarded voice delivered as a file keeps its caption; a native voice note does not use this slot.
+    if (item.voice && !item.ctx.message.voice && item.ctx.message.caption?.trim()) parts.push(item.ctx.message.caption.trim());
     if (media?.content !== undefined) parts.push(`Содержимое ${media.name}:`, '```', media.content, '```');
     parts.push('');
   }

@@ -113,6 +113,62 @@ test('Codex receives one forwarded voice/document batch with its reply in arriva
   assert.ok([...f.messages, ...f.edits].some(text => text.includes('загружаю медиа (2)')));
 });
 
+test('a forwarded voice note delivered as an ogg file is transcribed', async t => {
+  const prompts = [];
+  const downloads = [];
+  const f = await fixture(t, async ({ prompt }) => {
+    prompts.push(prompt);
+    return { ok: true, text: 'Слышу.' };
+  }, { overlay: false });
+  process.env.DEEPGRAM_API_KEY = 'test-stt';
+  delete process.env.STT_COMMAND;
+  t.mock.method(f.bot.api, 'getFile', async fileId => {
+    downloads.push(fileId);
+    return { file_path: fileId, file_size: 4 };
+  });
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).startsWith('https://api.deepgram.com/')) {
+      return { ok: true, json: async () => ({ results: { channels: [{ alternatives: [{ transcript: 'Пересланный голос файлом' }] }] } }) };
+    }
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('OggS').buffer };
+  });
+  await f.bot.handleUpdate({ message: {
+    message_id: 81, date: 1, chat: { id: 42 }, from: { id: 42 },
+    document: { file_id: 'forwarded-voice.ogg', file_name: 'voice.ogg', mime_type: 'audio/ogg', file_size: 4 },
+    caption: 'Это голос',
+    forward_origin: { type: 'hidden_user', sender_user_name: 'Test' },
+  } });
+  await until(() => prompts.length === 1, 'forwarded voice file');
+  assert.deepEqual(downloads, ['forwarded-voice.ogg']);
+  assert.match(prompts[0], /голосовое/);
+  assert.match(prompts[0], /Пересланный голос файлом/);
+  assert.match(prompts[0], /Это голос/);
+  assert.doesNotMatch(prompts[0], /Открой и проанализируй/);
+});
+
+test('an ogg file that was not forwarded stays a document', async t => {
+  const prompts = [];
+  const f = await fixture(t, async ({ prompt }) => {
+    prompts.push(prompt);
+    return { ok: true, text: 'Файл на месте.' };
+  }, { overlay: false });
+  let deepgram = 0;
+  t.mock.method(f.bot.api, 'getFile', async fileId => ({ file_path: fileId, file_size: 4 }));
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url).startsWith('https://api.deepgram.com/')) deepgram += 1;
+    return { ok: true, arrayBuffer: async () => new TextEncoder().encode('OggS').buffer };
+  });
+  await f.bot.handleUpdate({ message: {
+    message_id: 82, date: 1, chat: { id: 42 }, from: { id: 42 },
+    document: { file_id: 'local-voice.ogg', file_name: 'voice.ogg', mime_type: 'audio/ogg', file_size: 4 },
+  } });
+  await until(() => prompts.length === 1, 'plain ogg document');
+  assert.equal(deepgram, 0);
+  assert.match(prompts[0], /voice\.ogg/);
+  assert.match(prompts[0], /\.media\//);
+  assert.doesNotMatch(prompts[0], /Расшифровка голосового/);
+});
+
 test('the album preserves the quoted reply when a later photo has no reply', async t => {
   const prompts = [];
   const f = await fixture(t, async ({ prompt }) => {

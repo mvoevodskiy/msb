@@ -1,6 +1,7 @@
 /**
  * Telegram download, reply-context и прежний preview голоса.
  * Навигация: [Голос](./README.md#голос) → [STT backend](../media/README.md).
+ * Прямое голосовое и пересланный ogg/opus-файл скачиваются отсюда одним getFile.
  * Telegram file failures precede STT and are safe to finish in [steering](./steer-action.mjs).
  */
 import { resolveSttConfig, transcribeVoice, audioTimeoutMs } from '../media/stt.mjs';
@@ -22,12 +23,34 @@ class TelegramVoiceFileError extends Error {
   code = 'TELEGRAM_VOICE_FILE_UNAVAILABLE';
 }
 
+/** Voice note, or a forwarded ogg/opus document Telegram delivered instead of voice. */
+export function voiceNoteFile(message) {
+  const voice = message?.voice;
+  if (voice?.file_id) return { fileId: voice.file_id, mime: voice.mime_type || 'audio/ogg', kind: 'voice' };
+  const doc = message?.document;
+  if (!doc?.file_id || !isVoiceContainer(doc)) return null;
+  const mime = String(doc.mime_type || '').toLowerCase().split(';')[0].trim();
+  return {
+    fileId: doc.file_id,
+    mime: mime === 'audio/opus' ? 'audio/opus' : 'audio/ogg',
+    kind: 'file',
+  };
+}
+
+function isVoiceContainer(doc) {
+  const mime = String(doc.mime_type || '').toLowerCase().split(';')[0].trim();
+  return mime === 'audio/ogg' || mime === 'audio/opus' || mime === 'application/ogg'
+    || /\.(ogg|oga|opus)$/i.test(doc.file_name || '');
+}
+
 export async function recognizeVoice(ctx, botToken, signal) {
   signal.throwIfAborted();
   await resolveSttConfig(); // Fail before downloading when no STT provider is configured.
   signal.throwIfAborted();
+  const note = voiceNoteFile(ctx.message);
+  if (!note) throw new TelegramVoiceFileError('Не удалось получить голосовое из Telegram');
   let file;
-  try { file = await ctx.api.getFile(ctx.message.voice.file_id, signal); }
+  try { file = await ctx.api.getFile(note.fileId, signal); }
   catch {
     signal.throwIfAborted();
     throw new TelegramVoiceFileError('Не удалось получить голосовое из Telegram');
@@ -50,8 +73,9 @@ export async function recognizeVoice(ctx, botToken, signal) {
     throw new TelegramVoiceFileError('Не удалось скачать voice');
   }
   signal.throwIfAborted();
-  const transcript = await transcribeVoice(bytes, { signal });
+  const transcript = await transcribeVoice(bytes, { signal, contentType: note.mime });
   signal.throwIfAborted();
   const context = buildReplyContext(ctx.message, ctx.me?.id);
-  return { transcript, prompt: context ? `${context}\n\n${transcript}` : transcript };
+  const caption = note.kind === 'file' ? ctx.message.caption?.trim() : '';
+  return { transcript, prompt: [context, transcript, caption].filter(Boolean).join('\n\n') };
 }
