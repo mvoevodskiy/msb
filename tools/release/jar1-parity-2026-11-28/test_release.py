@@ -17,26 +17,28 @@ class ParityReleaseTests(unittest.TestCase):
         rows.extend({'root': root, 'relative': str(index), 'sha256': '1' * 64}
                     for root, size in (('bin', 1), ('engine', 11)) for index in range(size))
         existing = rows[0]
+        added = [{'root': 'bot', 'relative': f'src/topic-{index}.mjs', 'sha256': '2' * 64}
+                 for index in range(3)]
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
                  'baseline_inventory': rows, 'support_files': list(range(6)),
-                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64}]}
+                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64},
+                           *[{**row, 'before_sha256': None, 'after_sha256': row['sha256']} for row in added]]}
         raw = json.dumps(prior).encode()
         with patch.object(build, 'BASE_MANIFEST', build.sha(raw)):
             result, support = build.installed_inventory(raw)
-            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:]])
+            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:], *added])
             self.assertEqual(support, prior['support_files'])
             with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                 build.installed_inventory(raw + b'\n')
 
-    def test_followup_pins_accepted_release_and_added_topic_modules(self):
-        self.assertEqual(build.BASE_COMMIT, 'e8fecfdb6149c8fd071522362460a610f20b5539')
-        self.assertEqual(build.SCOPE, 'jar1-private-topic-provider-handoff-2026-11-30-v1')
-        self.assertEqual(set(build.ADDED), {'src/agent/topic-summary.mjs', 'src/sessions/topic-transfer.mjs',
-                                           'src/telegram/topic-transfer-menu.mjs'})
+    def test_followup_pins_accepted_release_and_compact_module(self):
+        self.assertEqual(build.BASE_COMMIT, '7ee3d55149469dc922f10af2b893b66a3e276f3d')
+        self.assertEqual(build.SCOPE, 'jar1-private-topic-compact-queue-2026-11-30-v1')
+        self.assertEqual(build.ADDED, ('src/telegram/compact-command.mjs',))
         self.assertTrue(set(build.ADDED).issubset(build.FILES))
         self.assertEqual(len(set(build.FILES)), len(build.FILES))
-        self.assertIn('ext/shim/run-turn.mjs', build.FILES)
-        self.assertIn('.msb/bot/tests/private-topic-sessions.test.mjs', build.REGRESSIONS)
+        self.assertIn('src/agent/session-operation.mjs', build.FILES)
+        self.assertIn('.msb/bot/tests/compact-routing.test.mjs', build.REGRESSIONS)
 
     def test_proof_is_pinned_to_the_accepted_snapshot(self):
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,

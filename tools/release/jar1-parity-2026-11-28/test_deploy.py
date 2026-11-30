@@ -265,7 +265,8 @@ class TwoBotTransactionTests(unittest.TestCase):
         for bot, path in self.host.state.items():
             path.write_bytes(json.dumps({
                 'privateTopicPilot': True, 'ccSessionId': bot,
-                'privateTopics': {'topics': {'20': {'codexSession': {'sessionId': bot + '-topic'}}}},
+                'privateTopics': {'topics': {'20': {'codexSession': {'sessionId': bot + '-topic'},
+                    'binding': {'providerId': 'codex', 'sessionId': bot + '-topic'}}}},
             }).encode())
         before = self.host.protected()
         self.assertFalse(self.release.apply()['enabled_topics'])
@@ -278,6 +279,7 @@ class TwoBotTransactionTests(unittest.TestCase):
             state = json.loads(path.read_bytes())
             state['ccSessionId'] += '-after-start'
             state['privateTopics']['topics']['20']['codexSession']['sessionId'] += '-after-start'
+            state['privateTopics']['topics']['20']['binding']['sessionId'] += '-after-start'
             path.write_bytes(json.dumps(state).encode())
         latest = self.host.protected()
         self.release.rollback()
