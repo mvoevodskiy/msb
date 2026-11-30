@@ -23,13 +23,14 @@ async function fixture() {
   await fs.writeFile(
     path.join(root, 'bots/default/.env'),
     [
+      'ADMIN_ID=42',
       'CLAUDE_CODE_OAUTH_TOKEN=oauth-from-default-token',
       'CURSOR_API_KEY=cursor-from-default-abcdef',
       'BOT_TOKEN=default-telegram-token',
     ].join('\n') + '\n',
     { mode: 0o600 },
   );
-  await fs.writeFile(path.join(root, 'bots/extra/.env'), 'BOT_TOKEN=extra-telegram-token\n', { mode: 0o600 });
+  await fs.writeFile(path.join(root, 'bots/extra/.env'), 'OWNER_USER_ID=42\nBOT_TOKEN=extra-telegram-token\n', { mode: 0o600 });
   return { home, root, extra: { HOME: home, MSB_BOT_ID: 'extra' }, main: { HOME: home, MSB_BOT_ID: 'default' } };
 }
 
@@ -46,7 +47,7 @@ test('own override beats default inherit', async () => {
   const { home, root, extra } = await fixture();
   await fs.writeFile(
     path.join(root, 'bots/extra/.env'),
-    'BOT_TOKEN=extra-telegram-token\nCLAUDE_CODE_OAUTH_TOKEN=oauth-extra-own\n',
+    'OWNER_USER_ID=42\nBOT_TOKEN=extra-telegram-token\nCLAUDE_CODE_OAUTH_TOKEN=oauth-extra-own\n',
     { mode: 0o600 },
   );
   assert.equal(peekEnvKeyChain('CLAUDE_CODE_OAUTH_TOKEN', extra, home), 'oauth-extra-own');
@@ -72,4 +73,30 @@ test('missing keys stay empty without inventing auth', async () => {
   assert.equal(resolveClaudeCreds(env, home).ok, false);
   assert.equal(hasClaudeAuth(env), false);
   assert.equal(isSetupMode({}, env), true);
+});
+
+test('default credentials require a matching effective owner', async t => {
+  const { home, root, extra } = await fixture();
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const file = path.join(root, 'bots/extra/.env');
+  for (const [contents, env] of [
+    ['OWNER_USER_ID=43\n', extra],
+    ['OWNER_USER_ID=42\n', { ...extra, ADMIN_ID: '43' }],
+    ['ADMIN_ID=invalid\nOWNER_USER_ID=42\n', extra],
+    ['', extra],
+  ]) {
+    await fs.writeFile(file, contents);
+    assert.equal(await readEnvKeyChain('CURSOR_API_KEY', env, home), '');
+    assert.equal(resolveClaudeCreds(env, home).ok, false);
+  }
+  await fs.unlink(file);
+  assert.equal(await readEnvKeyChain('CURSOR_API_KEY', { ...extra, ADMIN_ID: '42' }, home), 'cursor-from-default-abcdef');
+});
+
+test('Claude local credentials beat different inherited credential spellings', async t => {
+  const { home, root, extra } = await fixture();
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  await fs.appendFile(path.join(root, 'bots/default/.env'), 'ANTHROPIC_API_KEY=default-key\n');
+  await fs.appendFile(path.join(root, 'bots/extra/.env'), 'IIA_ANTHROPIC_API_KEY=local-key\n');
+  assert.deepEqual(resolveClaudeCreds(extra, home), { oauth: '', anthropic: 'local-key', ok: true });
 });
