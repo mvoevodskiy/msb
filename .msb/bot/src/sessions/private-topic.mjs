@@ -137,8 +137,9 @@ export function savePrivateTopicSession(state, turn, result) {
   if ((!entry.primary || !turn.sessionId) && privateTopicIdUsed(state, entry, turn.providerId, result.sessionId)) return false;
   const row = entry.row;
   row.binding.sessionId = result.sessionId;
-  if (turn.providerId !== 'codex' && !row.binding.model && typeof result.model === 'string' && result.model.trim()) {
-    row.binding.model = result.model.trim();
+  const reportedModel = typeof result.model === 'string' ? result.model.trim() : '';
+  if (turn.providerId !== 'codex' && !row.binding.model && reportedModel && reportedModel !== 'ext/' + turn.providerId) {
+    row.binding.model = reportedModel;
   }
   row.revision = (row.revision || 0) + 1;
   delete row.pendingTopicTurn;

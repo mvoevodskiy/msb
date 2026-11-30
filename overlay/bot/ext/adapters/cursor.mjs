@@ -59,11 +59,12 @@ export async function runCursorTurn({ prompt, parsed, cwd, env }) {
   const key = await readEnvKey('CURSOR_API_KEY', env);
   if (!key) return { ok: false, text: 'Нет CURSOR_API_KEY. Добавь ключ в «🔌 Подключение».' };
 
-  const preferred = await getSelectedModel('cursor', env);
+  const scoped = env.MSB_SEPARATE_TOPIC === '1';
+  const preferred = !scoped && await getSelectedModel('cursor', env);
   const fromParsed =
     parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
-  const topicModel = env.MSB_SEPARATE_TOPIC === '1' ? env.MSB_TOPIC_MODEL?.trim() : '';
-  const model = topicModel || preferred || fromParsed || null;
+  // An unconfigured topic keeps the CLI default independently of later menu choices.
+  const model = scoped ? env.MSB_TOPIC_MODEL?.trim() || null : preferred || fromParsed || null;
 
   // json — чтобы забрать session_id; text не отдаёт id → shim писал ext:cursor:failed → --resume failed.
   const args = topicSummary ? ['-p', '--mode=ask', '--output-format', 'json'] :
@@ -75,7 +76,7 @@ export async function runCursorTurn({ prompt, parsed, cwd, env }) {
       ? decoded.nativeId.trim()
       : null;
   if (topicSummary && !resumeId) return { ok: false, text: 'Нет сессии темы для подведения итогов.', model };
-  if (env.MSB_SEPARATE_TOPIC === '1' && parsed?.resume && !resumeId) {
+  if (scoped && parsed?.resume && !resumeId) {
     return { ok: false, text: 'Некорректный идентификатор сессии темы.', model };
   }
   if (resumeId) args.push('--resume', resumeId);

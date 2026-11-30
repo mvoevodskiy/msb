@@ -48,7 +48,7 @@ const {join}=require('node:path');
 if (!globalThis[Symbol.for('msb.reference.networkBlocked')]) process.exit(99);
 const args=process.argv.slice(2);
 const id=args.includes('--resume') ? args[args.indexOf('--resume')+1] : ${JSON.stringify(grokId)};
-const prompt=args.at(-1), model=args[args.indexOf('--model')+1];
+const prompt=args.at(-1), model=args.includes('--model') ? args[args.indexOf('--model')+1] : undefined;
 fs.appendFileSync(join(process.env.HOME,'native-fixture','grok-trace'),JSON.stringify({id,prompt,model,resume:args.includes('--resume')})+'\\n');
 if (prompt.includes('UNKNOWN-OUTCOME')) process.exit(1);
 console.log(JSON.stringify({session_id:id,result:'GROK-DONE-b1e9'}));
@@ -195,4 +195,22 @@ test('an old button is rejected, preview requires confirmation, and uncertain de
   await f.send('Explicit retry',103);
   await until(f.read,p=>p.transfers['101:cursor'].phase==='delivered');
   assert.equal((await f.trace('grok-trace')).length,2);
+});
+
+test('an unconfigured Cursor model stays on CLI defaults across menu model changes', async t => {
+  const f = await pilot(t);
+  await f.select('cursor');
+  await setSelectedModel('cursor',null);
+  await f.preview('Cursor',101);
+  await f.confirm(101);
+  await f.send('First Cursor default',103);
+  await until(f.read,p=>p.topics[103].revision===1);
+  assert.equal((await f.read()).topics[103].binding.model,undefined);
+  await setSelectedModel('cursor','other-model');
+  await f.send('Continue Cursor default',103);
+  await until(f.read,p=>p.topics[103].revision===2);
+  const calls = await f.trace('grok-trace');
+  assert.deepEqual(calls.map(c=>c.model),[undefined,undefined]);
+  assert.equal(calls[1].id,calls[0].id);
+  assert.equal(calls[1].resume,true);
 });
