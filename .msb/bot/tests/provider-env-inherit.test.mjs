@@ -100,3 +100,36 @@ test('Claude local credentials beat different inherited credential spellings', a
   await fs.appendFile(path.join(root, 'bots/extra/.env'), 'IIA_ANTHROPIC_API_KEY=local-key\n');
   assert.deepEqual(resolveClaudeCreds(extra, home), { oauth: '', anthropic: 'local-key', ok: true });
 });
+
+test('Claude does not send a donor credential to a different custom endpoint or combine it with local auth', async t => {
+  const { home, root, extra } = await fixture();
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const local = path.join(root, 'bots/extra/.env');
+  const donor = path.join(root, 'bots/default/.env');
+  const ownEndpoint = 'https://own.invalid/v1';
+  const donorEndpoint = 'https://donor.invalid/v1';
+  const absent = { oauth: '', anthropic: '', ok: false };
+  await fs.appendFile(donor, 'ANTHROPIC_API_KEY=default-key\n');
+
+  assert.deepEqual(resolveClaudeCreds({ ...extra, ANTHROPIC_BASE_URL: ownEndpoint }, home), absent);
+  assert.deepEqual(resolveClaudeCreds({ ...extra, ANTHROPIC_AUTH_TOKEN: 'local-auth' }, home), {
+    oauth: '', anthropic: '', ok: true,
+  });
+  await fs.appendFile(local, 'ANTHROPIC_BASE_URL=' + ownEndpoint + '\n');
+  assert.deepEqual(resolveClaudeCreds(extra, home), absent);
+  await fs.appendFile(local, 'ANTHROPIC_API_KEY=local-key\n');
+  assert.deepEqual(resolveClaudeCreds({ ...extra, ANTHROPIC_BASE_URL: ownEndpoint }, home), {
+    oauth: '', anthropic: 'local-key', ok: true,
+  });
+  assert.deepEqual(resolveClaudeCreds(extra, home), absent);
+
+  await fs.writeFile(local, 'OWNER_USER_ID=42\n');
+  await fs.appendFile(donor, 'ANTHROPIC_BASE_URL=' + donorEndpoint + '\n');
+  assert.deepEqual(resolveClaudeCreds(extra, home), absent);
+  assert.deepEqual(resolveClaudeCreds({ ...extra, ANTHROPIC_BASE_URL: ownEndpoint }, home), absent);
+
+  const picked = resolveClaudeCreds({
+    ...extra, ANTHROPIC_BASE_URL: ownEndpoint, ANTHROPIC_API_KEY: 'own-process-key',
+  }, home);
+  assert.deepEqual(picked, { oauth: '', anthropic: 'own-process-key', ok: true });
+});

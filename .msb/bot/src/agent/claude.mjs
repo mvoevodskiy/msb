@@ -172,7 +172,7 @@ export async function runClaudeTurn(opts) {
     `[msb/agent-cc] Spawning: claude ${args.slice(0, 3).join(' ')}... (session=${(opts.sessionId || 'new').slice(0, 8)}, model=${opts.model || 'default'}, prompt=${promptBytes}B)`,
   );
 
-  // Readonly inherit from bots/default when this bot has no own Claude creds.
+  // Resolve against the endpoint and explicit auth actually supplied to the child.
   const creds = opts.isolated ? { oauth: '', anthropic: '' } : resolveClaudeCreds(process.env);
 
   return new Promise((resolve, reject) => {
@@ -200,6 +200,10 @@ export async function runClaudeTurn(opts) {
           MSB_CODEX_INTRO_SCHEMA: opts.codexIntroSummary
             ? fileURLToPath(new URL('./intro-summary.schema.json', import.meta.url)) : undefined,
           CI: '1',
+          ...(!opts.isolated ? {
+            ANTHROPIC_BASE_URL: process.env.ANTHROPIC_BASE_URL,
+            ANTHROPIC_AUTH_TOKEN: process.env.ANTHROPIC_AUTH_TOKEN,
+          } : {}),
           CLAUDE_CODE_OAUTH_TOKEN: creds.oauth || process.env.CLAUDE_CODE_OAUTH_TOKEN,
           ...(creds.anthropic && !opts.isolated
             ? { ANTHROPIC_API_KEY: creds.anthropic, MSB_ANTHROPIC_API_KEY: creds.anthropic }
