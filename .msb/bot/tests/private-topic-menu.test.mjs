@@ -5,11 +5,16 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { loadState, updateState } from '../src/state.mjs';
 import { createTopicManager } from '../src/telegram/private-topics.mjs';
 import { createPlanActions } from '../src/telegram/plan-actions.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
+import { trySessionOperation } from '../src/agent/session-operation.mjs';
+import { switchProviderSession } from '../../../overlay/bot/ext/provider-sessions.mjs';
 
 async function pilot(t, runTurn) {
   const f = await fixture(t, runTurn);
@@ -221,4 +226,158 @@ test('stopping one topic retains a forwarded batch in its sibling', async () => 
   await done;
   assert.deepEqual(delivered,[['вторая подборка']]);
   await inbox.shutdown();
+});
+
+async function untilCompact(predicate) {
+  for (let remaining = 400; remaining > 0; remaining--) {
+    if (predicate()) return;
+    await setTimeout(5);
+  }
+  assert.fail('Timed out waiting for private-topic compaction');
+}
+
+async function fixtureCodexProfile(f) {
+  process.env.CODEX_HOME = path.join(f.home,'codex-profile');
+  await fs.mkdir(process.env.CODEX_HOME);
+}
+
+test('while a sibling works, compact waits in FIFO and completes in the named primary topic', async t => {
+  const firstStarted = Promise.withResolvers(), finishFirst = Promise.withResolvers();
+  const compactStarted = Promise.withResolvers(), finishCompact = Promise.withResolvers();
+  t.after(() => { finishFirst.resolve(); finishCompact.resolve(); });
+  const events = [];
+  const f = await pilot(t, async ({prompt,telegramTopic}) => {
+    events.push([prompt,telegramTopic.threadId]);
+    if (telegramTopic.threadId === 102) {
+      firstStarted.resolve();
+      await finishFirst.promise;
+    }
+    return {ok:true,text:'fixture reply'};
+  });
+  await fixtureCodexProfile(f);
+  await setUp(f);
+  const before = (await loadState()).state;
+  const calls = [];
+  f.api.editMessageText = async (chatId,id,text) => { f.edits.push(text); calls.push(['edit',chatId,id,text]); };
+  f.api.sendChatAction = async (chatId,action,options) => { calls.push(['typing',chatId,options.message_thread_id,action]); };
+  f.bot[Symbol.for('msb.compactProvider')] = async (state, {isCurrent}) => {
+    events.push(['compact',state.ccSessionId]);
+    assert.equal(await isCurrent(),true);
+    compactStarted.resolve();
+    await finishCompact.promise;
+    return {ok:true};
+  };
+  await f.send('work in Ivan',102);
+  await firstStarted.promise;
+  const receiptIndex = f.messages.length;
+  await f.send('/compact',101);
+  await untilCompact(() => f.messages.length > receiptIndex);
+  assert.equal(f.messages[receiptIndex],'⏳ в очереди');
+  assert.equal(f.messageOptions[receiptIndex].message_thread_id,101);
+  assert.deepEqual(f.messageOptions[receiptIndex].reply_markup.inline_keyboard,[]);
+  await f.send('next in Sergey',101);
+  assert.deepEqual(events,[['work in Ivan',102]]);
+  await updateState(state => {
+    switchProviderSession(state,'codex','cursor');
+    state.extAuthBypass = 'cursor';
+    return state;
+  });
+  finishFirst.resolve();
+  await untilCompact(() => events.length === 2);
+  await compactStarted.promise;
+  assert.deepEqual(events,[['work in Ivan',102],['compact',before.ccSessionId]]);
+  finishCompact.resolve();
+  await untilCompact(() => events.length === 3);
+  assert.deepEqual(events[2],['next in Sergey',101]);
+  const receiptId = receiptIndex + 1;
+  assert.deepEqual(calls.filter(row => row[0]==='edit' && row[2]===receiptId).map(row => row[3]),
+    ['🗜️ Сжимаю контекст...','🗜️ Контекст успешно сжат. Жду команду.']);
+  assert.ok(calls.some(row => row[0]==='typing' && row[2]===101));
+  const after = (await loadState()).state;
+  assert.equal(after.extAuthBypass,'cursor');
+  assert.equal(after.parkedCcSessions.codex,before.ccSessionId);
+  assert.equal(after.privateTopics.topics[101].binding.sessionId,before.ccSessionId);
+});
+
+test('a queued compact cannot modify a primary session reset while it was waiting', async t => {
+  const entered = Promise.withResolvers(), finish = Promise.withResolvers();
+  t.after(() => finish.resolve());
+  const f = await pilot(t,async () => { entered.resolve(); await finish.promise; return {ok:true,text:'fixture reply'}; });
+  await fixtureCodexProfile(f);
+  await setUp(f);
+  let compactions = 0;
+  f.bot[Symbol.for('msb.compactProvider')] = async () => { compactions++; return {ok:true}; };
+  await f.send('work in the sibling',102);
+  await entered.promise;
+  await f.send('/compact',101);
+  await untilCompact(() => f.messages.at(-1)==='⏳ в очереди');
+  await f.send('/clear',1);
+  finish.resolve();
+  await untilCompact(() => f.edits.some(text => text.includes('сжатие не запускалось')));
+  assert.equal(compactions,0);
+  assert.equal((await loadState()).state.privateTopics.topics[101].binding.sessionId,undefined);
+});
+
+test('a topic compact waits for a background lease and General can cancel that wait', async t => {
+  const f = await pilot(t);
+  await fixtureCodexProfile(f);
+  await setUp(f);
+  let compactions = 0;
+  f.bot[Symbol.for('msb.compactProvider')] = async () => { compactions++; return {ok:true}; };
+
+  const first = trySessionOperation();
+  assert.ok(first);
+  t.after(first);
+  await f.send('/compact',101);
+  await untilCompact(() => f.messages.at(-1)==='⏳ в очереди');
+  assert.equal(compactions,0);
+  first();
+  await untilCompact(() => f.edits.includes('🗜️ Контекст успешно сжат. Жду команду.'));
+  assert.equal(compactions,1);
+
+  const second = trySessionOperation();
+  assert.ok(second);
+  t.after(() => second());
+  const before = f.messages.length;
+  await f.send('/compact',101);
+  await untilCompact(() => f.messages.length > before && f.messages.at(-1)==='⏳ в очереди');
+  await f.send('/stop',1);
+  await untilCompact(() => f.edits.includes('Моя остановочка ✋🏽⛔️'));
+  second();
+  await f.send('next after cancellation',101);
+  await untilCompact(() => f.messages.some(text => text.startsWith('fixture')));
+  assert.equal(compactions,1);
+});
+
+test('General can cancel a queued compact before its target state finishes loading', async t => {
+  const entered = Promise.withResolvers(), finish = Promise.withResolvers();
+  const loading = Promise.withResolvers(), read = Promise.withResolvers();
+  t.after(() => { finish.resolve(); read.resolve(); });
+  const f = await pilot(t,async () => { entered.resolve(); await finish.promise; return {ok:true,text:'fixture reply'}; });
+  await fixtureCodexProfile(f);
+  await setUp(f);
+  let compactions = 0, stateReads = 0;
+  f.bot[Symbol.for('msb.compactProvider')] = async () => { compactions++; return {ok:true}; };
+  await f.send('work in the sibling',102);
+  await entered.promise;
+
+  const readFile = fs.readFile.bind(fs);
+  const {file} = await loadState();
+  t.mock.method(fs,'readFile',async (name,...args) => {
+    if (name === file && ++stateReads === 2) {
+      loading.resolve();
+      await read.promise;
+    }
+    return readFile(name,...args);
+  });
+  const command = f.send('/compact',101);
+  await loading.promise;
+  await f.send('/stop',1);
+  assert.ok(f.messages.includes('Моя остановочка ✋🏽⛔️'));
+  read.resolve();
+  await command;
+  finish.resolve();
+  await f.send('next after cancelling the queued command',101);
+  await untilCompact(() => f.messages.filter(text => text.startsWith('fixture reply')).length === 2);
+  assert.equal(compactions,0);
 });
