@@ -24,13 +24,14 @@ const action = (id, changes = {}) => ({ id, name: 'Сбор ' + id, enabled: tru
 const shim = fileURLToPath(new URL('../../../.msb/bot/src/providers/shim/bin', import.meta.url));
 
 async function profile(t, actions, {
-  state = {}, text = 'Отчёт задачи <данные>', hold = false, version = '2.1.154', helperEvents = [],
+  state = {}, botId = 'default', text = 'Отчёт задачи <данные>', hold = false, version = '2.1.154', helperEvents = [],
 } = {}) {
   const f = await fixture(t, async () => assert.fail('Saved action must not call the shared owner turn'),
     { overlay: false, runtimeProfile: 'jar1' });
   for (const key of ['MSB_SESSION_DIR', 'IIA_SESSION_DIR', 'AUTONOMY_DIR', 'AUTONOMY_DAILY_CAP_USD',
     'AUTONOMY_DAILY_CAP_RUNS', 'AUTONOMY_DAILY_CAP_TOKENS', 'AUTONOMY_RESERVE_FRACTION', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN',
-    'IIA_ANTHROPIC_API_KEY', 'MSB_ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']) delete process.env[key];
+    'IIA_ANTHROPIC_API_KEY', 'MSB_ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'FAL_KEY']) delete process.env[key];
+  process.env.MSB_BOT_ID = botId;
   process.env.AUTONOMY_ENABLED = '1';
   process.env.CC_AUTO_TURN_SONNET = '1';
   const root = actionRoot();
@@ -58,7 +59,8 @@ if (held) process.on('SIGINT',()=>{fs.writeFileSync(${JSON.stringify(closed)},'s
 fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({argv, input, cwd: process.cwd(), provider: process.env.MSB_TURN_PROVIDER,
   oauth: Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN), api: Boolean(process.env.ANTHROPIC_API_KEY),
   legacyApi: Boolean(process.env.IIA_ANTHROPIC_API_KEY), msbApi: Boolean(process.env.MSB_ANTHROPIC_API_KEY),
-  proxyToken: Boolean(process.env.ANTHROPIC_AUTH_TOKEN)})+'\\n');
+  proxyToken: Boolean(process.env.ANTHROPIC_AUTH_TOKEN), donorOAuth: process.env.CLAUDE_CODE_OAUTH_TOKEN === 'fixture-owner-oauth',
+  sharedService: Boolean(process.env.FAL_KEY)})+'\\n');
 if (held) setInterval(()=>{},1000);
 else finish();`);
   process.env.MSB_REAL_CLAUDE = native;
@@ -301,6 +303,38 @@ test('saved prompts keep old subscription authentication and remove inherited AP
   const [call] = await f.calls();
   assert.ok(call.oauth);
   assert.deepEqual([call.api, call.legacyApi, call.msbApi, call.proxyToken], [false, false, false, false]);
+});
+
+test('saved Claude uses only the eligible same-owner file OAuth in the isolated child', async t => {
+  const original = action('oauth-from-owner');
+  const f = await profile(t, [original], { botId: 'extra',
+    state: { authMode: undefined, hasSubscriptionAuth: false } });
+  const donor = path.join(path.dirname(f.root), 'default');
+  await fs.mkdir(donor, { recursive: true });
+  const file = path.join(donor, '.env');
+  const token = 'CLAUDE_CODE_OAUTH_TOKEN=fixture-owner-oauth\nFAL_KEY=fixture-service\n';
+  await fs.writeFile(file, 'ADMIN_ID=43\n' + token);
+  await f.scheduler.tickNow();
+  assert.deepEqual(await f.calls(), []);
+
+  await fs.writeFile(file, 'ADMIN_ID=42\n' + token);
+  for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'IIA_ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL']) {
+    process.env[key] = key === 'ANTHROPIC_BASE_URL' ? 'https://custom.invalid' : 'fixture-competing-auth';
+    await f.scheduler.tickNow();
+    assert.deepEqual(await f.calls(), [], key);
+    delete process.env[key];
+  }
+  await fs.appendFile(file, 'ANTHROPIC_BASE_URL=https://donor.invalid\n');
+  await f.scheduler.tickNow();
+  assert.deepEqual(await f.calls(), []);
+  await fs.writeFile(file, 'ADMIN_ID=42\n' + token);
+  await f.scheduler.tickNow();
+
+  const [call] = await f.calls();
+  assert.ok(call?.donorOAuth);
+  assert.deepEqual([call.api, call.legacyApi, call.msbApi, call.proxyToken, call.sharedService],
+    [false, false, false, false, false]);
+  assert.equal(process.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
 });
 
 test('STOP during the first Telegram response part leaves later parts unsent and consumes the attempt', async t => {

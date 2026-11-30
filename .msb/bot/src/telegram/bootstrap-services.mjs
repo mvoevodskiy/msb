@@ -7,6 +7,7 @@
  */
 import { codexBootstrapScope } from '../agent/codex-bootstrap.mjs';
 import { readEnvMap, setEnvKey } from '../env/store.mjs';
+import { readOwnerServiceDefaults } from '../../shared/service-env.mjs';
 import { resolveSttConfig } from '../media/stt.mjs';
 import { statePath } from '../paths.mjs';
 import { loadState, NO_STATE_WRITE, updateState } from '../state.mjs';
@@ -35,10 +36,11 @@ const skip = {
 
 async function serviceCard() {
   const { map } = await readEnvMap();
+  const defaults = await readOwnerServiceDefaults();
   const stt = await resolveSttConfig().catch(() => null);
   const configured = [], missing = [], rows = [];
   for (const [key, [label, description]] of services) {
-    const set = key === 'DEEPGRAM_API_KEY' ? stt?.apiKey : (process.env[key] ?? map.get(key))?.trim();
+    const set = key === 'DEEPGRAM_API_KEY' ? stt?.apiKey : (process.env[key] ?? map.get(key) ?? defaults[key])?.trim();
     if (set) {
       configured.push('✔ ' + label);
       continue;

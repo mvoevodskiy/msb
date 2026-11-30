@@ -6,11 +6,9 @@
 import {loadState} from '../../state.mjs';
 import {statePath} from '../../paths.mjs';
 import {mcpTemplate} from '../../../shared/mcp-templates.mjs';
-import {codexManagedMcpName} from '../../../shared/codex-mcp-name.mjs';
 import {mcpCatalog,selectedMcpProvider} from '../../mcp/catalog.mjs';
-import {enrollMcpTemplate} from '../../mcp/managed.mjs';
+import {enrollMcpTemplate,nativeTemplateExists} from '../../mcp/managed.mjs';
 import {setupOpenClawTemplate} from '../../mcp/openclaw-setup.mjs';
-import {visibleNativeMcp} from '../../mcp/native-removal.mjs';
 
 const changed='Движок изменился. Открой /start → 🔌 MCP и попробуй ещё раз.';
 const html={parse_mode:'HTML'};
@@ -51,9 +49,7 @@ export async function handleMcpInput({ctx,text,pending,chatId}) {
     await ctx.reply('❌ Не удалось прочитать настройки MCP выбранного движка.');
     return;
   }
-  const nativeName=draft.provider==='codex'?codexManagedMcpName(template.name):template.name;
-  const reserved=nativeName!==template.name && catalog.entries.some(row=>row.name===nativeName);
-  if(reserved || visibleNativeMcp(catalog,state).entries.some(row=>row.name===template.name)){
+  if(nativeTemplateExists(catalog,state,draft.provider,template.name)){
     await ctx.reply('Этот сервер уже настроен в профиле выбранного движка.');
     return;
   }

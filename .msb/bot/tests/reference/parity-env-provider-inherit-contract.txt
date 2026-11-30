@@ -22,3 +22,22 @@ spawn env, hasClaudeCreds, isSetupMode, savedPromptProvider.
 Проверки: .msb/bot/src/providers/tests/env.test.mjs (inherit/override/no-BOT_TOKEN),
 .msb/bot/tests/provider-env-inherit.test.mjs (Claude creds peek).
 Откат: удалить shared модуль и вернуть прежний readEnvKey / process-only Claude.
+
+Уточнение от 30.11.2026. Доступ к настройкам из bots/default/.env требует
+совпадения владельца. Источник определяется с учётом альтернативных имён
+ключей внутри каждого уровня. OpenAI-compatible выбирает адрес и ключ из
+одного уровня. Claude учитывает адрес и явную авторизацию текущего бота
+при выборе данных из файла и использует снимок окружения конкретного хода.
+Поддерживаемые внешние службы перечислены отдельно в shared/service-env.mjs
+и описаны в parity-env-scope-decision.txt.
+
+Изолированный запуск сохранённого задания Claude и допуск планировщика
+проверяют подписочный OAuth через resolveSavedClaudeOAuth. Для общего
+файлового OAuth проверяется владелец. Явный процессный OAuth и настроенная
+нативная подписка остаются доступными. Конкурирующий ключ API, токен
+авторизации или адрес сервера в текущей конфигурации блокирует заимствование
+OAuth. Изолированному процессу передаётся только разрешённый подписочный
+OAuth. Чтение общих ключей инструментов относится к обычным ходам бота.
+
+Регрессии проверяют provider-env-inherit.test.mjs, service-inheritance.test.mjs,
+saved-prompt-action.test.mjs и overlay/bot/ext/tests/{env,openai-compat}.test.mjs.

@@ -6,7 +6,7 @@
  */
 import {mcpTemplate} from '../../../shared/mcp-templates.mjs';
 import {mcpCatalog,selectedMcpProvider} from '../../mcp/catalog.mjs';
-import {includeManagedMcp,managedMcpRows,removeManagedMcp,supportsMcpTemplate} from '../../mcp/managed.mjs';
+import {enableInheritedMcpTemplate,includeManagedMcp,managedMcpRows,removeManagedMcp,supportsMcpTemplate} from '../../mcp/managed.mjs';
 import {removeInheritedMcp,visibleNativeMcp} from '../../mcp/native-removal.mjs';
 import {loadState} from '../../state.mjs';
 import {statePath} from '../../paths.mjs';
@@ -34,6 +34,11 @@ export async function handleWorkspaceRoute({data,state,bot,show,signal,pending,c
     if(!mcpTemplate(name) || !supportsMcpTemplate(provider)){
       return show(placeholder('MCP',ADD,'Настройка MCP недоступна для выбранного движка.'));
     }
+    pending.delete(chatId);
+    if (await enableInheritedMcpTemplate({ name, provider, state, readProvider, signal })) {
+      return show(placeholder('MCP', TOP, name + ' подключён с ключом из общих настроек служб.'));
+    }
+    if (signal?.aborted) return;
     const profile=provider==='oc'?await ownedOpenClawProfile():undefined;
     pending.set(chatId,'mcp-setup');
     pending.advance(chatId,'mcp-setup',{name,provider,root:statePath(),readProvider,profile});

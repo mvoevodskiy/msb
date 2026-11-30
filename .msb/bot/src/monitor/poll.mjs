@@ -8,6 +8,7 @@
  * [latest successful poll](../../tests/monitor-last-poll.test.mjs),
  * [scheduled intervals](../../tests/monitor-interval-scheduler.test.mjs).
  */
+import { readOwnerServiceDefaults } from '../../shared/service-env.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { loadMonitorConfig, updateMonitorConfig } from './config.mjs';
 import { twitterIdentity } from './source-ref.mjs';
@@ -122,7 +123,9 @@ export async function pollAllSources(env = process.env, { log = console.error, s
   }
 
   if (cfg.twitter.enabled && due('twitter')) {
-    const bearer = env.X_BEARER_TOKEN || env.TWITTER_BEARER_TOKEN;
+    const localBearer = env.X_BEARER_TOKEN || env.TWITTER_BEARER_TOKEN;
+    const defaults = localBearer ? {} : await readOwnerServiceDefaults(env, ['X_BEARER_TOKEN', 'TWITTER_BEARER_TOKEN']);
+    const bearer = localBearer || defaults.X_BEARER_TOKEN || defaults.TWITTER_BEARER_TOKEN;
     const accounts = cfg.twitter.accounts.filter((a) => a?.enabled !== false);
     let attempted = false;
     for (const acc of accounts) {

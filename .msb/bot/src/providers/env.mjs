@@ -12,7 +12,7 @@ import { getProvider } from './providers.mjs';
 import { botDir, msbRoot } from './paths.mjs';
 import profile from '../../shared/profile.cjs';
 import { serializeEnvMutation } from '../../shared/env-writes.mjs';
-import { readEnvKeyChain } from '../../shared/provider-env-inherit.mjs';
+import { readEnvKeyChain, resolveQwenKey } from '../../shared/provider-env-inherit.mjs';
 
 /** Per-bot .env — как у штатного setEnvVar при MSB_BOT_ID. */
 export function botEnvPath(env = process.env, home = env.HOME || os.homedir()) {
@@ -97,6 +97,7 @@ export async function providerConfigured(provider, env = process.env, home = env
     const { openaiCompatConfigured } = await import('./openai-compat.mjs');
     return openaiCompatConfigured(env, home);
   }
+  if (provider.id === 'qwen') return Boolean(await resolveQwenKey(env, home));
   const keys = [provider.envKey, ...(provider.altEnvKeys || [])];
   for (const key of keys) {
     if (await readEnvKey(key, env, home)) return true;

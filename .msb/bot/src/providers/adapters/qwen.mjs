@@ -1,5 +1,5 @@
 import { findBin, runCli } from './run-cli.mjs';
-import { readEnvKey } from '../env.mjs';
+import { resolveQwenKey } from '../../../shared/provider-env-inherit.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import { enrichPath, ensureProviderCli } from '../ensure-cli.mjs';
 import { wireQwenAuth } from '../auth-wire.mjs';
@@ -25,9 +25,7 @@ export async function runQwenTurn({ prompt, parsed, cwd, env }) {
     if (!ensured.ok) return { ok: false, text: ensured.error || 'Qwen CLI не установлен' };
     bin = ensured.bin;
   }
-  const key =
-    (await readEnvKey('QWEN_API_KEY', env)) ||
-    (await readEnvKey('DASHSCOPE_API_KEY', env));
+  const key = await resolveQwenKey(env);
   if (!key) return { ok: false, text: 'Нет QWEN_API_KEY. Добавь ключ в «🔌 Подключение».' };
 
   try {
@@ -44,7 +42,7 @@ export async function runQwenTurn({ prompt, parsed, cwd, env }) {
   const childEnv = {
     ...envPath,
     QWEN_API_KEY: key,
-    DASHSCOPE_API_KEY: env.DASHSCOPE_API_KEY || key,
+    DASHSCOPE_API_KEY: key,
     OPENAI_API_KEY: env.OPENAI_API_KEY || key,
   };
 
