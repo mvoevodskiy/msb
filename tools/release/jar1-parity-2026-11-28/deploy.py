@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install or restore a proven code-only release for both JAR1 bot instances."""
+"""Install or restore the proven JAR1 release and optionally opt both profiles into topics."""
 import argparse
 import fcntl
 import hashlib
@@ -17,7 +17,7 @@ BACKUPS = Path('/var/lib/msb-ops/releases')
 BOTS = ('default', 'mistrjarvis')
 
 
-def deployment(base):
+def deployment(base, topic_state):
     class FleetRelease(base.Deployment):
         def __init__(self, stage, backup, roots, host, manifest, environment, native):
             self.stage, self.backup, self.roots, self.host = stage, backup, roots, host
@@ -48,6 +48,16 @@ def deployment(base):
                                   create=item['before_sha256'] is None,
                                   prepared=self.backup / 'prepared' / base.item_key(item),
                                   before_identity=item['before_identity'], after_identity=item['after_identity'])
+
+        def profiles(self):
+            return topic_state.PilotProfiles(base, self.host.home, self.backup, BOTS, self.manifest['source_commit'])
+
+        def switch_profiles(self, protected, *, applied):
+            expected = self.profiles().transition(protected, applied=applied)
+            if self.host.protected() != expected:
+                raise RuntimeError('Protected data changed outside the declared pilot flag update')
+            self.profiles().verify_flags(applied=applied)
+            return expected
 
         def read_record(self):
             file = base.safe_file(self.backup, 'metadata.json')
@@ -99,13 +109,16 @@ def deployment(base):
                 # The applied tree may have started. Mask and stop both before restoring any byte.
                 self.host.arm_all(recover=True)
                 self.host.stop_all(recover=True)
+                protected = self.switch_profiles(self.host.protected(), applied=False)
                 self.restore(record)
             self.verify_restored(record)
             self.start(identity)
             self.verify_restored(record)
+            if modified and self.host.protected() != protected:
+                raise RuntimeError('Protected bot data changed after recovery startup')
             self.finish_guard()
 
-        def apply(self):
+        def apply(self, enable_topics=False):
             self.check()
             self.host.require_unmasked()
             identity = self.host.polling_identity()
@@ -113,6 +126,7 @@ def deployment(base):
             record = self.save_backup()
             self.save_polling_identity(identity)
             self.validate_backup(record)
+            self.profiles().snapshot(protected, enable_topics)
             self.record_guard()
             modified = False
             try:
@@ -128,6 +142,7 @@ def deployment(base):
                 self.check_host(running=False)
                 if self.host.protected() != protected:
                     raise RuntimeError('Protected bot data changed during publication')
+                protected = self.switch_profiles(protected, applied=True)
                 self.start(identity)
                 self.check_host(running=True)
                 self.verify_applied(record)
@@ -144,11 +159,12 @@ def deployment(base):
                                        'retry --rollback with the same backup') from original
                 raise RuntimeError(f'Apply failed ({original}); restored previous code and both polling services') from original
             return {'source_commit': record['source_commit'], 'files': len(record['files']),
-                    'backup': str(self.backup), 'polling': list(BOTS)}
+                    'backup': str(self.backup), 'polling': list(BOTS), 'enabled_topics': enable_topics}
 
         def rollback(self):
             record = self.read_record()
             identity = self.polling_identity()
+            self.profiles().backup_flags()
             pending = self.check_guard()
             self.check_host(running=not pending)
             if not pending:
@@ -159,16 +175,19 @@ def deployment(base):
             try:
                 self.host.arm_all(recover=pending)
                 self.stop(protected, recover=pending)
+                protected = self.switch_profiles(protected, applied=False)
                 self.restore(record)
                 self.verify_restored(record)
             except BaseException as original:
                 try:
                     # If code is incomplete, restart is prohibited. A retry uses the same materialized identities.
                     self.verify_restored(record)
+                    self.profiles().verify_flags(applied=False)
                 except Exception:
                     try:
                         # If no restore happened and the complete candidate is still present, recover service availability.
                         self.verify_applied(record)
+                        self.profiles().verify_flags(applied=True)
                     except Exception:
                         raise RuntimeError('Rollback incomplete; retain startup guards and retry --rollback') from original
                 self.start(identity)
@@ -182,6 +201,25 @@ def deployment(base):
             self.finish_guard()
             return {'restored': len(record['files']), 'polling': list(BOTS)}
 
+        def readback(self):
+            record = self.read_record()
+            if self.check_guard():
+                raise RuntimeError('Deployment or rollback is still pending')
+            self.host.require_unmasked()
+            self.check_host(running=True)
+            if self.host.polling_identity() != self.polling_identity():
+                raise RuntimeError('Polling identity changed after deployment')
+            try:
+                self.verify_applied(record)
+                applied = True
+            except (OSError, RuntimeError, ValueError):
+                self.verify_restored(record)
+                applied = False
+            self.profiles().verify_flags(applied=applied)
+            return {'source_commit': self.manifest['source_commit' if applied else 'base_commit'],
+                    'release': 'applied' if applied else 'restored', 'polling': list(BOTS),
+                    'requested_pilot_flags': bool(self.profiles().backup_flags()) and applied}
+
     return FleetRelease
 
 
@@ -192,9 +230,14 @@ def main():
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument('--apply', action='store_true')
     actions.add_argument('--rollback', action='store_true')
+    actions.add_argument('--status', action='store_true', help='read back the installed tree, pilot flags and both polling identities')
+    parser.add_argument('--enable-topics', action='store_true',
+                        help='opt both bots in during the same guarded stop as --apply')
     parser.add_argument('--queue-confirmed', action='store_true',
                         help='operator observed no active turn or queued message on either bot')
     args = parser.parse_args()
+    if args.enable_topics and (args.rollback or args.status):
+        parser.error('--enable-topics is an apply or plan option')
     stage, backup = Path(args.stage).absolute(), Path(args.backup).absolute()
     if os.geteuid() != 0 or os.getegid() != 0 or socket.gethostname() != 'VM-422100' or \
             stage.parent != Path('/var/tmp') or backup.parent != BACKUPS or \
@@ -254,7 +297,7 @@ def main():
     base.ADDED = {('bot', name) for name in builder.ADDED}
     roots = {'bot': Path('/home/client/.msb/bot'), 'engine': Path('/usr/local/lib/msb-engine'),
              'bin': Path('/usr/local/bin')}
-    release = deployment(base)(stage, backup, roots, fleet.host_class(base)(), manifest, environment, native)
+    release = deployment(base, load('topic_state'))(stage, backup, roots, fleet.host_class(base)(), manifest, environment, native)
 
     def interrupt(signum, _frame):
         raise InterruptedError('operator interrupted by signal ' + str(signum))
@@ -264,17 +307,22 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.apply:
-            result = release.apply()
+            result = release.apply(enable_topics=args.enable_topics)
         elif args.rollback:
             result = release.rollback()
+        elif args.status:
+            result = release.readback()
         else:
             release.check()
             release.host.require_unmasked()
             release.host.polling_identity()
-            release.host.protected()
+            protected = release.host.protected()
+            if args.enable_topics:
+                release.profiles().check_enable(protected)
             if os.path.lexists(backup):
                 raise RuntimeError('Backup path already exists')
-            result = {'operation': 'read-only plan', 'files': len(builder.FILES), 'units': list(BOTS)}
+            result = {'operation': 'read-only plan', 'files': len(builder.FILES), 'units': list(BOTS),
+                      'enable_topics': args.enable_topics}
         print(json.dumps(result))
     finally:
         os.close(lock)

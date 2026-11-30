@@ -1,6 +1,7 @@
 import copy
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +10,7 @@ from unittest.mock import patch
 
 import deploy
 import fleet
+import topic_state
 
 
 def load_base():
@@ -24,7 +26,15 @@ def sha(data):
 
 
 class FakeHost:
-    def __init__(self):
+    def __init__(self, home, base):
+        self.home, self.base = home, base
+        self.state = {}
+        for bot in deploy.BOTS:
+            path = home / '.msb/bots' / bot / 'state.json'
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'{ "ccSessionId" : "original", "unknown": [1e1000,{"x":false}] }\n')
+            path.chmod(0o600)
+            self.state[bot] = path
         self.running = set(deploy.BOTS)
         self.masked = set()
         self.identity = {name: sha(name.encode()) for name in deploy.BOTS}
@@ -44,7 +54,15 @@ class FakeHost:
     def network_inode(self, bot=True): return 100
     def bot_node_sha(self): return 'node'
     def polling_identity(self): return self.identity.copy()
-    def protected(self): return copy.deepcopy(self.settings)
+    def protected(self):
+        result = copy.deepcopy(self.settings)
+        for bot, path in self.state.items():
+            directory = self.base.open_directory(path.parent)
+            try:
+                result[path.relative_to(self.home).as_posix()] = self.base.read_entry(directory, path.name)[0]
+            finally:
+                os.close(directory)
+        return result
     def valid_identity(self, identity): return identity in self.identity.values()
 
     def bot_idle(self):
@@ -120,12 +138,12 @@ class TwoBotTransactionTests(unittest.TestCase):
             (self.stage / 'payload/bot' / name).write_bytes(after)
             files.append({'root': 'bot', 'relative': name, 'source': '.msb/bot/' + name,
                           'before_sha256': before, 'after_sha256': sha(after)})
-        manifest = {'source_commit': 'a' * 40, 'support_files': [], 'files': files, 'baseline_inventory': [
+        manifest = {'source_commit': 'a' * 40, 'base_commit': 'b' * 40, 'support_files': [], 'files': files, 'baseline_inventory': [
             {'root': 'bot', 'relative': self.existing, 'sha256': sha(b'old')},
             {'root': 'bin', 'relative': 'bot-ctl.sh', 'sha256': sha(b'tool')},
         ]}
-        self.host = FakeHost()
-        self.release = deploy.deployment(self.base)(self.stage, self.backup, self.roots, self.host,
+        self.host = FakeHost(self.root / 'home', self.base)
+        self.release = deploy.deployment(self.base, topic_state)(self.stage, self.backup, self.roots, self.host,
                                                     manifest, {'node_sha256': 'node'}, self.native)
         self.host.check_code = self.check_complete_state
 
@@ -156,6 +174,78 @@ class TwoBotTransactionTests(unittest.TestCase):
         self.release.rollback()
         self.assert_restored()
         self.assertEqual(self.host.protected(), protected)
+
+    def test_each_profile_snapshot_is_private_and_code_only_keeps_state_bytes(self):
+        original = {bot: path.read_bytes() for bot, path in self.host.state.items()}
+        self.release.apply()
+        for bot, path in self.host.state.items():
+            copy_path = self.backup / 'profiles' / (bot + '.json')
+            self.assertEqual(copy_path.read_bytes(), original[bot])
+            self.assertEqual(copy_path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.read_bytes(), original[bot])
+        self.assertFalse(self.release.readback()['requested_pilot_flags'])
+
+    def test_opt_in_and_rollback_keep_latest_primary_topics_auth_and_unknown_data(self):
+        secondary = self.host.state['mistrjarvis']
+        prior = b'{ "ccSessionId":"secondary", "privateTopicPilot" : false, "provider":"claude" }\n'
+        secondary.write_bytes(prior)
+        native_before = self.host.settings.copy()
+        self.release.apply(enable_topics=True)
+        self.assertTrue(self.release.readback()['requested_pilot_flags'])
+        current = self.host.state['default']
+        self.assertTrue(json.loads(current.read_bytes())[topic_state.FLAG])
+        self.assertIn(b'1e1000', current.read_bytes())
+        latest = (b'{"ccSessionId":"advanced","privateTopics":{"topics":{"42":{"name":"new",'
+                  b'"ccSessionId":"independent"}}}, "precise":8.23000000000000000001 }\n')
+        current.write_bytes(latest.replace(b'"precise"', b'"privateTopicPilot":true, "precise"'))
+        self.release.rollback()
+        self.assertEqual(current.read_bytes(), latest.replace(b', "precise"', b',  "precise"'))
+        self.assertEqual(secondary.read_bytes(), prior)
+        self.assertEqual(self.host.settings, native_before)
+        self.assertEqual(self.release.readback()['source_commit'], 'b' * 40)
+        self.assert_restored()
+
+    def test_partial_profile_activation_is_recovered_before_restart(self):
+        prior = {bot: path.read_bytes() for bot, path in self.host.state.items()}
+        original = topic_state.PilotProfiles.exchange
+        def fail_second(profiles, bot, before, raw):
+            self.assertFalse(self.host.running)
+            if bot == 'mistrjarvis':
+                raise OSError('Cannot set second flag')
+            return original(profiles, bot, before, raw)
+        with patch.object(topic_state.PilotProfiles, 'exchange', fail_second):
+            with self.assertRaisesRegex(RuntimeError, 'restored previous code and both'):
+                self.release.apply(enable_topics=True)
+        self.assertEqual({bot: path.read_bytes() for bot, path in self.host.state.items()}, prior)
+        self.assert_restored()
+
+    def test_independent_profile_edit_in_exchange_window_survives_recovery(self):
+        path = self.host.state['default']
+        replacement = b'{"ccSessionId":"newer","provider":"codex"}\n'
+        exchange = self.base.rename_atomic
+        once = True
+        def race(*args, **kwargs):
+            nonlocal once
+            if once and args[3] == 'state.json':
+                once = False
+                other = path.with_name('concurrent.json')
+                other.write_bytes(replacement)
+                os.replace(other, path)
+            return exchange(*args, **kwargs)
+        with patch.object(self.base, 'rename_atomic', race):
+            with self.assertRaisesRegex(RuntimeError, 'Independent bot profile edit was retained'):
+                self.release.apply(enable_topics=True)
+        self.assertEqual(path.read_bytes(), replacement)
+        self.assert_restored()
+
+    def test_damaged_profile_backup_refuses_rollback_while_both_bots_are_running(self):
+        self.release.apply(enable_topics=True)
+        (self.backup / 'profiles/mistrjarvis.json').write_bytes(b'{}')
+        events = self.host.events.copy()
+        with self.assertRaisesRegex(RuntimeError, 'Damaged bot profile backup'):
+            self.release.rollback()
+        self.assertEqual(self.host.events, events)
+        self.assertEqual(self.host.running, set(deploy.BOTS))
 
     def test_second_stop_or_mask_failure_restarts_both_with_original_code(self):
         for attr in ('fail_mask', 'fail_stop'):
