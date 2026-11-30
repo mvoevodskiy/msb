@@ -10,6 +10,29 @@ function cleanUrl(value) {
   return String(value || '').trim().replace(/\/$/, '');
 }
 
+// Песочница включена, пока TBANK_SANDBOX не равен false.
+// Боевой терминал в этом режиме не подставляется, даже если он записан рядом.
+export function tbankFromEnv(envMap) {
+  const liveId = String(envMap.TBANK_TERMINAL_ID || '').trim();
+  const livePassword = String(envMap.TBANK_PASSWORD || '');
+  const sandboxId = String(envMap.TBANK_SANDBOX_TERMINAL_ID || '').trim();
+  const sandboxPassword = String(envMap.TBANK_SANDBOX_PASSWORD || '');
+  const sandbox = envMap.TBANK_SANDBOX !== 'false';
+  if (sandbox) {
+    if (sandboxId && sandboxPassword) {
+      return { terminalId: sandboxId, password: sandboxPassword, sandbox: true };
+    }
+    if (liveId.endsWith('DEMO')) {
+      return { terminalId: liveId, password: livePassword, sandbox: true };
+    }
+    return { terminalId: '', password: '', sandbox: true };
+  }
+  if (!liveId || liveId.endsWith('DEMO')) {
+    return { terminalId: liveId, password: livePassword, sandbox: true };
+  }
+  return { terminalId: liveId, password: livePassword, sandbox: false };
+}
+
 export function loadConfig(envMap = process.env) {
   const dataDir = envMap.MSB_UPDATES_DATA || path.join(os.homedir(), 'msb-updates-data');
   const port = Number(envMap.PORT || envMap.MSB_UPDATES_PORT || 8787);
@@ -43,11 +66,8 @@ export function loadConfig(envMap = process.env) {
     portalServiceToken: String(envMap.PORTAL_SERVICE_TOKEN || ''),
     siteHost: String(envMap.SITE_HOST || 'aide.win').trim(),
     kzHost: String(envMap.KZ_HOST || '5.180.46.94').trim(),
-    tbank: {
-      terminalId: String(envMap.TBANK_TERMINAL_ID || ''),
-      password: String(envMap.TBANK_PASSWORD || ''),
-      sandbox: envMap.TBANK_SANDBOX !== 'false',
-    },
+    tbank: tbankFromEnv(envMap),
+    maxBotToken: String(envMap.MAX_BOT_TOKEN || ''),
     botToken: envMap.INSTALLER_BOT_TOKEN || '',
     webhookSecret: envMap.TELEGRAM_WEBHOOK_SECRET || '',
     supportBotToken: envMap.SUPPORT_BOT_TOKEN || '',
