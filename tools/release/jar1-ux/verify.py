@@ -69,7 +69,7 @@ def network_inode(host_netns):
     return inode
 
 
-def run(argv, source, env, timeout):
+def run(argv, source, env, timeout, *, count_tap_on_timeout=False):
     # Keep raw test output inside the private namespace, including on failure.
     with tempfile.TemporaryFile() as output:
         child = subprocess.Popen(argv, cwd=source, env=env, stdout=output, stderr=subprocess.STDOUT,
@@ -82,7 +82,16 @@ def run(argv, source, env, timeout):
             except ProcessLookupError:
                 pass
             child.wait()
-            raise VerificationError(f'timed out after {timeout}s') from error
+            detail = ''
+            if count_tap_on_timeout:
+                output.seek(0)
+                cases = failures = 0
+                for line in output:
+                    if re.match(rb'^(?:not )?ok [0-9]+ - ', line):
+                        cases += 1
+                        failures += line.startswith(b'not ok ')
+                detail = f' (completed TAP cases: {cases}, failures: {failures})'
+            raise VerificationError(f'timed out after {timeout}s' + detail) from error
         output.seek(0)
         return code, output.read().decode('utf-8', errors='replace')
 
@@ -123,7 +132,7 @@ def tap_failures(output, files, source):
     return '; first failures: ' + ', '.join(details) if details else ''
 
 
-def node_suite(name, files, source, env, node):
+def node_suite(name, files, source, env, node, *, core_timeout=600):
     if not files:
         raise VerificationError('not run: no test files')
     expected = CORE_EXCLUSIONS['cases'] if name == 'core' else []
@@ -135,7 +144,8 @@ def node_suite(name, files, source, env, node):
         if sorted(found) != sorted(expected):
             raise VerificationError('The audited excluded case declarations changed')
     code, output = run([node, '--test', '--test-reporter=tap', '--test-concurrency=1', *options,
-                        *files], source, env, 600 if name == 'core' else 120)
+                        *files], source, env, core_timeout if name == 'core' else 120,
+                        count_tap_on_timeout=name == 'core')
     counts = {}
     for label in ('tests', 'pass', 'fail', 'cancelled', 'skipped', 'todo'):
         matches = re.findall(rf'^# {label} (\d+)\s*$', output, re.MULTILINE)
@@ -187,7 +197,7 @@ def release_check(source, env, directory='tools/release/jar1-ux'):
 
 
 def verify(stage, home, tmp_dir, host_netns, dependencies=DEPENDENCIES, *,
-           scope=SCOPE, required_core=(), extra_release_suite=None):
+           scope=SCOPE, required_core=(), extra_release_suite=None, core_timeout=600):
     stage, home, tmp_dir = (Path(value).resolve() for value in (stage, home, tmp_dir))
     if home != Path('/tmp/msb-attachment-home') or not home.is_dir() or tmp_dir != Path('/tmp'):
         raise VerificationError('Unexpected isolated HOME or temporary directory')
@@ -227,7 +237,7 @@ def verify(stage, home, tmp_dir, host_netns, dependencies=DEPENDENCIES, *,
                 files = test_files(source, TEST_ROOTS[name])
                 if name == 'core' and not set(required_core).issubset(files):
                     raise VerificationError('Required scoped regression tests are missing')
-                check = node_suite(name, files, source, env, node)
+                check = node_suite(name, files, source, env, node, core_timeout=core_timeout)
             checks.append(check)
         except VerificationError as error:
             failures.append(f'{name}: {error}')

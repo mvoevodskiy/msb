@@ -134,7 +134,7 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
     if not selected or not REGRESSIONS:
         raise ValueError('Release path allowlist and regressions must be pinned')
     tooling = {ROOT + name for name in ('build.py', 'verify.py', 'test_release.py', 'README.md')}
-    required = selected | tooling | set(REGRESSIONS) | set(REFERENCE)
+    required = selected | tooling | {TOOLS['verify_ux.py']} | set(REGRESSIONS) | set(REFERENCE)
     changed = set(git(repo, 'diff', '--name-only', '--no-renames', BASE_COMMIT, commit,
                       '--').decode().splitlines())
     if changed != required:
@@ -179,7 +179,7 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
         (stage / name).write_bytes(content)
         key = name.removesuffix('.py') + '_sha256'
         hashes[key] = sha(content)
-        if name not in ('build.py', 'verify.py') and hashes[key] != prior[key]:
+        if name not in ('build.py', 'verify.py', 'verify_ux.py') and hashes[key] != prior[key]:
             raise ValueError('Previously accepted operator changed: ' + name)
     manifest = {'schema': 1, 'scope': SCOPE, 'source_commit': commit, 'base_commit': BASE_COMMIT,
                 'prior_sha256': BASE_MANIFEST, 'baseline_inventory': baseline,

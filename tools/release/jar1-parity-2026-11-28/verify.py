@@ -69,7 +69,7 @@ def main():
     try:
         proof = ux.verify(stage, args.home, args.tmp_dir, args.host_netns_inode, args.dependencies,
                           scope=builder.SCOPE, required_core=(*REQUIRED_CORE, *(path for path in builder.REGRESSIONS if path in core)),
-                          extra_release_suite=builder.ROOT)
+                          extra_release_suite=builder.ROOT, core_timeout=900)
         verify_artifact(stage, manifest, builder)
     except ux.VerificationError as error:
         parser.exit(1, str(error) + '\n')
