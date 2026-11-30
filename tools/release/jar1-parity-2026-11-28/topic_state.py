@@ -100,8 +100,6 @@ class PilotProfiles:
             flag_member(raw)
 
     def snapshot(self, protected, enable):
-        if enable:
-            self.check_enable(protected)
         self.directory.mkdir(mode=0o700)
         records = {}
         for bot in self.bots:
@@ -110,13 +108,18 @@ class PilotProfiles:
                 raise RuntimeError('Bot profile changed during backup: ' + bot)
             private_write(self.directory / (bot + '.json'), raw)
             records[bot] = info['sha256']
-        manifest = {'source_commit': self.commit, 'enable': enable, 'states': records}
+        manifest = {'source_commit': self.commit, 'enable': enable, 'states': records,
+                    'static': self.static_files(protected)}
         private_write(self.directory / 'manifest.json', json.dumps(manifest).encode())
         self.base.sync_dir(self.directory)
         self.base.sync_dir(self.directory.parent)
         self.backup_flags()
 
-    def backup_flags(self):
+    def static_files(self, protected):
+        states = {self.relative(bot) for bot in self.bots}
+        return {name: info for name, info in protected.items() if name not in states}
+
+    def read_backup(self):
         info = self.directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise RuntimeError('Untrusted bot profile backup')
@@ -130,19 +133,35 @@ class PilotProfiles:
             _, raw = private_read('manifest.json')
             manifest = json.loads(raw)
             if manifest.get('source_commit') != self.commit or type(manifest.get('enable')) is not bool or \
-                    set(manifest.get('states', {})) != set(self.bots):
+                    set(manifest.get('states', {})) != set(self.bots) or not isinstance(manifest.get('static'), dict):
                 raise RuntimeError('Invalid profile backup manifest')
-            flags = {}
+            originals = {}
             for bot in self.bots:
                 digest, raw = private_read(bot + '.json')
                 if digest != manifest['states'][bot]:
                     raise RuntimeError('Damaged bot profile backup: ' + bot)
-                if manifest['enable']:
-                    member = flag_member(raw)[3]
-                    flags[bot] = member[0] if member else None
-            return flags
+                originals[bot] = raw
+            return manifest, originals
         finally:
             os.close(directory)
+
+    def backup_flags(self):
+        manifest, originals = self.read_backup()
+        flags = {}
+        if manifest['enable']:
+            for bot, raw in originals.items():
+                member = flag_member(raw)[3]
+                flags[bot] = member[0] if member else None
+        return flags
+
+    def flag_attempted(self, bot):
+        path = self.base.safe_file(self.directory, bot + '-flag.pending', allow_absent=True)
+        if not os.path.lexists(path):
+            return False
+        st = path.lstat()
+        if st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) != 0o600 or path.read_bytes() != b'apply\n':
+            raise RuntimeError('Untrusted pilot flag intent: ' + bot)
+        return True
 
     def exchange(self, bot, before, raw):
         # Keep both inodes in the transaction until the filesystem readback succeeds.
@@ -180,6 +199,8 @@ class PilotProfiles:
         flags = self.backup_flags()
         expected = dict(protected)
         for bot, original in flags.items():
+            if not applied and not self.flag_attempted(bot):
+                continue
             info, current = self.live(bot)
             key = self.relative(bot)
             if info != protected[key]:
@@ -187,11 +208,33 @@ class PilotProfiles:
             before, after = (original, True) if applied else (True, original)
             changed = edit_flag(current, before, after)
             if changed != current:
+                if applied:
+                    private_write(self.directory / (bot + '-flag.pending'), b'apply\n')
+                    self.base.sync_dir(self.directory)
                 expected[key] = self.exchange(bot, info, changed)
         return expected
 
     def verify_flags(self, *, applied):
         for bot, original in self.backup_flags().items():
+            if not applied and not self.flag_attempted(bot):
+                continue
             member = flag_member(self.live(bot)[1])[3]
             if (member[0] if member else None) is not (True if applied else original):
                 raise RuntimeError('Unexpected deployed pilot flag: ' + bot)
+
+    def readback(self, protected):
+        manifest, originals = self.read_backup()
+        bots = {}
+        for bot, raw in originals.items():
+            info, live_raw = self.live(bot)
+            if info != protected[self.relative(bot)]:
+                raise RuntimeError('Bot state changed during readback: ' + bot)
+            previous, current = json.loads(raw), json.loads(live_raw)
+            bots[bot] = {
+                'enabled': current.get(FLAG) is True,
+                'has_topic_state': isinstance(current.get('privateTopics'), dict),
+                'primary_session_matches_snapshot': previous.get('ccSessionId') == current.get('ccSessionId'),
+                'provider_matches_snapshot': all(previous.get(key) == current.get(key)
+                    for key in ('extAuthBypass', 'authMode', 'hasSubscriptionAuth')),
+            }
+        return {'auth_env_match_snapshot': manifest['static'] == self.static_files(protected), 'profiles': bots}

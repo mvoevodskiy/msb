@@ -183,7 +183,11 @@ class TwoBotTransactionTests(unittest.TestCase):
             self.assertEqual(copy_path.read_bytes(), original[bot])
             self.assertEqual(copy_path.stat().st_mode & 0o777, 0o600)
             self.assertEqual(path.read_bytes(), original[bot])
-        self.assertFalse(self.release.readback()['requested_pilot_flags'])
+        status = self.release.readback()
+        self.assertTrue(status['auth_env_match_snapshot'])
+        self.assertFalse(any(bot['enabled'] for bot in status['profiles'].values()))
+        self.host.settings['default'] = 'replaced outside release'
+        self.assertFalse(self.release.readback()['auth_env_match_snapshot'])
 
     def test_opt_in_and_rollback_keep_latest_primary_topics_auth_and_unknown_data(self):
         secondary = self.host.state['mistrjarvis']
@@ -191,7 +195,9 @@ class TwoBotTransactionTests(unittest.TestCase):
         secondary.write_bytes(prior)
         native_before = self.host.settings.copy()
         self.release.apply(enable_topics=True)
-        self.assertTrue(self.release.readback()['requested_pilot_flags'])
+        status = self.release.readback()
+        self.assertTrue(all(bot['enabled'] for bot in status['profiles'].values()))
+        self.assertTrue(all(bot['primary_session_matches_snapshot'] for bot in status['profiles'].values()))
         current = self.host.state['default']
         self.assertTrue(json.loads(current.read_bytes())[topic_state.FLAG])
         self.assertIn(b'1e1000', current.read_bytes())
@@ -202,7 +208,10 @@ class TwoBotTransactionTests(unittest.TestCase):
         self.assertEqual(current.read_bytes(), latest.replace(b', "precise"', b',  "precise"'))
         self.assertEqual(secondary.read_bytes(), prior)
         self.assertEqual(self.host.settings, native_before)
-        self.assertEqual(self.release.readback()['source_commit'], 'b' * 40)
+        final = self.release.readback()
+        self.assertEqual(final['source_commit'], 'b' * 40)
+        self.assertFalse(final['profiles']['default']['primary_session_matches_snapshot'])
+        self.assertTrue(final['profiles']['default']['has_topic_state'])
         self.assert_restored()
 
     def test_partial_profile_activation_is_recovered_before_restart(self):
@@ -218,6 +227,25 @@ class TwoBotTransactionTests(unittest.TestCase):
                 self.release.apply(enable_topics=True)
         self.assertEqual({bot: path.read_bytes() for bot, path in self.host.state.items()}, prior)
         self.assert_restored()
+
+    def test_code_publication_failure_preserves_a_flag_the_release_never_touched(self):
+        path = self.host.state['mistrjarvis']
+        independent = b'{"privateTopicPilot":true,"ccSessionId":"concurrent"}\n'
+        def fail(*args, **kwargs):
+            path.write_bytes(independent)
+            raise OSError('Code publication interrupted')
+        with patch.object(self.base, 'atomic_write', side_effect=fail):
+            with self.assertRaisesRegex(RuntimeError, 'restored previous code and both'):
+                self.release.apply(enable_topics=True)
+        self.assertEqual(path.read_bytes(), independent)
+        self.assert_restored()
+
+    def test_ambiguous_json_flag_fails_before_any_backup_or_service_stop(self):
+        self.host.state['default'].write_bytes(b'{"privateTopicPilot":false,"privateTopicPilot":null}')
+        with self.assertRaisesRegex(ValueError, 'Ambiguous pilot flag'):
+            self.release.apply(enable_topics=True)
+        self.assertFalse(self.backup.exists())
+        self.assertEqual(self.host.events, [])
 
     def test_independent_profile_edit_in_exchange_window_survives_recovery(self):
         path = self.host.state['default']

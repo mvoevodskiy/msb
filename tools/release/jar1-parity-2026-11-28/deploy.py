@@ -123,6 +123,8 @@ def deployment(base, topic_state):
             self.host.require_unmasked()
             identity = self.host.polling_identity()
             protected = self.host.protected()
+            if enable_topics:
+                self.profiles().check_enable(protected)
             record = self.save_backup()
             self.save_polling_identity(identity)
             self.validate_backup(record)
@@ -215,10 +217,11 @@ def deployment(base, topic_state):
             except (OSError, RuntimeError, ValueError):
                 self.verify_restored(record)
                 applied = False
-            self.profiles().verify_flags(applied=applied)
+            profiles = self.profiles()
+            profiles.verify_flags(applied=applied)
             return {'source_commit': self.manifest['source_commit' if applied else 'base_commit'],
                     'release': 'applied' if applied else 'restored', 'polling': list(BOTS),
-                    'requested_pilot_flags': bool(self.profiles().backup_flags()) and applied}
+                    **profiles.readback(self.host.protected())}
 
     return FleetRelease
 
@@ -288,7 +291,9 @@ def main():
     verifier, source_guard = load('verify_ux'), load('source_guard')
     environment, native = ux.verify_proof(proof, manifest, args.manifest_sha, verifier.CORE_EXCLUSIONS)
     source_guard.verify_source(stage, manifest)
-    load('verify').verify_artifact(stage, manifest, builder)
+    candidate_verifier = load('verify')
+    candidate_verifier.verify_artifact(stage, manifest, builder)
+    candidate_verifier.verify_counts(proof)
 
     base, fleet = load('deploy_base'), load('fleet')
     if fleet.BOTS != BOTS:

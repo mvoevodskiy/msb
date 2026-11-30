@@ -1,61 +1,56 @@
 #!/usr/bin/env python3
-"""Seal bot service inheritance against the accepted two-bot JAR1 release."""
+"""Build the private Telegram topics pilot on the accepted two-bot JAR1 release."""
 import argparse
+import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
+import tarfile
+import tempfile
 
-SCOPE = 'jar1-bot-service-inheritance-2026-11-30-v1'
-BASE_SCOPE = 'jar1-digest-links-2026-11-28-v1'
-BASE_COMMIT = '38db7dda6bb521b0875c734ea9f3b32974ad36ba'
-BASE_MANIFEST = 'e276a92c25afae239b6e4b1b421f57b74dd8faafda56f2e232bc0732f31184eb'
-BASE_PROOF = 'ca26db01f0eae39439dae4d043e642d3da25895efec23ad7230ecd62368519c3'
+SCOPE = 'jar1-private-telegram-topics-2026-11-30-v1'
+BASE_SCOPE = 'jar1-bot-service-inheritance-2026-11-30-v1'
+BASE_COMMIT = '805e9a052e88ec98afa021e78a938e9e96652286'
+BASE_MANIFEST = 'ab19cdeb6548215f2eb5c227ecffb2ababa871e630e24b62356f5e4d494587eb'
+BASE_PROOF = 'fd22d87c3976772749838517886e82690dfe0f8f2fb77740ce23db75b56cc851'
+BASE_INVENTORY = '212a1d0828aad109901027b4ab9d9effd7eaaf626cf467b64c61a10c4b8aaa73'
 ROOT = 'tools/release/jar1-parity-2026-11-28/'
 UX = 'tools/release/jar1-ux/'
 ATTACHMENT = 'tools/release/jar1-attachment-delivery/'
 AUDIT = 'tools/release/jar1-audit-2026-11-20/'
-ADDED = ('shared/provider-env-inherit.mjs', 'shared/service-env.mjs')
+ADDED = (
+    'src/sessions/private-topic.mjs',
+    'src/telegram/private-topic-menu.mjs',
+    'src/telegram/private-topics.mjs',
+)
 FILES = ADDED + (
-    'shared/README.md',
+    'src/agent/README.md',
     'src/agent/claude.mjs',
-    'src/autonomy/prompt-policy.mjs',
-    'src/env/README.md',
-    'src/env/services.mjs',
-    'src/mcp/launch.mjs',
-    'src/mcp/managed.mjs',
-    'src/media/README.md',
-    'src/media/stt.mjs',
-    'src/monitor/poll.mjs',
-    'src/state.mjs',
-    'src/telegram/auth.mjs',
-    'src/telegram/bootstrap-services.mjs',
-    'src/telegram/forms/mcp.mjs',
-    'src/telegram/routes/workspace.mjs',
-    'src/telegram/screens/settings.mjs',
-    'ext/adapters/qwen.mjs',
-    'ext/apply-model.mjs',
-    'ext/env.mjs',
-    'ext/openai-compat.mjs',
-    'ext/setup-bypass.mjs',
+    'src/agent/codex-bootstrap.mjs',
+    'src/agent/turn.mjs',
+    'src/telegram/attachments.mjs',
+    'src/telegram/bot.mjs',
+    'src/telegram/inbox.mjs',
+    'src/telegram/pending-input.mjs',
+    'src/telegram/plan-actions.mjs',
+    'ext/shim/run-turn.mjs',
 )
 REGRESSIONS = (
-    '.msb/bot/tests/codex-pause-switch.test.mjs',
-    '.msb/bot/tests/provider-env-inherit.test.mjs',
-    '.msb/bot/tests/service-inheritance.test.mjs',
-    '.msb/bot/tests/saved-prompt-action.test.mjs',
-    'overlay/bot/ext/tests/env.test.mjs',
-    'overlay/bot/ext/tests/openai-compat.test.mjs',
+    '.msb/bot/tests/private-topic-menu.test.mjs',
+    '.msb/bot/tests/private-topic-sessions.test.mjs',
 )
-REFERENCE = (
-    '.msb/bot/tests/reference/parity-env-provider-inherit-contract.txt',
-    '.msb/bot/tests/reference/parity-env-scope-decision.txt',
+SUPPORTING_SOURCES = (
+    '.msb/bot/tests/fixtures/private-topic-codex.mjs',
+    '.msb/bot/tests/reference/private-topic-sessions-contract.txt',
 )
 TOOLS = {
     'build.py': ROOT + 'build.py',
     'verify.py': ROOT + 'verify.py',
     'deploy.py': ROOT + 'deploy.py',
     'fleet.py': ROOT + 'fleet.py',
+    'topic_state.py': ROOT + 'topic_state.py',
     'deploy_ux.py': UX + 'deploy.py',
     'verify_ux.py': UX + 'verify.py',
     'launcher.py': ATTACHMENT + 'launcher.py',
@@ -96,7 +91,7 @@ def installed_inventory(raw):
         inventory[key] = {'root': row['root'], 'relative': row['relative'],
                           'sha256': row['after_sha256']}
     by_root = {root: sum(key[0] == root for key in inventory) for root in ('bot', 'bin', 'engine')}
-    if by_root != {'bot': 343, 'bin': 1, 'engine': 11} or len(inventory) != 355 or len(prior['support_files']) != 6:
+    if by_root != {'bot': 345, 'bin': 1, 'engine': 11} or len(inventory) != 357 or len(prior['support_files']) != 6:
         raise ValueError('Unexpected accepted prior inventory counts')
     return list(inventory.values()), prior['support_files']
 
@@ -121,7 +116,20 @@ def check_prior_proof(raw, proof_raw):
         raise ValueError('Accepted prior proof does not describe the starting release')
 
 
-def build(repo, commit, stage, prior_manifest, prior_proof):
+def check_prior_inventory(baseline, raw):
+    if sha(raw) != BASE_INVENTORY:
+        raise ValueError('Accepted post-install inventory hash mismatch')
+    observed = json.loads(raw)
+    expected = {row['relative']: row['sha256'] for row in baseline if row['root'] == 'bot'}
+    if observed['hashes']['bot'] != expected:
+        raise ValueError('Installed bot tree differs from the released baseline')
+    for bot in ('default', 'mistrjarvis'):
+        unit = observed['units']['msb-bot@' + bot + '.service']
+        if (unit['ActiveState'], unit['SubState'], unit['shared_bot_entry']) != ('active', 'running', True):
+            raise ValueError('Unexpected prior service state')
+
+
+def build(repo, commit, stage, prior_manifest, prior_proof, prior_inventory):
     repo, stage = Path(repo).resolve(), Path(stage).absolute()
     commit = git(repo, 'rev-parse', '--verify', commit + '^{commit}').decode().strip()
     git(repo, 'merge-base', '--is-ancestor', BASE_COMMIT, commit)
@@ -129,19 +137,23 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
         raise ValueError('Builder is not from the candidate')
     raw = Path(prior_manifest).read_bytes()
     baseline, support = installed_inventory(raw)
-    check_prior_proof(raw, Path(prior_proof).read_bytes())
+    proof = Path(prior_proof).read_bytes()
+    inventory = Path(prior_inventory).read_bytes()
+    check_prior_proof(raw, proof)
+    check_prior_inventory(baseline, inventory)
     prior = json.loads(raw)
     before = {(row['root'], row['relative']): row['sha256'] for row in baseline}
     selected = {source_path('bot', name) for name in FILES}
     if not selected or not REGRESSIONS:
         raise ValueError('Release path allowlist and regressions must be pinned')
-    tooling = {ROOT + name for name in ('build.py', 'verify.py', 'test_release.py', 'README.md')}
-    required = selected | tooling | {TOOLS['verify_ux.py']} | set(REGRESSIONS) | set(REFERENCE)
+    tooling = {ROOT + name for name in (
+        'build.py', 'verify.py', 'deploy.py', 'topic_state.py', 'test_deploy.py', 'test_release.py', 'README.md')}
+    required = selected | tooling | set(REGRESSIONS) | set(SUPPORTING_SOURCES)
     changed = set(git(repo, 'diff', '--name-only', '--no-renames', BASE_COMMIT, commit,
                       '--').decode().splitlines())
     if changed != required:
-        raise ValueError('Candidate differs from service inheritance allowlist: ' + repr(sorted(changed ^ required)))
-    for path in selected | set(REGRESSIONS):
+        raise ValueError('Candidate differs from private topics allowlist: ' + repr(sorted(changed ^ required)))
+    for path in required:
         fields = git(repo, 'ls-tree', commit, '--', path).split()
         if fields[:2] not in ([b'100644', b'blob'], [b'100755', b'blob']):
             raise ValueError('Candidate path is not a regular file: ' + path)
@@ -158,6 +170,8 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
 
     stage.mkdir(mode=0o755)
     (stage / 'prior.json').write_bytes(raw)
+    (stage / 'prior-proof.json').write_bytes(proof)
+    (stage / 'prior-inventory.json').write_bytes(inventory)
     files = []
     for name in FILES:
         source = source_path('bot', name)
@@ -173,7 +187,7 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
                '.msb/bot/tests', 'overlay/bot/run.mjs', 'overlay/bot/ext', 'overlay/bot/shared',
                'bootstrap/workspace-seed', 'tools/release')
     engine_and_bin = tuple(source_path(root, relative) for root, relative in before if root != 'bot')
-    archive = git(repo, 'archive', '--format=tar.gz', commit, *sources, *engine_and_bin)
+    archive = git(repo, 'archive', '--format=tar.gz', commit, *sources, *engine_and_bin, *SUPPORTING_SOURCES)
     (stage / 'source.tar.gz').write_bytes(archive)
     hashes = {}
     for name, source in TOOLS.items():
@@ -181,19 +195,54 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
         (stage / name).write_bytes(content)
         key = name.removesuffix('.py') + '_sha256'
         hashes[key] = sha(content)
-        if name not in ('build.py', 'verify.py', 'verify_ux.py') and hashes[key] != prior[key]:
+        if name not in ('build.py', 'verify.py', 'deploy.py', 'topic_state.py') and hashes[key] != prior[key]:
             raise ValueError('Previously accepted operator changed: ' + name)
     manifest = {'schema': 1, 'scope': SCOPE, 'source_commit': commit, 'base_commit': BASE_COMMIT,
-                'prior_sha256': BASE_MANIFEST, 'baseline_inventory': baseline,
+                'prior_sha256': BASE_MANIFEST, 'prior_proof_sha256': BASE_PROOF,
+                'prior_inventory_sha256': BASE_INVENTORY, 'baseline_inventory': baseline,
                 'support_files': support, 'files': files, 'source_archive_sha256': sha(archive), **hashes}
     data = (json.dumps(manifest, sort_keys=True, indent=2) + '\n').encode()
     (stage / 'manifest.json').write_bytes(data)
     return {'source_commit': commit, 'manifest_sha256': sha(data), 'files': len(files)}
 
 
+def pack_stage(stage, destination):
+    """Package only the sealed stage with stable names, modes, ordering and timestamps."""
+    stage, destination = Path(stage).resolve(), Path(destination).absolute()
+    if destination.is_relative_to(stage):
+        raise ValueError('Outer archive must be outside the stage directory')
+    expected = {Path(name) for name in (
+        *TOOLS, 'prior.json', 'prior-proof.json', 'prior-inventory.json', 'manifest.json', 'source.tar.gz')}
+    expected.update(Path('payload/bot') / name for name in FILES)
+    members = expected | {parent for file in expected for parent in file.parents}
+    entries = {entry.relative_to(stage) for entry in stage.rglob('*')}
+    if members != {Path('.'), *entries}:
+        raise ValueError('Unexpected outer stage member')
+    for member in members:
+        path = stage / member
+        if path.is_symlink() or not (path.is_file() if member in expected else path.is_dir()):
+            raise ValueError('Unexpected outer stage member type')
+    def normalize(member):
+        member.uid = member.gid = member.mtime = 0
+        member.uname = member.gname = 'root'
+        member.mode = 0o755 if member.isdir() else 0o644
+        return member
+    with tempfile.NamedTemporaryFile(dir=destination.parent) as output:
+        with gzip.GzipFile(filename='', fileobj=output, mode='wb', compresslevel=9, mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode='w', format=tarfile.USTAR_FORMAT) as archive:
+                for member in sorted(members):
+                    archive.add(stage / member, Path('bot-stage') / member, recursive=False, filter=normalize)
+        output.flush()
+        os.fsync(output.fileno())
+        os.link(output.name, destination)
+    return sha(destination.read_bytes())
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for argument in ('repo', 'commit', 'stage', 'prior-manifest', 'prior-proof'):
+    for argument in ('repo', 'commit', 'stage', 'prior-manifest', 'prior-proof', 'prior-inventory', 'archive'):
         parser.add_argument('--' + argument, required=True)
     args = parser.parse_args()
-    print(json.dumps(build(args.repo, args.commit, args.stage, args.prior_manifest, args.prior_proof)))
+    result = build(args.repo, args.commit, args.stage, args.prior_manifest, args.prior_proof, args.prior_inventory)
+    result['archive_sha256'] = pack_stage(args.stage, args.archive)
+    print(json.dumps(result))
