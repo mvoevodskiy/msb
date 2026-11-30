@@ -299,7 +299,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   });
   bot.use(engineSleep.middleware);
   bot[Symbol.for('msb.openClawSkillsReader')]=readOpenClawSkills;
-  bot[Symbol.for('msb.cancelPendingInput')] = (chatId) => pending.delete(chatId);
+  bot[Symbol.for('msb.cancelPendingInput')] = (chatId, threadId) =>
+    pending.withTopic(chatId, threadId, () => pending.delete(chatId));
   bot.use(async (ctx, next) => {
     if (/^\/(?:start|settings|stop)(?:@[\w_]+)?(?:\s|$)/.test(ctx.message?.text || '')) {
       cancelCallbackRenders(bot, ctx.chat?.id, isOwnerPrivate(ctx) ? messageThread(ctx) : undefined);

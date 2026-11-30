@@ -548,24 +548,28 @@ async function upsertGlobalEnvKey(key, value, home, env = process.env) {
   await fs.rename(tmp, file);
 }
 
+const pendingIpKey = (userId, threadId) => threadId ? `${userId}:${threadId}` : userId;
+
 export function setPendingLocalIp(userId, state) {
-  pendingLocalIp.set(userId, { ...state, at: Date.now() });
+  pendingLocalIp.set(pendingIpKey(userId, state.threadId), { ...state, at: Date.now() });
 }
 
-/** Origin chat/expiry contract: [text input](./integration/text-input.mjs), [checks](./tests/input-scope.test.mjs). */
-export function getPendingLocalIp(userId, { chatId, includeExpired = false } = {}) {
-  const s = pendingLocalIp.get(userId);
+/** Origin chat/topic/expiry: [text input](./integration/text-input.mjs), [checks](./tests/input-scope.test.mjs). */
+export function getPendingLocalIp(userId, { chatId, threadId, includeExpired = false } = {}) {
+  const key = pendingIpKey(userId, threadId);
+  const s = pendingLocalIp.get(key);
   if (!s || (chatId !== undefined && Number(s.chatId) !== Number(chatId))) return null;
   if (Date.now() - s.at > INPUT_TTL_MS) {
     if (includeExpired) return { ...s, expired: true };
-    pendingLocalIp.delete(userId);
+    pendingLocalIp.delete(key);
     return null;
   }
   return s;
 }
 
-export function clearPendingLocalIp(userId, { chatId } = {}) {
-  const row = pendingLocalIp.get(userId);
+export function clearPendingLocalIp(userId, { chatId, threadId } = {}) {
+  const key = pendingIpKey(userId, threadId);
+  const row = pendingLocalIp.get(key);
   if (chatId !== undefined && Number(row?.chatId) !== Number(chatId)) return false;
-  return pendingLocalIp.delete(userId);
+  return pendingLocalIp.delete(key);
 }

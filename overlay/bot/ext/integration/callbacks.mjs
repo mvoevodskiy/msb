@@ -3,6 +3,7 @@
  * Навигация: [Обвязка](../README.md).
  */
 import { isClaudeModelChoice } from '../../shared/claude-models.mjs';
+import { privateMessageThread } from '../../shared/callback-renders.mjs';
 import { normalizePermissionMode } from '../../shared/permission-modes.mjs';
 import { connectionNavigation } from '../../shared/connection-navigation.mjs';
 import { isProviderId, getProvider } from '../providers.mjs';
@@ -28,6 +29,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
   const data = String(cq.data || '');
   const chatId = cq.message?.chat?.id;
   const messageId = cq.message?.message_id;
+  const threadId = privateMessageThread(cq.message);
   const userId = cq.from?.id;
   if (!chatId || !userId) return false;
   const navigation = closedCore ? undefined : connectionNavigation(data, cq.message);
@@ -58,7 +60,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
 
   if (data === 'ext:ssh:local') {
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
-    clearPendingLocalIp(userId, { chatId });
+    clearPendingLocalIp(userId, { chatId, threadId });
     const menu = await buildLocalSshMenu();
     await editOrReply(bot, chatId, messageId, menu.text, menu.keyboard);
     return true;
@@ -66,7 +68,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
 
   if (data === 'ext:ssh:local:edit') {
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
-    setPendingLocalIp(userId, { chatId, messageId });
+    setPendingLocalIp(userId, { chatId, messageId, threadId });
     const prompt = localSshPrompt();
     await editOrReply(bot, chatId, messageId, prompt.text, prompt.keyboard);
     return true;
@@ -114,7 +116,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
       return handleCallback(bot, cq, closedCore);
     }
     const prompt = openaiCompatPrompt('key', {}, connectionEntry);
-    setPendingAuth(userId, 'openai', chatId, { step: 'key', draft: {}, connectionEntry });
+    setPendingAuth(userId, 'openai', chatId, { step: 'key', draft: {}, connectionEntry, threadId });
     await editOrReply(bot, chatId, messageId, prompt.text, prompt.keyboard);
     return true;
   }
@@ -167,7 +169,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
         return false;
       }
       const prompt = authPrompt(id, connectionEntry);
-      setPendingAuth(userId, id, chatId, { connectionEntry });
+      setPendingAuth(userId, id, chatId, { connectionEntry, threadId });
       await editOrReply(bot, chatId, messageId, prompt.text, prompt.keyboard);
       return true;
     }
@@ -227,7 +229,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     }
 
     const prompt = authPrompt(id, connectionEntry);
-    setPendingAuth(userId, id, chatId, { connectionEntry });
+    setPendingAuth(userId, id, chatId, { connectionEntry, threadId });
     await editOrReply(bot, chatId, messageId, prompt.text, prompt.keyboard);
     return true;
   }
@@ -308,7 +310,7 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
 
     if (data === 'ext:model:custom:openai' && store.active === 'openai') {
-      setPendingAuth(userId, 'openai', chatId, { step: 'model-only', draft: {} });
+      setPendingAuth(userId, 'openai', chatId, { step: 'model-only', draft: {}, threadId });
       await editOrReply(
         bot,
         chatId,

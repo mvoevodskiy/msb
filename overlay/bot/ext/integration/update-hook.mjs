@@ -12,7 +12,7 @@
  * before asynchronous callback work; other callbacks retain their old gate.
  * Навигация: [Обвязка](../README.md).
  */
-import { beginCallbackRender, runCallbackScope } from '../../shared/callback-renders.mjs';
+import { beginCallbackRender, privateMessageThread, runCallbackScope } from '../../shared/callback-renders.mjs';
 import { isStopInput } from '../../shared/stop-input.mjs';
 import { registerEngineProviderView } from '../engine-menu.mjs';
 import { registerCompactProvider } from '../compact-codex.mjs';
@@ -47,6 +47,7 @@ export function installUpdateHook(BotClass, env = process.env) {
     if (!Number.isFinite(ownerId) || ownerId <= 0 || Number(event?.from?.id) !== ownerId) {
       return origHandleUpdate.call(this, update, webhookReplyEnvelope);
     }
+    const threadId = privateMessageThread(update?.message ?? event?.message);
     const selectingClaude = !closedCore && update?.callback_query &&
       ['settings:engine:set:cc', 'settings:conn:set:cc', 'ext:conn:set:claude'].includes(event.data);
     let pauseCapture;
@@ -62,8 +63,8 @@ export function installUpdateHook(BotClass, env = process.env) {
         // Reply text still belongs to an already-open overlay form. For an
         // awake bot keep the normal form-cancellation route for slash commands.
         const inputOpen = chatId != null && !text.trim().startsWith('/') && Boolean(text.trim()) &&
-          (getPendingAuth(event.from.id, { chatId, includeExpired: true }) ||
-           getPendingLocalIp(event.from.id, { chatId, includeExpired: true }));
+          (getPendingAuth(event.from.id, { chatId, threadId, includeExpired: true }) ||
+           getPendingLocalIp(event.from.id, { chatId, threadId, includeExpired: true }));
         let revision;
         try { revision = await sleep.revision?.(); } catch { /* keep the normal fail-closed route */ }
         if (!inputOpen && revision && await sleep.allowStop?.()) {
@@ -75,8 +76,8 @@ export function installUpdateHook(BotClass, env = process.env) {
         const text = update?.message?.text || '';
         const chatId = event?.chat?.id;
         const inputOpen = chatId != null && !text.trim().startsWith('/') && Boolean(text.trim()) &&
-          (getPendingAuth(event.from.id, { chatId, includeExpired: true }) ||
-           getPendingLocalIp(event.from.id, { chatId, includeExpired: true }));
+          (getPendingAuth(event.from.id, { chatId, threadId, includeExpired: true }) ||
+           getPendingLocalIp(event.from.id, { chatId, threadId, includeExpired: true }));
         const settings = /^\/settings(?:@\w+)?(?:\s|$)/.test(text);
         const selectClaude = data === 'ext:conn:set:claude' &&
           (Boolean(pauseCapture?.intent) || await sleep.allowStop?.());
@@ -96,9 +97,9 @@ export function installUpdateHook(BotClass, env = process.env) {
         if (startsForm || serviceForm || ['menu:back', 'menu:close', 'menu:settings', 'menu:agent', 'settings:back', 'settings:env', 'settings:env:cancel', 'settings:auth', 'settings:conn', 'ext:conn', 'ext:ssh:local', 'mon:back', 'settings:bots:cancel'].includes(event.data)) {
           const chatId = event.message?.chat?.id;
           if (chatId != null) {
-            clearPendingAuth(event.from.id, { chatId });
-            clearPendingLocalIp(event.from.id, { chatId });
-            if (!serviceForm) this[Symbol.for('msb.cancelPendingInput')]?.(chatId);
+            clearPendingAuth(event.from.id, { chatId, threadId });
+            clearPendingLocalIp(event.from.id, { chatId, threadId });
+            if (!serviceForm) this[Symbol.for('msb.cancelPendingInput')]?.(chatId, threadId);
           }
         }
         const handled = await runCallbackScope(render, () => handleCallback(this, event, closedCore, pauseCapture));

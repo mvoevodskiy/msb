@@ -18,18 +18,26 @@ async function fixture(t, { failSend = false } = {}) {
   const forwarded = [], notices = [];
   class Harness {
     api = {
-      sendMessage: async (chat, text) => { notices.push({ chat, text });if (failSend) throw Error('fixture Telegram unavailable');return { message_id: 1 }; },
+      sendMessage: async (chat, text, options) => { notices.push({ chat, text, threadId: options?.message_thread_id });if (failSend) throw Error('fixture Telegram unavailable');return { message_id: 1 }; },
       deleteMessage: async () => {}, answerCallbackQuery: async () => {},
     };
     async handleUpdate(update) { if (update.message) forwarded.push(update.message.text); }
   }
   installUpdateHook(Harness, { ADMIN_ID: '42' });
   const bot = new Harness();
+  const address = (chat, threadId) => threadId ? { chat: { id: chat, type: 'private' }, message_thread_id: threadId } : { chat: { id: chat } };
+  t.after(() => {
+    for (const threadId of [101, 102]) {
+      clearPendingAuth(42, { threadId });
+      clearPendingLocalIp(42, { threadId });
+    }
+  });
   t.after(async () => { clearPendingAuth(42);clearPendingLocalIp(42);for (const key of Object.keys(process.env)) delete process.env[key];Object.assign(process.env, previous);await fs.rm(home, { recursive: true, force: true }); });
   return {
     forwarded, notices, advance(ms) { clock += ms; },
-    send: (chat, text) => bot.handleUpdate({ message: { from: { id: 42 }, chat: { id: chat }, message_id: 9, text } }),
-    callback: (chat, data) => bot.handleUpdate({ callback_query: { id: 'fixture', from: { id: 42 }, data, message: { message_id: 1, chat: { id: chat } } } }),
+    send: (chat, text, threadId) => bot.handleUpdate({ message: { from: { id: 42 }, ...address(chat, threadId), message_id: 9, text } }),
+    callback: (chat, data, threadId) => bot.handleUpdate({ callback_query: { id: 'fixture', from: { id: 42 }, data,
+      message: { message_id: 1, ...address(chat, threadId) } } }),
   };
 }
 
@@ -89,3 +97,20 @@ for (const kind of ['auth', 'ip']) test('a slash command in another chat keeps e
   assert.deepEqual(f.forwarded, ['/help']);
   assert.equal(f.notices.length, 1);
 });
+
+
+for (const [kind, action] of [['provider', 'ext:auth:cursor'], ['IP', 'ext:ssh:local:edit']]) {
+  test(`topic-owned ${kind} input stays available after sibling text and navigation`, async t => {
+    const f = await fixture(t);
+    await f.callback(42, action, 101);
+    await f.send(42, 'ordinary sibling task', 102);
+    assert.deepEqual(f.forwarded, ['ordinary sibling task']);
+    await f.callback(42, 'menu:settings', 102);
+    await f.callback(42, action, 102);
+    f.advance(600_001);
+    await f.send(42, 'synthetic expired form value', 101);
+    await f.send(42, 'synthetic expired form value', 102);
+    assert.deepEqual(f.forwarded, ['ordinary sibling task']);
+    assert.deepEqual(f.notices.filter(row => /истекло/.test(row.text)).map(row => row.threadId), [101, 102]);
+  });
+}

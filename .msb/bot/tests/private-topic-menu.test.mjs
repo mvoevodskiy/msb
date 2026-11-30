@@ -169,6 +169,15 @@ test('a failed menu edit sends the replacement to the pressed private topic', as
   }
 });
 
+test('an overlay-handled callback in a named topic preserves a General wizard', async t => {
+  const f = await pilot(t);
+  await setUp(f);
+  await f.send('/newtask');
+  await f.click('menu:settings', 102);
+  await f.send('Запад');
+  assert.deepEqual(f.creates, ['Север', 'Юг', 'Запад']);
+});
+
 test('a pending plan comment in each topic consumes only its own reply', async () => {
   const calls=[];
   const p=createPlanActions({enqueue:(ctx,text)=>calls.push([ctx.message.message_thread_id,text])});
