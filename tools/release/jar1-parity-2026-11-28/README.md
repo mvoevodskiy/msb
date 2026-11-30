@@ -1,15 +1,20 @@
-# Выборочный релиз JAR1 от 28.11.2026
+# JAR1. Наследование настроек служб
 
-Вход — принятый манифест UX `jar1-ux-40e1d25/manifest.json` и Git-коммит
-выборочной ветки. Сборщик применяет к инвентарю принятую UX-дельту и
-установленный footer hotfix, сверяет базовые файлы бота, движка и bin с Git
-и запечатывает ровно перечисленные изменения в существующих каталогах бота.
+Сборка включает только разрешённые изменения наследования служб. База
+`38db7dda6bb521b0875c734ea9f3b32974ad36ba` — установленный выпуск ссылок
+в дайджесте. Сборщик проверяет его манифест и отчёт об изолированных
+тестах, затем сравнивает Git с инвентарём применённой версии.
 
 ```sh
-python3 tools/release/jar1-parity-2026-11-28/build.py \
-  --repo "$PWD" --commit "$(git rev-parse HEAD)" \
-  --prior-manifest /path/to/jar1-ux-40e1d25/manifest.json --stage /path/to/new-stage
+python3 -I -B tools/release/jar1-parity-2026-11-28/build.py \
+  --repo "$PWD" --commit "$candidate_sha" --stage "$local_stage" \
+  --prior-manifest "$prior_stage/manifest.json" --prior-proof "$prior_proof"
 ```
+
+`candidate_sha` указывает на коммит, содержащий эту версию сборщика,
+код выпуска и регрессии. `local_stage` — новый каталог. Принятые входы
+можно взять из ранее развёрнутого stage: `manifest.json` и `proof.json`.
+SHA-256 манифеста и proof записаны в `build.py`.
 
 Для изолированной проверки оператор помещает stage под `/var/tmp` на JAR1,
 распаковывает `source.tar.gz` в `source` и добавляет ссылки

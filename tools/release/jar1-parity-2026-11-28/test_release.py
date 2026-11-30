@@ -11,26 +11,23 @@ import verify
 class ParityReleaseTests(unittest.TestCase):
     def test_accepted_delta_becomes_the_before_inventory(self):
         rows = [{'root': 'bot', 'relative': f'src/{index}.mjs', 'sha256': '1' * 64}
-                for index in range(342)]
+                for index in range(343)]
         rows.extend({'root': root, 'relative': str(index), 'sha256': '1' * 64}
                     for root, size in (('bin', 1), ('engine', 11)) for index in range(size))
         existing = rows[0]
-        new = {'root': 'bot', 'relative': 'src/addition.mjs'}
-        prior = {'source_commit': build.BASE_COMMIT, 'scope': 'jar1-parity-2026-11-28-v1',
+        prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
                  'baseline_inventory': rows, 'support_files': list(range(6)),
-                 'files': [{**new, 'before_sha256': None, 'after_sha256': '2' * 64},
-                           {**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64}]}
+                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64}]}
         raw = json.dumps(prior).encode()
         with patch.object(build, 'BASE_MANIFEST', build.sha(raw)):
             result, support = build.installed_inventory(raw)
-            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:],
-                                      {**new, 'sha256': '2' * 64}])
+            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:]])
             self.assertEqual(support, prior['support_files'])
             with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                 build.installed_inventory(raw + b'\n')
 
     def test_proof_is_pinned_to_the_accepted_snapshot(self):
-        prior = {'source_commit': build.BASE_COMMIT, 'scope': 'jar1-parity-2026-11-28-v1',
+        prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
                  'source_archive_sha256': 'a' * 64}
         raw = json.dumps(prior).encode()
         proof = json.dumps({**prior, 'passed': True, 'manifest_sha256': build.sha(raw)}).encode()

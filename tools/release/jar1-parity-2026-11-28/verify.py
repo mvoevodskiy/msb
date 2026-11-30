@@ -59,11 +59,16 @@ def main():
         builder = load(stage, 'build')
         verify_artifact(stage, manifest, builder)
         ux = load(stage, 'verify_ux')
+        source = stage / 'source'
+        core = tuple(ux.test_files(source, ux.TEST_ROOTS['core']))
+        overlay = tuple(ux.test_files(source, ux.TEST_ROOTS['overlay']))
+        if not set(builder.REGRESSIONS).issubset((*core, *overlay)):
+            raise ValueError('Required service-regression files are outside the isolated suites')
     except (KeyError, OSError, ValueError) as error:
         parser.exit(1, f'Parity artifact preflight failed ({type(error).__name__})\n')
     try:
         proof = ux.verify(stage, args.home, args.tmp_dir, args.host_netns_inode, args.dependencies,
-                          scope=builder.SCOPE, required_core=REQUIRED_CORE,
+                          scope=builder.SCOPE, required_core=(*REQUIRED_CORE, *(path for path in builder.REGRESSIONS if path in core)),
                           extra_release_suite=builder.ROOT)
         verify_artifact(stage, manifest, builder)
     except ux.VerificationError as error:

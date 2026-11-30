@@ -1,27 +1,54 @@
 #!/usr/bin/env python3
-"""Seal the digest link fix against the accepted two-bot JAR1 release."""
+"""Seal bot service inheritance against the accepted two-bot JAR1 release."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 
-SCOPE = 'jar1-digest-links-2026-11-28-v1'
-BASE_COMMIT = 'e2b5183b525084d763b888a7190bb5e1ff8a21b3'
-BASE_MANIFEST = 'f561c2b106804db161d1e08f847ffcb633fce09a656253dcc45ff700c2a18c96'
-BASE_PROOF = '814791dcd86b117ea651c1872ca0ada2d47d5d827d01648f64e9c7add3a31a4b'
+SCOPE = 'jar1-bot-service-inheritance-2026-11-30-v1'
+BASE_SCOPE = 'jar1-digest-links-2026-11-28-v1'
+BASE_COMMIT = '38db7dda6bb521b0875c734ea9f3b32974ad36ba'
+BASE_MANIFEST = 'e276a92c25afae239b6e4b1b421f57b74dd8faafda56f2e232bc0732f31184eb'
+BASE_PROOF = 'ca26db01f0eae39439dae4d043e642d3da25895efec23ad7230ecd62368519c3'
 ROOT = 'tools/release/jar1-parity-2026-11-28/'
 UX = 'tools/release/jar1-ux/'
 ATTACHMENT = 'tools/release/jar1-attachment-delivery/'
 AUDIT = 'tools/release/jar1-audit-2026-11-20/'
-ADDED = ()
-FILES = (
-    'src/monitor/digest.mjs',
-    'src/telegram/bot.mjs',
-    'src/telegram/routes/monitor.mjs',
-    'src/monitor/README.md',
+ADDED = ('shared/provider-env-inherit.mjs', 'shared/service-env.mjs')
+FILES = ADDED + (
+    'shared/README.md',
+    'src/agent/claude.mjs',
+    'src/autonomy/prompt-policy.mjs',
+    'src/env/README.md',
+    'src/env/services.mjs',
+    'src/mcp/launch.mjs',
+    'src/mcp/managed.mjs',
+    'src/media/README.md',
+    'src/media/stt.mjs',
+    'src/monitor/poll.mjs',
+    'src/state.mjs',
+    'src/telegram/auth.mjs',
+    'src/telegram/bootstrap-services.mjs',
+    'src/telegram/forms/mcp.mjs',
+    'src/telegram/routes/workspace.mjs',
+    'src/telegram/screens/settings.mjs',
+    'ext/adapters/qwen.mjs',
+    'ext/apply-model.mjs',
+    'ext/env.mjs',
+    'ext/openai-compat.mjs',
+    'ext/setup-bypass.mjs',
 )
-REGRESSION = '.msb/bot/tests/monitor-digest-delivery.test.mjs'
+REGRESSIONS = (
+    '.msb/bot/tests/provider-env-inherit.test.mjs',
+    '.msb/bot/tests/service-inheritance.test.mjs',
+    'overlay/bot/ext/tests/env.test.mjs',
+    'overlay/bot/ext/tests/openai-compat.test.mjs',
+)
+REFERENCE = (
+    '.msb/bot/tests/reference/parity-env-provider-inherit-contract.txt',
+    '.msb/bot/tests/reference/parity-env-scope-decision.txt',
+)
 TOOLS = {
     'build.py': ROOT + 'build.py',
     'verify.py': ROOT + 'verify.py',
@@ -49,10 +76,10 @@ def git(repo, *args):
 
 def installed_inventory(raw):
     if sha(raw) != BASE_MANIFEST:
-        raise ValueError('Accepted parity manifest hash mismatch')
+        raise ValueError('Accepted prior manifest hash mismatch')
     prior = json.loads(raw)
-    if prior['source_commit'] != BASE_COMMIT or prior['scope'] != 'jar1-parity-2026-11-28-v1':
-        raise ValueError('Unexpected installed parity release')
+    if prior['source_commit'] != BASE_COMMIT or prior['scope'] != BASE_SCOPE:
+        raise ValueError('Unexpected installed baseline release')
     rows = prior['baseline_inventory']
     inventory = {(row['root'], row['relative']): dict(row) for row in rows}
     if len(inventory) != len(rows):
@@ -62,13 +89,13 @@ def installed_inventory(raw):
         key = row['root'], row['relative']
         current = inventory.get(key, {})
         if key in applied or current.get('sha256') != row['before_sha256']:
-            raise ValueError('Unexpected accepted parity delta')
+            raise ValueError('Unexpected accepted prior delta')
         applied.add(key)
         inventory[key] = {'root': row['root'], 'relative': row['relative'],
                           'sha256': row['after_sha256']}
     by_root = {root: sum(key[0] == root for key in inventory) for root in ('bot', 'bin', 'engine')}
     if by_root != {'bot': 343, 'bin': 1, 'engine': 11} or len(inventory) != 355 or len(prior['support_files']) != 6:
-        raise ValueError('Unexpected accepted parity inventory counts')
+        raise ValueError('Unexpected accepted prior inventory counts')
     return list(inventory.values()), prior['support_files']
 
 
@@ -104,13 +131,15 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
     prior = json.loads(raw)
     before = {(row['root'], row['relative']): row['sha256'] for row in baseline}
     selected = {source_path('bot', name) for name in FILES}
-    tooling = {ROOT + name for name in ('build.py', 'test_release.py')}
-    required = selected | tooling | {REGRESSION}
+    if not selected or not REGRESSIONS:
+        raise ValueError('Release path allowlist and regressions must be pinned')
+    tooling = {ROOT + name for name in ('build.py', 'verify.py', 'test_release.py', 'README.md')}
+    required = selected | tooling | set(REGRESSIONS) | set(REFERENCE)
     changed = set(git(repo, 'diff', '--name-only', '--no-renames', BASE_COMMIT, commit,
                       '--').decode().splitlines())
     if changed != required:
-        raise ValueError('Candidate differs from digest link allowlist: ' + repr(sorted(changed ^ required)))
-    for path in selected | {REGRESSION}:
+        raise ValueError('Candidate differs from service inheritance allowlist: ' + repr(sorted(changed ^ required)))
+    for path in selected | set(REGRESSIONS):
         fields = git(repo, 'ls-tree', commit, '--', path).split()
         if fields[:2] not in ([b'100644', b'blob'], [b'100755', b'blob']):
             raise ValueError('Candidate path is not a regular file: ' + path)
@@ -150,7 +179,7 @@ def build(repo, commit, stage, prior_manifest, prior_proof):
         (stage / name).write_bytes(content)
         key = name.removesuffix('.py') + '_sha256'
         hashes[key] = sha(content)
-        if name != 'build.py' and hashes[key] != prior[key]:
+        if name not in ('build.py', 'verify.py') and hashes[key] != prior[key]:
             raise ValueError('Previously accepted operator changed: ' + name)
     manifest = {'schema': 1, 'scope': SCOPE, 'source_commit': commit, 'base_commit': BASE_COMMIT,
                 'prior_sha256': BASE_MANIFEST, 'baseline_inventory': baseline,
