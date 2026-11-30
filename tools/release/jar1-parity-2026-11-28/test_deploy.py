@@ -261,6 +261,29 @@ class TwoBotTransactionTests(unittest.TestCase):
         self.host.settings['default'] = 'replaced outside release'
         self.assertFalse(self.release.readback()['auth_env_match_snapshot'])
 
+    def test_code_only_cutover_and_rollback_preserve_both_enabled_pilot_profiles(self):
+        for bot, path in self.host.state.items():
+            path.write_bytes(json.dumps({
+                'privateTopicPilot': True, 'ccSessionId': bot,
+                'privateTopics': {'topics': {'20': {'codexSession': {'sessionId': bot + '-topic'}}}},
+            }).encode())
+        before = self.host.protected()
+        self.assertFalse(self.release.apply()['enabled_topics'])
+        self.assertEqual(self.host.protected(), before)
+        self.assertTrue(all(bot['enabled'] and bot['has_topic_state']
+                            for bot in self.release.readback()['profiles'].values()))
+
+        for path in self.host.state.values():
+            state = json.loads(path.read_bytes())
+            state['ccSessionId'] += '-after-start'
+            state['privateTopics']['topics']['20']['codexSession']['sessionId'] += '-after-start'
+            path.write_bytes(json.dumps(state).encode())
+        latest = self.host.protected()
+        self.release.rollback()
+        self.assert_restored()
+        self.assertEqual(self.host.protected(), latest)
+        self.assertTrue(all(bot['enabled'] for bot in self.release.readback()['profiles'].values()))
+
     def test_opt_in_and_rollback_keep_latest_primary_topics_auth_and_unknown_data(self):
         secondary = self.host.state['mistrjarvis']
         prior = b'{ "ccSessionId":"secondary", "privateTopicPilot" : false, "provider":"claude" }\n'

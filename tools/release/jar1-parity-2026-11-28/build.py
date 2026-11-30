@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the private Telegram topics pilot on the accepted two-bot JAR1 release."""
+"""Build the code-only fixes on the accepted JAR1 private-topic pilot."""
 import argparse
 import gzip
 import hashlib
@@ -10,41 +10,42 @@ import subprocess
 import tarfile
 import tempfile
 
-SCOPE = 'jar1-private-telegram-topics-2026-11-30-v1'
-BASE_SCOPE = 'jar1-bot-service-inheritance-2026-11-30-v1'
-BASE_COMMIT = '805e9a052e88ec98afa021e78a938e9e96652286'
-BASE_MANIFEST = 'ab19cdeb6548215f2eb5c227ecffb2ababa871e630e24b62356f5e4d494587eb'
-BASE_PROOF = 'fd22d87c3976772749838517886e82690dfe0f8f2fb77740ce23db75b56cc851'
-BASE_INVENTORY = '212a1d0828aad109901027b4ab9d9effd7eaaf626cf467b64c61a10c4b8aaa73'
+SCOPE = 'jar1-private-telegram-topics-fixes-2026-11-30-v1'
+BASE_SCOPE = 'jar1-private-telegram-topics-2026-11-30-v1'
+BASE_COMMIT = '7b23411739570263e5afb23862171effd21ccdf8'
+BASE_MANIFEST = 'cd3ea99e4cd5ea6af248e0a309e795be51044fd1ad8b67ad51fe87475e0f6788'
+BASE_PROOF = '91a7bcdc2bdfc1564210fc05d113c5660a4884c53297edc0f87bbdf06d017391'
+BASE_INVENTORY = '645e17d187bb0ae5016d1ba2bf9fb0f74b09112ac0e197fd2f6689d0b822b047'
 ROOT = 'tools/release/jar1-parity-2026-11-28/'
 UX = 'tools/release/jar1-ux/'
 ATTACHMENT = 'tools/release/jar1-attachment-delivery/'
 AUDIT = 'tools/release/jar1-audit-2026-11-20/'
-ADDED = (
-    'src/sessions/private-topic.mjs',
+ADDED = ()
+FILES = (
+    'shared/callback-renders.mjs',
+    'src/agent/codex-bootstrap.mjs',
+    'src/telegram/bootstrap-services.mjs',
+    'src/telegram/bot.mjs',
     'src/telegram/private-topic-menu.mjs',
     'src/telegram/private-topics.mjs',
+    'src/telegram/response.mjs',
+    'src/telegram/router.mjs',
+    'ext/auth.mjs',
+    'ext/integration/callbacks.mjs',
+    'ext/integration/shared.mjs',
+    'ext/integration/text-input.mjs',
+    'ext/integration/update-hook.mjs',
+    'ext/local-ssh.mjs',
 )
-FILES = ADDED + (
-    'src/agent/README.md',
-    'src/agent/claude.mjs',
-    'src/agent/codex-bootstrap.mjs',
-    'src/agent/turn.mjs',
-    'src/telegram/attachments.mjs',
-    'src/telegram/bot.mjs',
-    'src/telegram/inbox.mjs',
-    'src/telegram/pending-input.mjs',
-    'src/telegram/plan-actions.mjs',
-    'ext/shim/run-turn.mjs',
-)
-REGRESSIONS = (
+CHANGED_TESTS = (
+    '.msb/bot/tests/callback-refresh.test.mjs',
+    '.msb/bot/tests/codex-bootstrap.test.mjs',
     '.msb/bot/tests/private-topic-menu.test.mjs',
-    '.msb/bot/tests/private-topic-sessions.test.mjs',
+    'overlay/bot/ext/tests/input-boundary.test.mjs',
 )
-SUPPORTING_SOURCES = (
-    '.msb/bot/tests/fixtures/private-topic-codex.mjs',
-    '.msb/bot/tests/reference/private-topic-sessions-contract.txt',
-)
+REGRESSIONS = CHANGED_TESTS + ('.msb/bot/tests/private-topic-sessions.test.mjs',)
+SUPPORTING_SOURCES = ('.msb/bot/tests/reference/private-topic-sessions-contract.txt',)
+PILOT_ACCEPTANCE = 'deployment/ops/jar1/parity-audit-2026-11-07/2026-11-30-private-topics.md'
 TOOLS = {
     'build.py': ROOT + 'build.py',
     'verify.py': ROOT + 'verify.py',
@@ -91,7 +92,7 @@ def installed_inventory(raw):
         inventory[key] = {'root': row['root'], 'relative': row['relative'],
                           'sha256': row['after_sha256']}
     by_root = {root: sum(key[0] == root for key in inventory) for root in ('bot', 'bin', 'engine')}
-    if by_root != {'bot': 345, 'bin': 1, 'engine': 11} or len(inventory) != 357 or len(prior['support_files']) != 6:
+    if by_root != {'bot': 348, 'bin': 1, 'engine': 11} or len(inventory) != 360 or len(prior['support_files']) != 6:
         raise ValueError('Unexpected accepted prior inventory counts')
     return list(inventory.values()), prior['support_files']
 
@@ -146,9 +147,8 @@ def build(repo, commit, stage, prior_manifest, prior_proof, prior_inventory):
     selected = {source_path('bot', name) for name in FILES}
     if not selected or not REGRESSIONS:
         raise ValueError('Release path allowlist and regressions must be pinned')
-    tooling = {ROOT + name for name in (
-        'build.py', 'verify.py', 'deploy.py', 'topic_state.py', 'test_deploy.py', 'test_release.py', 'README.md')}
-    required = selected | tooling | set(REGRESSIONS) | set(SUPPORTING_SOURCES)
+    tooling = {ROOT + name for name in ('build.py', 'verify.py', 'test_deploy.py', 'test_release.py', 'README.md')}
+    required = selected | tooling | set(CHANGED_TESTS) | set(SUPPORTING_SOURCES) | {PILOT_ACCEPTANCE}
     changed = set(git(repo, 'diff', '--name-only', '--no-renames', BASE_COMMIT, commit,
                       '--').decode().splitlines())
     if changed != required:
@@ -195,7 +195,7 @@ def build(repo, commit, stage, prior_manifest, prior_proof, prior_inventory):
         (stage / name).write_bytes(content)
         key = name.removesuffix('.py') + '_sha256'
         hashes[key] = sha(content)
-        if name not in ('build.py', 'verify.py', 'deploy.py', 'topic_state.py') and hashes[key] != prior[key]:
+        if name not in ('build.py', 'verify.py') and hashes[key] != prior[key]:
             raise ValueError('Previously accepted operator changed: ' + name)
     manifest = {'schema': 1, 'scope': SCOPE, 'source_commit': commit, 'base_commit': BASE_COMMIT,
                 'prior_sha256': BASE_MANIFEST, 'prior_proof_sha256': BASE_PROOF,

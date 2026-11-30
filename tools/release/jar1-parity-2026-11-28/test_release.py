@@ -17,16 +17,26 @@ class ParityReleaseTests(unittest.TestCase):
         rows.extend({'root': root, 'relative': str(index), 'sha256': '1' * 64}
                     for root, size in (('bin', 1), ('engine', 11)) for index in range(size))
         existing = rows[0]
+        added = [{'root': 'bot', 'relative': f'src/topic-{index}.mjs', 'sha256': '2' * 64}
+                 for index in range(3)]
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
                  'baseline_inventory': rows, 'support_files': list(range(6)),
-                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64}]}
+                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64},
+                           *[{**row, 'before_sha256': None, 'after_sha256': row['sha256']} for row in added]]}
         raw = json.dumps(prior).encode()
         with patch.object(build, 'BASE_MANIFEST', build.sha(raw)):
             result, support = build.installed_inventory(raw)
-            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:]])
+            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:], *added])
             self.assertEqual(support, prior['support_files'])
             with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                 build.installed_inventory(raw + b'\n')
+
+    def test_followup_replaces_existing_files_on_the_topic_pilot(self):
+        self.assertEqual(build.BASE_COMMIT, '7b23411739570263e5afb23862171effd21ccdf8')
+        self.assertEqual(build.ADDED, ())
+        self.assertEqual(len(set(build.FILES)), 14)
+        self.assertIn('ext/integration/text-input.mjs', build.FILES)
+        self.assertIn('.msb/bot/tests/private-topic-sessions.test.mjs', build.REGRESSIONS)
 
     def test_proof_is_pinned_to_the_accepted_snapshot(self):
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
