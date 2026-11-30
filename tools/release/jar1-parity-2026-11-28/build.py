@@ -40,6 +40,7 @@ FILES = ADDED + (
     'ext/setup-bypass.mjs',
 )
 REGRESSIONS = (
+    '.msb/bot/tests/codex-pause-switch.test.mjs',
     '.msb/bot/tests/provider-env-inherit.test.mjs',
     '.msb/bot/tests/service-inheritance.test.mjs',
     'overlay/bot/ext/tests/env.test.mjs',
