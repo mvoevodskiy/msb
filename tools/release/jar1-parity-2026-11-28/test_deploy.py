@@ -160,6 +160,78 @@ class TwoBotTransactionTests(unittest.TestCase):
         self.assertEqual(self.host.running, set(deploy.BOTS))
         self.assertFalse(self.host.masked)
 
+    def add_existing_runtime(self, relative, mode):
+        path = self.roots['bot'] / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'original runtime')
+        path.chmod(mode)
+        payload = self.stage / 'payload/bot' / relative
+        payload.parent.mkdir(parents=True, exist_ok=True)
+        payload.write_bytes(b'updated runtime')
+        source = ('overlay/bot/' if relative.startswith('ext/') else '.msb/bot/') + relative
+        entry = {'root': 'bot', 'relative': relative, 'source': source,
+                 'before_sha256': sha(path.read_bytes()), 'after_sha256': sha(payload.read_bytes())}
+        self.release.manifest['files'].append(entry)
+        self.release.manifest['baseline_inventory'].append({'root': 'bot', 'relative': relative, 'sha256': entry['before_sha256']})
+        self.base.RELEASE_ORDER.append(('bot', relative))
+        return path
+
+    def test_installed_executable_shim_keeps_its_owner_and_mode_across_apply_and_rollback(self):
+        path = self.add_existing_runtime('ext/shim/run-turn.mjs', 0o775)
+        initial = path.stat()
+        self.release.check()
+        self.release.apply()
+        current = path.stat()
+        self.assertEqual((current.st_uid, current.st_gid, current.st_mode), (initial.st_uid, initial.st_gid, initial.st_mode))
+        self.assertNotEqual(current.st_ino, initial.st_ino)
+        self.assertEqual(path.read_bytes(), b'updated runtime')
+        self.assertEqual(self.release.readback()['release'], 'applied')
+        path.chmod(0o777)
+        with self.assertRaisesRegex(RuntimeError, 'independently changed'):
+            self.release.readback()
+        path.chmod(0o775)
+        self.release.rollback()
+        restored = path.stat()
+        self.assertEqual((restored.st_ino, restored.st_uid, restored.st_gid, restored.st_mode),
+                         (initial.st_ino, initial.st_uid, initial.st_gid, initial.st_mode))
+        self.assertEqual(path.read_bytes(), b'original runtime')
+        self.assertEqual(self.release.readback()['release'], 'restored')
+
+    def test_executable_mode_is_confined_to_the_confirmed_shim_path_owner_and_mode(self):
+        shim = self.add_existing_runtime('ext/shim/run-turn.mjs', 0o775)
+        for mode in (0o664, 0o755, 0o777):
+            with self.subTest(mode=oct(mode)):
+                shim.chmod(mode)
+                with self.assertRaisesRegex(RuntimeError, 'Unexpected changed file owner or mode: ext/shim/run-turn.mjs'):
+                    self.release.check()
+        shim.chmod(0o775)
+        info = self.base.info
+        for key, replacement in (('uid', os.geteuid() + 1), ('gid', os.getegid() + 1), ('mode', 0o4775)):
+            def unexpected_stat(path):
+                value = info(path)
+                if path == shim:
+                    value[key] = replacement
+                return value
+            with self.subTest(key=key), patch.object(self.base, 'info', side_effect=unexpected_stat):
+                with self.assertRaisesRegex(RuntimeError, 'Unexpected changed file owner or mode: ext/shim/run-turn.mjs'):
+                    self.release.check()
+        self.add_existing_runtime('src/another.mjs', 0o775)
+        with self.assertRaisesRegex(RuntimeError, 'Unexpected changed file owner or mode: src/another.mjs'):
+            self.release.check()
+        self.assertEqual(self.host.events, [])
+
+    def test_shim_mode_drift_between_plan_and_backup_aborts_before_stopping_either_bot(self):
+        shim = self.add_existing_runtime('ext/shim/run-turn.mjs', 0o775)
+        save = self.release.save_backup
+        def concurrent_mode_change():
+            shim.chmod(0o755)
+            return save()
+        with patch.object(self.release, 'save_backup', side_effect=concurrent_mode_change):
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected changed file owner or mode: ext/shim/run-turn.mjs'):
+                self.release.apply()
+        self.assertEqual(self.host.events, [])
+        self.assertEqual(shim.read_bytes(), b'original runtime')
+
     def test_plan_has_no_writes_or_service_changes(self):
         self.release.check()
         self.assertFalse(self.backup.exists())

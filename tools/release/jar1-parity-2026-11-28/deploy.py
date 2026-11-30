@@ -23,14 +23,25 @@ def deployment(base, topic_state):
             self.stage, self.backup, self.roots, self.host = stage, backup, roots, host
             self.manifest, self.environment, self.native_proof = manifest, environment, native
 
+        def check_existing_owner(self, item, owner):
+            uid, gid, _ = base.bot_owner()
+            # This installed JAR1 shim is executable. Publication and rollback preserve its exact mode.
+            modes = (0o775,) if (item['root'], item['relative']) == ('bot', 'ext/shim/run-turn.mjs') else (0o644, 0o664)
+            if (owner['uid'], owner['gid']) != (uid, gid) or owner['mode'] not in modes:
+                raise RuntimeError('Unexpected changed file owner or mode: ' + item['relative'])
+
         def check(self):
             super().check()
-            uid, gid, _ = base.bot_owner()
             for item in self.manifest['files']:
                 if item['before_sha256'] is not None:
                     observed = base.info(base.safe_file(self.roots['bot'], item['relative']))
-                    if (observed['uid'], observed['gid']) != (uid, gid) or observed['mode'] not in (0o644, 0o664):
-                        raise RuntimeError('Unexpected changed file owner or mode: ' + item['relative'])
+                    self.check_existing_owner(item, observed)
+
+        def validate_backup(self, record):
+            super().validate_backup(record)
+            for item in record['files']:
+                if item['before_sha256'] is not None:
+                    self.check_existing_owner(item, item['owner'])
 
         def check_host(self, running):
             self.host.system_idle()
