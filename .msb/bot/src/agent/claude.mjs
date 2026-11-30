@@ -26,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspaceDir } from '../paths.mjs';
 import { canonicalMcpPath, claudeMcpPath } from '../../shared/mcp-native-scope.mjs';
-import { resolveClaudeCreds } from '../../shared/provider-env-inherit.mjs';
+import { resolveClaudeCreds, resolveSavedClaudeOAuth } from '../../shared/provider-env-inherit.mjs';
 import { readOwnerServiceDefaults } from '../../shared/service-env.mjs';
 import { isProviderSession } from '../../shared/session-starts.mjs';
 import { claudeCompactSettings, claudeTurnContext, updateClaudeInputSample } from './claude-context.mjs';
@@ -36,8 +36,8 @@ const DEFAULT_MAX_TURNS = 200;
 const DEFAULT_ALLOWED_TOOLS = 'Bash,WebSearch,WebFetch,Agent,Task,Workflow,Monitor,Skill,Read,Edit,Write,Glob,Grep';
 const PROMPT_FILE_THRESHOLD = 40 * 1024;
 
-function isolatedEnvironment() {
-  const env = { ...process.env };
+function isolatedEnvironment(source) {
+  const env = { ...source };
   for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'MSB_ANTHROPIC_API_KEY',
     'IIA_ANTHROPIC_API_KEY', 'BOT_TOKEN', 'SYNC_KEY', 'SYNC_URL']) delete env[key];
   for (const key of Object.keys(env)) {
@@ -82,7 +82,8 @@ export async function runClaudeTurn(opts) {
       !isProviderSession(opts.sessionId, 'codex') || opts.mcp)) {
     throw new Error('Invalid Codex introduction summary launch');
   }
-  const toolEnv = opts.isolated ? isolatedEnvironment() : { ...process.env };
+  const sourceEnv = { ...process.env };
+  const toolEnv = opts.isolated ? isolatedEnvironment(sourceEnv) : sourceEnv;
   const services = opts.isolated || opts.codexIntroSummary ? {} : await readOwnerServiceDefaults(toolEnv);
   const cwd = opts.cwd || workspaceDir();
   const permissionMode = opts.permissionMode || 'bypassPermissions';
@@ -176,7 +177,7 @@ export async function runClaudeTurn(opts) {
   );
 
   // Resolve against the endpoint and explicit auth actually supplied to the child.
-  const creds = opts.isolated ? { oauth: '', anthropic: '' } : resolveClaudeCreds(toolEnv);
+  const creds = opts.isolated ? { oauth: resolveSavedClaudeOAuth(sourceEnv), anthropic: '' } : resolveClaudeCreds(toolEnv);
 
   return new Promise((resolve, reject) => {
     let child;
@@ -204,10 +205,8 @@ export async function runClaudeTurn(opts) {
           MSB_CODEX_INTRO_SCHEMA: opts.codexIntroSummary
             ? fileURLToPath(new URL('./intro-summary.schema.json', import.meta.url)) : undefined,
           CI: '1',
-          ...(!opts.isolated ? {
-            ANTHROPIC_BASE_URL: toolEnv.ANTHROPIC_BASE_URL,
-            ANTHROPIC_AUTH_TOKEN: toolEnv.ANTHROPIC_AUTH_TOKEN,
-          } : {}),
+          ANTHROPIC_BASE_URL: toolEnv.ANTHROPIC_BASE_URL,
+          ANTHROPIC_AUTH_TOKEN: toolEnv.ANTHROPIC_AUTH_TOKEN,
           CLAUDE_CODE_OAUTH_TOKEN: creds.oauth || toolEnv.CLAUDE_CODE_OAUTH_TOKEN,
           ...(creds.anthropic && !opts.isolated
             ? { ANTHROPIC_API_KEY: creds.anthropic, MSB_ANTHROPIC_API_KEY: creds.anthropic }
