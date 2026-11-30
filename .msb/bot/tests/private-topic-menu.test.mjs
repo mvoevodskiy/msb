@@ -154,6 +154,21 @@ test('General identifies the primary session while replies stay at their origina
   }
 });
 
+test('a failed menu edit sends the replacement to the pressed private topic', async t => {
+  const f = await pilot(t);
+  await setUp(f);
+  const attempts = [];
+  f.api.editMessageText = async (_chat, _id, _text, options) => {
+    attempts.push(options);
+    throw Error('fixture Telegram edit unavailable');
+  };
+  for (const data of ['menu:back', 'settings:conn']) {
+    await f.click(data, 102);
+    assert.equal(f.messageOptions.at(-1).message_thread_id, 102, data);
+    assert.equal(attempts.at(-1).message_thread_id, undefined, data);
+  }
+});
+
 test('a pending plan comment in each topic consumes only its own reply', async () => {
   const calls=[];
   const p=createPlanActions({enqueue:(ctx,text)=>calls.push([ctx.message.message_thread_id,text])});

@@ -1,5 +1,5 @@
 /**
- * Latest incoming UI read/view and ordered delivery per bot/chat; no profile/data I/O.
+ * Latest incoming UI read/view and ordered delivery per bot/chat/private topic; no profile/data I/O.
  * [Core router](../src/telegram/router.mjs) and [overlay admission](../../../overlay/bot/ext/integration/update-hook.mjs)
  * share actual incoming-event scopes across awaits/detached continuations.
  * [Skills command](../src/telegram/bot.mjs) uses its real message, without synthetic callbacks.
@@ -16,33 +16,41 @@ function stateFor(bot) {
   return states.get(bot);
 }
 
-function beginViewRender(bot, event, chat) {
+export function privateMessageThread(message) {
+  const id = message?.message_thread_id;
+  return message?.chat?.type === 'private' && Number.isSafeInteger(id) && id > 1 ? id : undefined;
+}
+
+function beginViewRender(bot, event, message) {
   const known = events.get(event);
   if (known?.bot === bot) return known;
+  const chat = message?.chat?.id;
+  const threadId = privateMessageThread(message);
+  const key = threadId === undefined ? chat : `${chat}:${threadId}`;
   const state = stateFor(bot);
-  state.chats.get(chat)?.controller.abort();
+  state.chats.get(key)?.controller.abort();
   const controller = new AbortController();
-  const scope = { bot, chat, controller, signal: controller.signal,
-    isCurrent: () => !state.stopped && !controller.signal.aborted && state.chats.get(chat) === scope,
+  const scope = { bot, chat, threadId, controller, signal: controller.signal,
+    isCurrent: () => !state.stopped && !controller.signal.aborted && state.chats.get(key) === scope,
     render: operation => {
-      const previous = state.deliveries.get(chat) || Promise.resolve();
+      const previous = state.deliveries.get(key) || Promise.resolve();
       const delivery = previous.catch(() => {}).then(() => scope.isCurrent() ? operation() : undefined);
-      state.deliveries.set(chat, delivery);
-      const done = () => { if (state.deliveries.get(chat) === delivery) state.deliveries.delete(chat); };
+      state.deliveries.set(key, delivery);
+      const done = () => { if (state.deliveries.get(key) === delivery) state.deliveries.delete(key); };
       delivery.then(done, done);
       return delivery;
     },
   };
   if (state.stopped || chat == null) controller.abort();
-  else state.chats.set(chat, scope);
+  else state.chats.set(key, scope);
   // Keep the selected view current after its handler returns. Provider login can
   // still update that view asynchronously, until the next user navigation.
   events.set(event, scope);
   return scope;
 }
-export function beginCallbackRender(bot,query) {return beginViewRender(bot,query,query.message?.chat?.id);}
+export function beginCallbackRender(bot,query) {return beginViewRender(bot,query,query.message);}
 /** A detached command read owns its real incoming message and the same navigation/stop fence. */
-export function beginCommandRender(bot,message) {return beginViewRender(bot,message,message.chat?.id);}
+export function beginCommandRender(bot,message) {return beginViewRender(bot,message,message);}
 export function runCallbackScope(scope, operation) { return context.run(scope, operation); }
 export function currentCallbackRender(bot, chatId) {
   const scope = context.getStore();
@@ -55,11 +63,12 @@ export function callbackTransportSignal(scope) {
 }
 export function callbackTransportScope(signal) { return transports.get(signal); }
 
-export function cancelCallbackRenders(bot, chatId) {
+export function cancelCallbackRenders(bot, chatId, threadId) {
   const state = stateFor(bot);
-  for (const [chat, scope] of state.chats) {
-    if (chatId !== undefined && chat !== chatId) continue;
-    scope.controller.abort();state.chats.delete(chat);
+  for (const [key, scope] of state.chats) {
+    if (chatId !== undefined && scope.chat !== chatId) continue;
+    if (threadId !== undefined && (scope.threadId ?? 1) !== threadId) continue;
+    scope.controller.abort();state.chats.delete(key);
   }
 }
 export function openCallbackRenders(bot) { stateFor(bot).stopped = false; }

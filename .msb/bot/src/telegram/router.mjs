@@ -100,9 +100,10 @@ export async function handleCallback({ bot, cfg, pending, ctx, plan, steerAction
   if (['menu:back', 'menu:close', 'menu:agent', 'menu:settings', 'settings:back', 'mon:back', 'settings:bots:cancel'].includes(data)) pending.delete(chatId);
   const show = async view => {
     if (!scope.isCurrent()) return;
+    const replyThreadId = view.replyThreadId ?? scope.threadId;
     const extra = {
       ...(view.disablePreview ? { link_preview_options: { is_disabled: true } } : {}),
-      ...(view.replyThreadId ? { message_thread_id: view.replyThreadId } : {}),
+      ...(replyThreadId ? { message_thread_id: replyThreadId } : {}),
     };
     return deliverView(view,{scope,
       edit:part=>editOrReply(bot.api,chatId,msgId,part.text,part.keyboard,'HTML',scope,extra),

@@ -30,7 +30,12 @@ async function statusFixture(t) {
     return JSON.stringify({ helper: 'fixture', msb: { installed: true, bots: [] }, pult: { installed: true, enabled: true, active: true },
       last: request ? { id: request.id, code: released ? 'OK' : 'RUNNING', result: released ? 'done' : 'running' } : null });
   });
-  return { ...f, entered, release: releaseResponse, start() { let returned = false;call = f.callback('eng:status').then(() => { returned = true; });return { call, returned: () => returned }; },
+  return { ...f, entered, release: releaseResponse, start(threadId) {
+    let returned = false;
+    const operation = threadId ? privateCallback(f, 'eng:status', threadId) : f.callback('eng:status');
+    call = operation.then(() => { returned = true; });
+    return { call, returned: () => returned };
+  },
     async settle(refresh) { releaseResponse();await Promise.all([refresh.call, ...(f.bot[TASKS] || [])]); } };
 }
 
@@ -51,6 +56,20 @@ for (const [label, target] of [['core settings', 'settings:back'], ['overlay age
     assert.deepEqual(f.messages, messages);
   });
 }
+
+function privateCallback(f, data, threadId) {
+  return f.bot.handleUpdate({ callback_query: { id: 'view', from: { id: 42 }, data,
+    message: { message_id: threadId * 10, chat: { type: 'private', id: 42 }, message_thread_id: threadId } } });
+}
+
+test('navigation in another private topic leaves a pending status view current', async t => {
+  const f = await statusFixture(t), refresh = f.start(101);
+  await f.entered;
+  await privateCallback(f, 'settings:back', 102);
+  const before = f.edits.length;
+  await f.settle(refresh);
+  assert.equal(f.edits.length, before + 1);
+});
 
 test('status refresh: bot shutdown cancels and drains the pending UI read', async t => {
   const f = await statusFixture(t), refresh = f.start();await f.entered;

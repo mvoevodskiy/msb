@@ -36,7 +36,10 @@ export async function editOrReply(bot, chatId, messageId, text, keyboard) {
         return;
       } catch { if (scope && !scope.isCurrent()) return; }
     }
-    if (!scope || scope.isCurrent()) await bot.api.sendMessage(chatId, text, opts, scope ? callbackTransportSignal(scope) : undefined);
+    if (!scope || scope.isCurrent()) {
+      const reply = scope?.threadId ? { ...opts, message_thread_id: scope.threadId } : opts;
+      await bot.api.sendMessage(chatId, text, reply, scope ? callbackTransportSignal(scope) : undefined);
+    }
   };
   return scope ? scope.render(deliver) : deliver();
 }
