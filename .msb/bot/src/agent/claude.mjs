@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { workspaceDir } from '../paths.mjs';
 import { canonicalMcpPath, claudeMcpPath } from '../../shared/mcp-native-scope.mjs';
 import { resolveClaudeCreds } from '../../shared/provider-env-inherit.mjs';
+import { readOwnerServiceDefaults } from '../../shared/service-env.mjs';
 import { isProviderSession } from '../../shared/session-starts.mjs';
 import { claudeCompactSettings, claudeTurnContext, updateClaudeInputSample } from './claude-context.mjs';
 import { createSteerChannel } from './steer-channel.mjs';
@@ -81,6 +82,8 @@ export async function runClaudeTurn(opts) {
       !isProviderSession(opts.sessionId, 'codex') || opts.mcp)) {
     throw new Error('Invalid Codex introduction summary launch');
   }
+  const toolEnv = opts.isolated ? isolatedEnvironment() : { ...process.env };
+  const services = opts.isolated || opts.codexIntroSummary ? {} : await readOwnerServiceDefaults(toolEnv);
   const cwd = opts.cwd || workspaceDir();
   const permissionMode = opts.permissionMode || 'bypassPermissions';
   const maxTurns = Number.isInteger(opts.maxTurns) && opts.maxTurns > 0
@@ -187,7 +190,8 @@ export async function runClaudeTurn(opts) {
       child = spawn('claude', args, {
         cwd,
         env: {
-          ...(opts.isolated ? isolatedEnvironment() : process.env),
+          ...services,
+          ...toolEnv,
           ...opts.mcp?.env,
           ...opts.codexProfile,
           MSB_TURN_MCP_TEMPLATES: opts.mcp?.codexTemplates?.join(','),

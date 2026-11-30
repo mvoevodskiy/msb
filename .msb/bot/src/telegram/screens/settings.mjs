@@ -4,6 +4,7 @@
  * Навигация: [Telegram](../README.md).
  */
 import { InlineKeyboard } from 'grammy';
+import { readOwnerServiceDefaults } from '../../../shared/service-env.mjs';
 import { QUICK_KEYS, listEnvEntries, PROTECTED_KEYS } from '../../env/store.mjs';
 import { envKeyReference } from '../../env/callback-key.mjs';
 import { escapeHtml } from '../edit.mjs';
@@ -29,8 +30,9 @@ export function settingsScreen(state, { showEngines = true } = {}) {
   return { text: lines.join('\n'), keyboard: kb };
 }
 
-export async function envScreen() {
-  const entries = await listEnvEntries();
+export async function envScreen(env = process.env) {
+  const entries = await listEnvEntries(env);
+  const inherited = Object.keys(await readOwnerServiceDefaults(env)).sort();
   const lines = [
     '<b>🔑 Переменные окружения</b>',
     '',
@@ -43,6 +45,7 @@ export async function envScreen() {
     if (e.comment) lines.push(`   └ <i>${escapeHtml(e.comment.length > 300 ? e.comment.slice(0,300)+'…' : e.comment)}</i>`);
   }
   if (entries.length > 25) lines.push(`… и ещё ${entries.length - 25}`);
+  if (inherited.length) lines.push('', 'Доступны из общих настроек служб:', ...inherited.map(key => `• <code>${escapeHtml(key)}</code>`));
   lines.push(BLANK);
   const kb = new InlineKeyboard();
   for (const q of QUICK_KEYS.slice(0, 6)) {

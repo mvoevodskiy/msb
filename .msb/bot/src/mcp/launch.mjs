@@ -8,6 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {readEnvMap} from '../env/store.mjs';
+import {readOwnerServiceDefaults} from '../../shared/service-env.mjs';
 import {configuredCustomMcp,configuredMcpTemplates} from './managed.mjs';
 import {claudeNativeScope} from './native-removal.mjs';
 import {codexNativeRemoval} from '../../shared/mcp-native-scope.mjs';
@@ -37,9 +38,10 @@ export async function prepareMcpLaunch(state,provider,env=process.env,cwd=proces
     if(!templates.length && !custom.length)return base;
 
     const map=templates.length && canLoadTemplates?(await readEnvMap(env).catch(()=>null))?.map:null;
+    const defaults = map ? await readOwnerServiceDefaults(env, templates.map(template => template.key)) : {};
     const values={},selected=[];
     for(const template of templates){
-      const value=map?.get(template.key)?.trim();
+      const value=(map?.get(template.key) ?? defaults[template.key])?.trim();
       if(!value?.startsWith(template.prefix) || /\s/.test(value) || nativeNames.has(template.name))continue;
       selected.push(template);
       values[template.childKey]=value;
