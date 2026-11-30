@@ -14,7 +14,7 @@ export function loadConfig(envMap = process.env) {
   const dataDir = envMap.MSB_UPDATES_DATA || path.join(os.homedir(), 'msb-updates-data');
   const port = Number(envMap.PORT || envMap.MSB_UPDATES_PORT || 8787);
   const baseUrl = cleanUrl(envMap.PUBLIC_BASE_URL) || `http://127.0.0.1:${port}`;
-  const updatesBaseUrl = cleanUrl(envMap.UPDATES_BASE_URL);
+  const updatesBaseUrl = cleanUrl(envMap.UPDATES_BASE_URL) || baseUrl;
   const accessPolicy = String(envMap.ACCESS_POLICY || 'open').trim() || 'open';
   if (accessPolicy !== 'open' && accessPolicy !== 'restricted') {
     throw new Error(`ACCESS_POLICY must be open or restricted, got ${accessPolicy}`);
@@ -36,9 +36,18 @@ export function loadConfig(envMap = process.env) {
     updatesBaseUrl,
     accessPolicy,
     databaseUrl: String(envMap.PORTAL_DATABASE_URL || '').trim(),
+    crmLogin: String(envMap.CRM_LOGIN || '').trim(),
     crmPassword: String(envMap.CRM_PASSWORD || ''),
     adminIds,
     egressIps,
+    portalServiceToken: String(envMap.PORTAL_SERVICE_TOKEN || ''),
+    siteHost: String(envMap.SITE_HOST || 'aide.win').trim(),
+    kzHost: String(envMap.KZ_HOST || '5.180.46.94').trim(),
+    tbank: {
+      terminalId: String(envMap.TBANK_TERMINAL_ID || ''),
+      password: String(envMap.TBANK_PASSWORD || ''),
+      sandbox: envMap.TBANK_SANDBOX !== 'false',
+    },
     botToken: envMap.INSTALLER_BOT_TOKEN || '',
     webhookSecret: envMap.TELEGRAM_WEBHOOK_SECRET || '',
     supportBotToken: envMap.SUPPORT_BOT_TOKEN || '',
@@ -48,9 +57,27 @@ export function loadConfig(envMap = process.env) {
     sshStrictHostKey: envMap.MSB_SSH_STRICT !== '0',
     hoster: {
       provider: envMap.HOSTER_PROVIDER || 'hetzner',
-      serverType: envMap.HOSTER_SERVER_TYPE || 'cpx21',
+      serverType: envMap.HOSTER_SERVER_TYPE || 'cpx22',
       image: envMap.HOSTER_IMAGE || 'ubuntu-24.04',
       location: envMap.HOSTER_LOCATION || 'fsn1',
+      digitaloceanSize: envMap.HOSTER_DO_SIZE || 's-2vcpu-4gb',
+      digitaloceanRegion: envMap.HOSTER_DO_REGION || 'fra1',
+      digitaloceanImage: envMap.HOSTER_DO_IMAGE || 'ubuntu-24-04-x64',
+      netangelsTariff: envMap.NETANGELS_TARIFF || 'start_2',
+      netangelsImage: envMap.NETANGELS_IMAGE || 'img_debian-bookworm',
+      netangelsDisk: Number(envMap.NETANGELS_DISK || 10),
+      netangelsMinMemoryMb: Number(envMap.NETANGELS_MIN_MEMORY_MB || 1400),
+      netangelsUpgrade: envMap.NETANGELS_UPGRADE || 'start_3,start_4',
+      telegram: {
+        endpoint: envMap.NETANGELS_TG_WG_ENDPOINT || '',
+        publicKey: envMap.NETANGELS_TG_WG_PUBKEY || '',
+        address: envMap.NETANGELS_TG_WG_ADDRESS || '',
+        privateKey: envMap.NETANGELS_TG_WG_PRIVATE_KEY || '',
+        allowedIps: envMap.NETANGELS_TG_WG_ALLOWED
+          || '149.154.160.0/20,91.108.4.0/22,91.108.8.0/22,91.108.12.0/22,91.108.16.0/22,91.108.56.0/22',
+        forward: envMap.NETANGELS_TG_FORWARD || '',
+        forwardSsh: envMap.NETANGELS_TG_FORWARD_SSH || '',
+      },
     },
   };
 }

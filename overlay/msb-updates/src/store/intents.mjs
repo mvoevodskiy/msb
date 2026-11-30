@@ -2,6 +2,11 @@ import path from 'node:path';
 import { storePaths } from './paths.mjs';
 import { ensureDir, id, nowIso, readJson, writeJsonAtomic } from '../util.mjs';
 
+function positiveId(value) {
+  const owner = Number(value);
+  return Number.isSafeInteger(owner) && owner > 0 ? owner : null;
+}
+
 export function createIntentStore(dataDir) {
   const p = storePaths(dataDir);
 
@@ -23,6 +28,11 @@ export function createIntentStore(dataDir) {
       platform_account_id: input.platform_account_id || null,
       provider_server_id: input.provider_server_id || null,
       migrate_from: input.migrate_from === 'iia' ? 'iia' : null,
+      admin_tg_user_id: positiveId(input.admin_tg_user_id),
+      reinstall: input.reinstall === 'keep' || input.reinstall === 'wipe' ? input.reinstall : null,
+      backup_kind: ['projects', 'workspace', 'bot'].includes(input.backup_kind) ? input.backup_kind : null,
+      backup_storage: ['local', 'yandex', 'gdrive'].includes(input.backup_storage) ? input.backup_storage : null,
+      backup_stamp: /^\d{4}-\d{2}-\d{2}T\d{6}Z$/.test(String(input.backup_stamp || '')) ? input.backup_stamp : null,
       skip_iia_backup: input.skip_iia_backup === true,
       status: 'awaiting_ssh',
       created_at: nowIso(),
@@ -77,6 +87,19 @@ export function createIntentStore(dataDir) {
     return all.slice(0, limit);
   }
 
+  async function listByInstallation(installationId) {
+    await init();
+    const { readdir } = await import('node:fs/promises');
+    const names = await readdir(p.intents);
+    const all = [];
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      const rec = await readJson(path.join(p.intents, name), null);
+      if (rec && rec.installation_id === installationId) all.push(rec);
+    }
+    return all;
+  }
+
   async function listPending(limit = 50) {
     await init();
     const { readdir } = await import('node:fs/promises');
@@ -86,7 +109,7 @@ export function createIntentStore(dataDir) {
       if (!name.endsWith('.json')) continue;
       const rec = await readJson(path.join(p.intents, name), null);
       if (rec && ['awaiting_ssh', 'probing', 'applying', 'queued'].includes(rec.status)) {
-        if (!rec.host && rec.type !== 'system_setup') continue;
+        if (!rec.host && rec.type !== 'system_setup' && rec.type !== 'server_delete') continue;
         all.push(rec);
       }
     }
@@ -94,5 +117,5 @@ export function createIntentStore(dataDir) {
     return all.slice(0, limit);
   }
 
-  return { init, create, get, save, appendLog, setStatus, listByUser, listPending };
+  return { init, create, get, save, appendLog, setStatus, listByUser, listByInstallation, listPending };
 }

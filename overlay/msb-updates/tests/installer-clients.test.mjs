@@ -4,11 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isInstallerAdmin, loadConfig } from '../src/config.mjs';
-import { createHetznerServer } from '../src/hoster/hetzner.mjs';
+import { createHetznerServer, deleteHetznerServer } from '../src/hoster/hetzner.mjs';
 import { buildAccessScript } from '../src/bot/access-script.mjs';
-import { buildAdminBootstrapScript, buildDropAdminKeyScript, nextSetupAction } from '../src/ssh/admin-bootstrap.mjs';
+import { buildAdminBootstrapScript, buildDropAdminKeyScript, hubLogin, nextSetupAction } from '../src/ssh/admin-bootstrap.mjs';
 import { buildIiaMigrationScript, parseBackupPath, parseBackupSpace } from '../src/ssh/iia-migrate.mjs';
 import { buildUpdatesUrlScript } from '../src/ssh/updates-url.mjs';
+import { buildApplyBotTokenScript, buildBotInstallScript, buildBotRemoveScript, buildSetAdminScript } from '../src/ssh/bot-install.mjs';
 import { createIntentStore } from '../src/store/intents.mjs';
 import { createClientStore } from '../src/store/clients.mjs';
 import { createSecretBox } from '../src/store/secrets.mjs';
@@ -63,16 +64,122 @@ test('portal address and updates address are separate', () => {
   assert.equal(cfg.databaseUrl, 'postgres://portal@127.0.0.1/portal');
   const open = loadConfig({});
   assert.equal(open.accessPolicy, 'open');
-  assert.equal(open.updatesBaseUrl, '');
+  assert.equal(open.updatesBaseUrl, 'http://127.0.0.1:8787');
+  const portalOnly = loadConfig({ PUBLIC_BASE_URL: 'https://aide.win' });
+  assert.equal(portalOnly.updatesBaseUrl, 'https://aide.win');
   assert.throws(() => loadConfig({ ACCESS_POLICY: 'plans' }), /ACCESS_POLICY/);
 });
 
 test('updates url is a server env parameter, not a baked-in domain', () => {
   const script = buildUpdatesUrlScript('https://updates.example/hub/');
-  assert.match(script, /MSB_UPDATES_URL=/);
+  assert.match(script, /MSB_UPDATES_URL/);
   assert.match(script, /https:\/\/updates\.example\/hub/);
   assert.doesNotMatch(script, /aide\.win/);
   assert.match(script, /\/home\/client\/\.msb\/\.env/);
+  const withOwner = buildUpdatesUrlScript('https://updates.example/hub/', 1857089);
+  assert.match(withOwner, /1857089/);
+  assert.match(withOwner, /ADMIN_ID/);
+  const withToken = buildUpdatesUrlScript('https://updates.example/hub/', null, "tok'en");
+  assert.match(withToken, /MSB_UPDATES_TOKEN/);
+  assert.match(withToken, /tok'\\''en/);
+  assert.doesNotMatch(withToken, /tok'en/);
+});
+
+test('bot install asks for a token and writes the admin id into the bot env', () => {
+  const script = buildBotInstallScript(1857089);
+  assert.match(script, /\/root\/bot-default\.env/);
+  assert.match(script, /bootstrap\/install\.sh/);
+  assert.match(script, /--with-ext/);
+  assert.match(script, /\/home\/client\/\.msb\/bots/);
+  assert.match(script, /ADMIN_ID/);
+  assert.match(script, /1857089/);
+  assert.match(script, /bots\/default\/\.env/);
+  assert.doesNotMatch(script, /bots\.iterdir/);
+  assert.match(script, /systemctl restart "msb-bot@\$id"/);
+  assert.match(script, /\/home\/client\/\.msb\/bots\/\*\//);
+  assert.match(script, /MSB_BOT_INSTALLED/);
+  assert.match(script, /BOT_TOKEN_MISSING/);
+  assert.doesNotMatch(script, /echo "\$token"|echo \$token/);
+  assert.throws(() => buildBotInstallScript(0), /bad admin id/);
+  const tokenScript = buildApplyBotTokenScript();
+  assert.match(tokenScript, /MSB_BOT_TOKEN_SET/);
+  assert.match(tokenScript, /systemctl restart msb-bot@default/);
+  assert.doesNotMatch(tokenScript, /systemctl restart "msb-bot@\$id"/);
+  assert.doesNotMatch(tokenScript, /echo "\$token"|echo \$token/);
+  const adminScript = buildSetAdminScript(1857089);
+  assert.match(adminScript, /MSB_ADMIN_ID_SET/);
+  assert.match(adminScript, /systemctl restart msb-bot@default/);
+  assert.doesNotMatch(adminScript, /systemctl restart "msb-bot@\$id"/);
+  assert.match(adminScript, /1857089/);
+  const wipe = buildBotInstallScript(1857089, { mode: 'wipe' });
+  assert.match(wipe, /umount/);
+  assert.match(wipe, /rm -rf \/home\/client\/\.msb\/bots/);
+  assert.doesNotMatch(wipe, /rm -rf \/home\/client\/workspace|rm -rf \/home\/client\/projects/);
+  const keep = buildBotInstallScript(0, { mode: 'keep' });
+  assert.match(keep, /cp -a \/home\/client\/\.msb\/\.env/);
+  assert.doesNotMatch(keep, /rm -rf \/home\/client\/\.msb\/bots/);
+  assert.match(keep, /--with-ext/);
+});
+
+test('a known host reuses the installation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'msb-known-host-'));
+  const clients = createClientStore(dir);
+  const first = await clients.createInstallation({
+    owner_tg_user_id: 7,
+    origin: 'setup',
+    host: '68.183.14.85',
+    status: 'ready',
+  });
+  const again = await clients.createInstallation({
+    owner_tg_user_id: 7,
+    origin: 'setup',
+    host: '68.183.14.85',
+    ssh_user: 'root',
+    status: 'creating',
+  });
+  assert.equal(again.id, first.id);
+  assert.equal(again.reused, true);
+  assert.equal((await clients.listInstallations()).length, 1);
+  const other = await clients.createInstallation({
+    owner_tg_user_id: 7,
+    origin: 'setup',
+    host: '203.0.113.10',
+    status: 'creating',
+  });
+  assert.notEqual(other.id, first.id);
+  assert.equal((await clients.listInstallations()).length, 2);
+  const secondUser = await clients.createInstallation({
+    owner_tg_user_id: 8,
+    origin: 'setup',
+    host: '68.183.14.85',
+    ssh_user: 'debian',
+    status: 'creating',
+  });
+  assert.notEqual(secondUser.id, first.id);
+  assert.equal(secondUser.ssh_user, 'debian');
+  assert.equal((await clients.listInstallations()).length, 3);
+  assert.equal((await clients.findByHost('68.183.14.85', 7)).id, first.id);
+  assert.equal((await clients.findByHost('68.183.14.85', 8)).id, secondUser.id);
+});
+
+test('each installation keeps its own login until the hub user exists', () => {
+  assert.equal(hubLogin({ ssh_user: 'debian', admin_key_installed: false }), 'debian');
+  assert.equal(hubLogin({ ssh_user: 'bob', admin_key_installed: true }), 'msb-admin');
+  assert.equal(hubLogin({ ssh_user: 'bob', admin_user: 'msb-admin', admin_key_installed: true }), 'msb-admin');
+  assert.equal(hubLogin(null), 'root');
+});
+
+test('a platform token stays with the user who saved it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'msb-users-'));
+  const clients = createClientStore(dir);
+  await clients.upsertFromTelegram({ id: 7, username: 'anna' });
+  await clients.upsertFromTelegram({ id: 8, username: 'boris' });
+  const anna = await clients.savePlatformToken(7, { provider: 'netangels', token: PLATFORM });
+  const boris = await clients.savePlatformToken(8, { provider: 'hetzner', token: `${PLATFORM}-hetzner` });
+  assert.equal((await clients.getPlatformAccount(7, anna.id)).provider, 'netangels');
+  assert.equal((await clients.getPlatformAccount(8, boris.id)).provider, 'hetzner');
+  assert.equal(await clients.getPlatformAccount(8, anna.id), null);
+  assert.equal((await clients.findPlatformAccount(anna.id)).provider, 'netangels');
 });
 
 test('server create is not repeated after the provider id is saved', () => {
@@ -176,6 +283,25 @@ test('hetzner create reserves the server once and does not echo the token', asyn
   assert.equal(reserved.serverId, 9);
   assert.equal(calls.filter((call) => call.method === 'POST' && call.url.endsWith('/servers')).length, 1);
   assert.match(calls[0].authorization, new RegExp(PLATFORM));
+});
+
+test('hetzner delete removes the server and does not echo the token', async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method || 'GET' });
+    return json({ action: { id: 1 } });
+  };
+  await deleteHetznerServer({ token: PLATFORM, serverId: 9, fetchImpl });
+  assert.equal(calls[0].method, 'DELETE');
+  assert.match(calls[0].url, /\/servers\/9$/);
+});
+
+test('bot remove script stops every bot, not only the default one', () => {
+  const script = buildBotRemoveScript();
+  assert.match(script, /\/home\/client\/\.msb\/bots\/\*\//);
+  assert.match(script, /msb-bot@\*\.service/);
+  assert.match(script, /systemctl disable --now "msb-bot@\$id"/);
+  assert.match(script, /MSB_BOT_REMOVED/);
 });
 
 function json(body, status = 200) {

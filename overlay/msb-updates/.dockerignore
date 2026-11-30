@@ -1,0 +1,6 @@
+node_modules
+data-runtime
+data
+.git
+deploy/env
+.env

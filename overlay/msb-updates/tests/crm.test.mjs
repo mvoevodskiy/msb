@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from '../src/api/server.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { createClientStore } from '../src/store/clients.mjs';
+import { createDirectorySync } from '../src/portal/directory.mjs';
 import { passwordsMatch } from '../src/crm/session.mjs';
 
 const PLATFORM = 'hcloud_test_token_value_123456';
@@ -32,7 +33,9 @@ test('crm lists an installation and hides the platform token', async () => {
     status: 'ready',
   });
   const config = loadConfig({
+    MSB_UPDATES_DATA: dir,
     PUBLIC_BASE_URL: 'http://127.0.0.1:8787',
+    CRM_LOGIN: 'operator',
     CRM_PASSWORD: 'crm-secret-value',
   });
   const server = createServer({
@@ -50,12 +53,14 @@ test('crm lists an installation and hides the platform token', async () => {
   try {
     const closed = await fetch(`${base}/crm`);
     assert.equal(closed.status, 200);
-    assert.match(await closed.text(), /Пароль/);
+    const loginHtml = await closed.text();
+    assert.match(loginHtml, /Логин/);
+    assert.match(loginHtml, /Пароль/);
 
     const denied = await fetch(`${base}/crm/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'password=wrong-password',
+      body: 'login=operator&password=wrong-password',
       redirect: 'manual',
     });
     assert.equal(denied.status, 401);
@@ -63,7 +68,7 @@ test('crm lists an installation and hides the platform token', async () => {
     const logged = await fetch(`${base}/crm/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'password=crm-secret-value',
+      body: 'login=operator&password=crm-secret-value',
       redirect: 'manual',
     });
     assert.equal(logged.status, 303);
@@ -75,6 +80,9 @@ test('crm lists an installation and hides the platform token', async () => {
     const list = await fetch(`${base}/crm`, { headers: { cookie: cookie.split(';')[0] } });
     const html = await list.text();
     assert.equal(list.status, 200);
+    assert.match(html, /Клиенты/);
+    assert.match(html, /Серверы/);
+    assert.match(html, /Установки/);
     assert.match(html, /Иван/);
     assert.match(html, /203\.0\.113\.10/);
     assert.doesNotMatch(html, new RegExp(PLATFORM));
@@ -118,7 +126,41 @@ test('empty crm password leaves the page closed', async () => {
   }
 });
 
+test('portal copy keeps the server and drops the platform token', async () => {
+  const calls = [];
+  const portal = {
+    enabled: true,
+    async withTransaction(fn) {
+      await fn(async (text) => {
+        calls.push(text);
+        if (text.startsWith('SELECT id FROM clients')) return { rows: [{ id: 'c1' }] };
+        return { rows: [] };
+      });
+    },
+  };
+  await createDirectorySync(portal).save('installation', {
+    id: 'srv_1',
+    owner_tg_user_id: 7,
+    owner_name: 'Иван',
+    origin: 'setup',
+    host: '203.0.113.10',
+    status: 'ready',
+  });
+  const blob = calls.join('\n');
+  assert.match(blob, /INSERT INTO installations/);
+  assert.doesNotMatch(blob, new RegExp(PLATFORM));
+});
+
 test('installer bot gains no crm button', () => {
   const text = fs.readFileSync(path.join(root, 'src/bot/app.mjs'), 'utf8');
   assert.doesNotMatch(text, /\/crm|CRM/);
+  assert.match(text, /inst:status:/);
+  assert.match(text, /inst:reinstall:/);
+  assert.match(text, /Снять ключ/);
+  assert.match(text, /Установить бота/);
+  assert.match(text, /Переустановить бота/);
+  assert.match(text, /С данными/);
+  assert.match(text, /Сменить токен/);
+  assert.match(text, /Сменить ID/);
+  assert.match(text, /себе/);
 });

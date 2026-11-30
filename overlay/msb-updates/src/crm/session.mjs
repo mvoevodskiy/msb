@@ -1,7 +1,6 @@
 // Сессия оператора CRM.
-// Вход: пароль из CRM_PASSWORD. Выход: cookie portal_crm и csrf для форм.
-// Пароль в ссылку не попадает. Пустой пароль CRM не включает.
-// Проверка: tests/crm.test.mjs.
+// Вход: уже проверенный пользователь. Выход: cookie portal_crm, csrf и его роль.
+// Пароль в ссылку не попадает. Проверка: tests/crm.test.mjs.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -33,14 +32,24 @@ export function createSessionStore({ now = Date.now } = {}) {
       if (id) sessions.delete(id);
       return null;
     }
-    return { id, csrf: session.csrf };
+    if (!session.userId) {
+      sessions.delete(id);
+      return null;
+    }
+    return { id, csrf: session.csrf, userId: session.userId, role: session.role, login: session.login };
   }
 
-  function issue() {
+  function issue(user) {
     const id = randomBytes(32).toString('base64url');
     const csrf = randomBytes(18).toString('base64url');
-    sessions.set(id, { csrf, expiresAt: now() + MAX_AGE_SEC * 1000 });
-    return { id, csrf };
+    sessions.set(id, {
+      csrf,
+      userId: user.id,
+      role: user.role,
+      login: user.login,
+      expiresAt: now() + MAX_AGE_SEC * 1000,
+    });
+    return { id, csrf, userId: user.id, role: user.role, login: user.login };
   }
 
   function revoke(req) {

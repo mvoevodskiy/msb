@@ -1,0 +1,63 @@
+// HTTP действий установщика для CRM. Токен бота и токен площадки в ответ не входят.
+// Вход: запрос с токеном сервиса. Выход: состояние установки. Проверка: tests/installer-actions.test.mjs.
+
+import { serviceActor } from '../jobs/http.mjs';
+import { readJsonBody, sendJson } from '../util.mjs';
+import { createInstallerActions } from './actions.mjs';
+
+const STATUS = {
+  not_found: 404,
+  no_host: 409,
+  no_server: 409,
+  confirm_required: 400,
+  bad_token: 400,
+  bad_admin: 400,
+  bad_platform_token: 400,
+  bot_token_refused: 400,
+  bad_provider: 400,
+  bad_host: 400,
+  bad_user: 400,
+  bad_reinstall: 400,
+  bad_restore: 400,
+  bad_action: 400,
+  no_admin: 503,
+};
+
+export async function handleInstaller(req, res, url, ctx) {
+  const { pathname } = url;
+  if (pathname !== '/v1/install/actions' && pathname !== '/v1/install/installations' && pathname !== '/v1/install/access-script') {
+    return false;
+  }
+  if (!ctx.clients || !ctx.intents || !ctx.worker || !ctx.secretBox) {
+    sendJson(res, 503, { error: 'installer_unavailable' });
+    return true;
+  }
+  if (!serviceActor(ctx, req)) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return true;
+  }
+  const actions = createInstallerActions(ctx);
+  try {
+    if (req.method === 'GET' && pathname === '/v1/install/installations') {
+      sendJson(res, 200, { installations: await actions.list() });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/v1/install/access-script') {
+      const username = String(url.searchParams.get('user') || 'root');
+      sendJson(res, 200, {
+        username,
+        script: ctx.accessScript ? ctx.accessScript(username) : '',
+      });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/v1/install/actions') {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, await actions.run(body));
+      return true;
+    }
+  } catch (err) {
+    sendJson(res, STATUS[err.code] || 400, { error: err.code || 'bad_action' });
+    return true;
+  }
+  return false;
+}

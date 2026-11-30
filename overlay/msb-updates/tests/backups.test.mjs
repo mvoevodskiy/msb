@@ -31,7 +31,12 @@ test('backup report keeps the object location and refuses the archive', async ()
   });
   const backups = createBackupService(createMemoryStore());
   const access = createAccess({ policy: 'open', findGrant: async () => null });
-  const config = loadConfig({ CRM_PASSWORD: 'crm-secret-value', PUBLIC_BASE_URL: 'http://127.0.0.1' });
+  const config = loadConfig({
+    MSB_UPDATES_DATA: dir,
+    CRM_LOGIN: 'operator',
+    CRM_PASSWORD: 'crm-secret-value',
+    PUBLIC_BASE_URL: 'http://127.0.0.1',
+  });
   const server = createServer({
     config,
     clients,
@@ -81,7 +86,7 @@ test('backup report keeps the object location and refuses the archive', async ()
     const logged = await fetch(`${base}/crm/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'password=crm-secret-value',
+      body: 'login=operator&password=crm-secret-value',
       redirect: 'manual',
     });
     const cookie = (logged.headers.get('set-cookie') || '').split(';')[0];

@@ -22,6 +22,7 @@ main {
   padding: 2.5rem 1.25rem 4rem;
 }
 h1 { font-size: 1.8rem; margin: 0 0 0.4rem; letter-spacing: -0.02em; }
+h2 { font-size: 1.15rem; margin: 1.6rem 0 0.2rem; }
 .lead { opacity: 0.8; margin-bottom: 1.5rem; }
 .box {
   background: var(--card);
@@ -33,7 +34,7 @@ h1 { font-size: 1.8rem; margin: 0 0 0.4rem; letter-spacing: -0.02em; }
 }
 .hidden { display: none; }
 label { display: block; margin: 0.8rem 0; font-size: 0.95rem; }
-input {
+input, select {
   display: block;
   width: 100%;
   margin-top: 0.35rem;
@@ -54,3 +55,17 @@ button {
 button.secondary { background: #3d3a34; }
 .err { color: var(--err); min-height: 1.2em; }
 #status { margin-top: 1.2rem; }
+.draft {
+  margin: 0;
+  padding: 0.9rem 1.25rem;
+  background: var(--err);
+  color: #fffdf8;
+  text-align: center;
+  font-weight: 650;
+}
+main.doc { max-width: 46rem; }
+main.doc h2 { font-size: 1.15rem; }
+main.doc p { line-height: 1.55; margin: 0.7rem 0; }
+main.doc a { color: var(--accent); }
+.links { margin-top: 2.2rem; display: flex; gap: 1.2rem; flex-wrap: wrap; }
+.links a { color: var(--accent); }

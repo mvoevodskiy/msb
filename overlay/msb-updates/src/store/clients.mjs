@@ -1,5 +1,7 @@
 import path from 'node:path';
+import fsp from 'node:fs/promises';
 import { storePaths } from './paths.mjs';
+import { seatAccount } from '../ssh/seat.mjs';
 import { ensureDir, id, nowIso, readJson, writeJsonAtomic } from '../util.mjs';
 
 const BOT_TOKEN_KEYS = new Set(['bot_token', 'botToken', 'BOT_TOKEN']);
@@ -8,7 +10,7 @@ export function isTelegramBotToken(value) {
   return /^\d+:[A-Za-z0-9_-]{20,}$/.test(String(value || '').trim());
 }
 
-export function createClientStore(dataDir) {
+export function createClientStore(dataDir, hooks = {}) {
   const p = storePaths(dataDir);
 
   async function init() {
@@ -28,9 +30,19 @@ export function createClientStore(dataDir) {
     return readJson(clientPath(tgUserId), null);
   }
 
+  async function emit(kind, rec) {
+    if (!hooks.onWrite) return;
+    await hooks.onWrite(kind, rec).catch(() => {});
+  }
+
   async function saveClient(client) {
     client.updated_at = nowIso();
     await writeJsonAtomic(clientPath(client.tg_user_id), client);
+    await emit('client', {
+      tg_user_id: client.tg_user_id,
+      username: client.username || null,
+      name: client.name || null,
+    });
     return client;
   }
 
@@ -82,6 +94,20 @@ export function createClientStore(dataDir) {
     return (client.platform_accounts || []).find((item) => item.id === accountId) || null;
   }
 
+  async function findPlatformAccount(accountId) {
+    if (!accountId) return null;
+    await init();
+    const { readdir } = await import('node:fs/promises');
+    const names = await readdir(p.clients);
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      const client = await readJson(path.join(p.clients, name), null);
+      const found = (client?.platform_accounts || []).find((item) => item.id === accountId);
+      if (found) return found;
+    }
+    return null;
+  }
+
   function assertNoBotToken(input) {
     for (const key of Object.keys(input || {})) {
       if (BOT_TOKEN_KEYS.has(key)) {
@@ -90,9 +116,44 @@ export function createClientStore(dataDir) {
     }
   }
 
+  function hostKey(host) {
+    return String(host || '').trim().toLowerCase();
+  }
+
+  async function findByHost(host, ownerId) {
+    const key = hostKey(host);
+    if (!key) return null;
+    const owner = Number(ownerId);
+    const matches = (await listInstallations()).filter((rec) => hostKey(rec.host) === key);
+    const mine = Number.isSafeInteger(owner) && owner > 0
+      ? matches.filter((rec) => Number(rec.owner_tg_user_id) === owner)
+      : matches;
+    mine.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    return mine[0] || null;
+  }
+
   async function createInstallation(input) {
     await init();
     assertNoBotToken(input);
+    const known = input.host && input.shared !== true
+      ? await findByHost(input.host, input.owner_tg_user_id)
+      : null;
+    if (known) {
+      const patch = { error: null };
+      if (input.port) patch.port = input.port;
+      if (input.ssh_user) patch.ssh_user = input.ssh_user;
+      if (input.status) patch.status = input.status;
+      const owner = Number(input.owner_tg_user_id);
+      if (Number.isSafeInteger(owner) && owner > 0) patch.owner_tg_user_id = owner;
+      if (input.owner_username) patch.owner_username = input.owner_username;
+      if (input.owner_name) patch.owner_name = input.owner_name;
+      if (input.provider) patch.provider = input.provider;
+      if (input.provider_server_id) patch.provider_server_id = input.provider_server_id;
+      if (input.platform_account_id) patch.platform_account_id = input.platform_account_id;
+      if (input.name) patch.name = input.name;
+      const saved = await updateInstallation(known.id, patch);
+      return { ...saved, reused: true };
+    }
     const rec = {
       id: id('srv'),
       owner_tg_user_id: Number(input.owner_tg_user_id),
@@ -106,6 +167,7 @@ export function createClientStore(dataDir) {
       host: input.host || null,
       port: input.port || 22,
       ssh_user: input.ssh_user || 'root',
+      seat_user: null,
       admin_user: 'msb-admin',
       admin_key_installed: false,
       status: input.status || 'creating',
@@ -113,6 +175,7 @@ export function createClientStore(dataDir) {
       created_at: nowIso(),
       updated_at: nowIso(),
     };
+    if (input.shared === true) rec.seat_user = seatAccount(rec.id).user;
     await saveInstallation(rec);
     return rec;
   }
@@ -125,7 +188,23 @@ export function createClientStore(dataDir) {
     assertNoBotToken(rec);
     rec.updated_at = nowIso();
     await writeJsonAtomic(installationPath(rec.id), rec);
+    await emit('installation', rec);
     return rec;
+  }
+
+  async function removeInstallation(installationId) {
+    await fsp.rm(installationPath(installationId), { force: true });
+  }
+
+  function memberIds(ids) {
+    return [...new Set((Array.isArray(ids) ? ids : []).map((item) => String(item || '').trim()).filter(Boolean))];
+  }
+
+  async function setClientMembers(tgUserId, ids) {
+    const client = await getClient(tgUserId);
+    if (!client) return null;
+    client.crm_user_ids = memberIds(ids);
+    return saveClient(client);
   }
 
   async function updateInstallation(installationId, patch) {
@@ -134,6 +213,26 @@ export function createClientStore(dataDir) {
     assertNoBotToken(patch);
     Object.assign(rec, patch);
     return saveInstallation(rec);
+  }
+
+  async function listClients() {
+    await init();
+    const { readdir } = await import('node:fs/promises');
+    const names = await readdir(p.clients);
+    const all = [];
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      const rec = await readJson(path.join(p.clients, name), null);
+      if (!rec) continue;
+      all.push({
+        tg_user_id: rec.tg_user_id,
+        username: rec.username || null,
+        name: rec.name || null,
+        crm_user_ids: Array.isArray(rec.crm_user_ids) ? rec.crm_user_ids : [],
+      });
+    }
+    all.sort((a, b) => Number(a.tg_user_id) - Number(b.tg_user_id));
+    return all;
   }
 
   async function listInstallations() {
@@ -155,10 +254,16 @@ export function createClientStore(dataDir) {
     upsertFromTelegram,
     savePlatformToken,
     getPlatformAccount,
+    findPlatformAccount,
     createInstallation,
+    findByHost,
+    removeInstallation,
+    getClient,
+    setClientMembers,
     getInstallation,
     saveInstallation,
     updateInstallation,
+    listClients,
     listInstallations,
   };
 }

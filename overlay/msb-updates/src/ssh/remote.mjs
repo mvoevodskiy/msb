@@ -64,6 +64,27 @@ export function createSshRunner({ privateKeyPath, strictHostKey = true }) {
     return run(host, { ...opts, command: 'echo MSB_SSH_OK; whoami; hostname; test -d "$HOME/.msb" && echo HAS_MSB || echo NO_MSB' });
   }
 
+  async function uploadFile(host, opts, localPath, remotePath) {
+    const args = [
+      '-i', privateKeyPath,
+      '-P', String(opts.port || 22),
+      '-o', 'BatchMode=yes',
+      '-o', 'IdentitiesOnly=yes',
+      '-o', 'ConnectTimeout=15',
+      '-o', 'ServerAliveInterval=15',
+      '-o', 'ServerAliveCountMax=4',
+      '-o', strictHostKey ? 'StrictHostKeyChecking=accept-new' : 'StrictHostKeyChecking=no',
+      localPath,
+      `${opts.user || 'client'}@${host}:${remotePath}`,
+    ];
+    try {
+      await execFileAsync('scp', args, { timeout: 300000 });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, stderr: String(err.stderr || err.message || err) };
+    }
+  }
+
   async function uploadBytes(host, opts, remotePath, content) {
     const tmp = path.join(os.tmpdir(), `msb-up-${Date.now()}-${Math.random().toString(16).slice(2)}`);
     await fsp.writeFile(tmp, content);
@@ -86,5 +107,5 @@ export function createSshRunner({ privateKeyPath, strictHostKey = true }) {
     }
   }
 
-  return { run, probe, uploadBytes };
+  return { run, probe, uploadBytes, uploadFile };
 }

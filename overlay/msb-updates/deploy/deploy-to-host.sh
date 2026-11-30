@@ -11,6 +11,20 @@ fi
 
 "${SSH[@]}" "$HOST" "mkdir -p '$REMOTE_ROOT'/{app,data,deploy}"
 
+REPO="$(cd "$ROOT/../.." && pwd)"
+snap="$(mktemp)"
+tar -C "$REPO" -czf "$snap" \
+  --exclude node_modules \
+  --exclude '.git' \
+  --exclude '.msb/bot/src/providers' \
+  --exclude '.msb/bot/versions' \
+  --exclude '.msb/bots' \
+  --exclude '.env' \
+  --exclude 'overlay/msb-updates' \
+  bootstrap .msb systemd usr-local-bin usr-local-sbin usr-local-lib etc overlay
+"${SSH[@]}" "$HOST" "cat > '$REMOTE_ROOT/data/bootstrap-snapshot.tar.gz'" < "$snap"
+rm -f "$snap"
+
 tar -C "$ROOT" --exclude=node_modules --exclude=data-runtime --exclude=.git -czf - . \
   | "${SSH[@]}" "$HOST" "rm -rf '$REMOTE_ROOT/app' && mkdir -p '$REMOTE_ROOT/app' && tar -C '$REMOTE_ROOT/app' -xzf -"
 
@@ -19,20 +33,19 @@ if [[ -d /tmp/msb-updates-data ]]; then
     | "${SSH[@]}" "$HOST" "mkdir -p '$REMOTE_ROOT/data' && tar -C '$REMOTE_ROOT/data' -xzf -"
 fi
 
-"${SSH[@]}" "$HOST" "PUBLIC_BASE_URL=$(printf %q "${PUBLIC_BASE_URL:-}") PORT=$(printf %q "${PORT:-}") bash -s" <<EOF
+"${SSH[@]}" "$HOST" \
+  "REMOTE_ROOT=$(printf %q "$REMOTE_ROOT") PUBLIC_BASE_URL=$(printf %q "${PUBLIC_BASE_URL:-}") PORT_OVERRIDE=$(printf %q "${PORT:-}") bash -s" <<'EOF'
 set -euo pipefail
-cd '$REMOTE_ROOT/app'
-npm install --omit=dev
-mkdir -p '$REMOTE_ROOT'
-if [[ ! -f '$REMOTE_ROOT/env' ]]; then
-  cp deploy/env.example '$REMOTE_ROOT/env'
+cd "$REMOTE_ROOT/app"
+if [[ ! -f "$REMOTE_ROOT/env" ]]; then
+  cp deploy/env.example "$REMOTE_ROOT/env"
   {
-    echo "MSB_UPDATES_DATA=$REMOTE_ROOT/data"
+    echo "MSB_UPDATES_DATA=/data"
     echo "HUB_EGRESS_IPS=127.0.0.1"
-    echo "BOT_MODE=polling"
-  } >> '$REMOTE_ROOT/env'
+    echo "BOT_MODE=webhook"
+  } >> "$REMOTE_ROOT/env"
 fi
-python3 - "$REMOTE_ROOT/env" "\${PUBLIC_BASE_URL}" "\${PORT}" <<'PY'
+python3 - "$REMOTE_ROOT/env" "$PUBLIC_BASE_URL" "$PORT_OVERRIDE" <<'PY'
 import sys
 from pathlib import Path
 path, base, port = Path(sys.argv[1]), sys.argv[2].strip().rstrip("/"), sys.argv[3].strip()
@@ -54,25 +67,32 @@ for line in lines:
 for key, value in updates.items():
     if key not in found:
         out.append(key + "=" + value)
-path.write_text("\\n".join(out) + "\\n")
+path.write_text("\n".join(out) + "\n")
 path.chmod(0o600)
 PY
-# systemd user unit
-mkdir -p ~/.config/systemd/user
-cp deploy/msb-updates.service ~/.config/systemd/user/
-# fix EnvironmentFile path already uses %h/msb-updates/env
-systemctl --user daemon-reload
-systemctl --user enable --now msb-updates.service
-systemctl --user restart msb-updates.service
-sleep 1
-systemctl --user status msb-updates.service --no-pager -l | head -25
-listen_port=\$(awk -F= '\$1=="PORT"{print \$2}' "$REMOTE_ROOT/env" | tail -1)
-curl -fsS "http://127.0.0.1:\${listen_port:-8787}/healthz" || true
-echo
-# try docker if available
-if command -v docker >/dev/null 2>&1; then
-  echo 'docker available — compose can be used later'
-else
-  echo 'docker: not installed (running via systemd --user)'
+pick_compose() {
+  if docker-compose version >/dev/null 2>&1; then COMPOSE=(docker-compose); return 0; fi
+  if docker compose version >/dev/null 2>&1; then COMPOSE=(docker compose); return 0; fi
+  if sudo -n docker-compose version >/dev/null 2>&1; then COMPOSE=(sudo -n docker-compose); return 0; fi
+  if sudo -n docker compose version >/dev/null 2>&1; then COMPOSE=(sudo -n docker compose); return 0; fi
+  return 1
+}
+if ! pick_compose; then
+  echo 'docker compose is not available' >&2
+  exit 1
 fi
+export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
+export ENV_FILE="$REMOTE_ROOT/env"
+export DATA_DIR="$REMOTE_ROOT/data"
+PORT="$(awk -F= '$1=="PORT"{print $2}' "$REMOTE_ROOT/env" | tail -1)"
+export PORT="${PORT:-8788}"
+"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml build
+systemctl --user disable --now msb-updates.service || true
+rm -f "$HOME/.config/systemd/user/msb-updates.service"
+systemctl --user daemon-reload || true
+"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml up -d --force-recreate
+sleep 2
+"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml ps
+curl -fsS "http://127.0.0.1:${PORT}/healthz" || true
+echo
 EOF

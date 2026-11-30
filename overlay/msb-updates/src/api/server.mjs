@@ -4,14 +4,19 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJsonBody, sendJson } from '../util.mjs';
+import { buildAccessScript } from '../bot/access-script.mjs';
+import { isTelegramBotToken } from '../store/clients.mjs';
 import { createCrm } from '../crm/http.mjs';
 import { normalizeBackupReport, publicBackup } from '../portal/backups.mjs';
+import { handleJobs } from '../jobs/http.mjs';
+import { handleInstaller } from '../installer/http.mjs';
+import { handlePayments } from '../payments/http.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '../../web/public');
 
 export function createServer(ctx) {
-  const { config, auth, releases, intents, worker } = ctx;
+  const { config, auth, releases, intents, worker, clients, secretBox } = ctx;
   const crm = ctx.crm || createCrm(ctx);
 
   async function authenticate(req) {
@@ -36,6 +41,10 @@ export function createServer(ctx) {
 
       if (req.method === 'GET' && pathname === '/healthz') {
         return sendJson(res, 200, { ok: true });
+      }
+
+      if (req.method === 'GET' && (pathname === '/offer' || pathname === '/privacy')) {
+        return serveStatic(res, pathname === '/offer' ? '/offer.html' : '/privacy.html');
       }
 
       // static web
@@ -80,15 +89,30 @@ export function createServer(ctx) {
   async function handleApi(req, res, url) {
     const { pathname } = url;
     const meta = await authenticate(req);
+    if (await handleJobs(req, res, url, { ...ctx, meta })) return;
+    if (await handleInstaller(req, res, url, {
+      ...ctx,
+      accessScript: (username) => buildAccessScript({ publicKey: worker.getPublicKey(), username }),
+    })) return;
+    if (await handlePayments(req, res, url, ctx)) return;
 
     if (req.method === 'GET' && pathname === '/v1/installer/info') {
-      // публичная часть для UI без токена не отдаём ключ целиком без auth — но инструкция нужна после login
       if (!meta) return sendJson(res, 401, { error: 'unauthorized' });
       return sendJson(res, 200, {
         public_key: worker.getPublicKey(),
         egress_ips: config.egressIps,
-        instruction: 'Новая установка MSB — в боте: «Создать сервер», «Настроить систему» или «Миграция IIA → MSB».',
+        instruction: 'Новая установка MSB: создать сервер, настроить уже существующую систему или перенести данные IIA.',
         base_url: config.baseUrl,
+      });
+    }
+
+    if (req.method === 'GET' && pathname === '/v1/installer/access-script') {
+      if (!meta) return sendJson(res, 401, { error: 'unauthorized' });
+      const username = sshUsername(url.searchParams.get('user') || 'root');
+      if (!username) return sendJson(res, 400, { error: 'bad_user' });
+      return sendJson(res, 200, {
+        username,
+        script: buildAccessScript({ publicKey: worker.getPublicKey(), username }),
       });
     }
 
@@ -181,7 +205,101 @@ export function createServer(ctx) {
       return sendJson(res, 400, { error: 'bad type' });
     }
 
-    const intentMatch = pathname.match(/^\/v1\/install\/intents\/([^/]+)(?:\/(retry))?$/);
+    if (req.method === 'POST' && pathname === '/v1/install/hoster') {
+      if (!meta) return sendJson(res, 401, { error: 'unauthorized' });
+      if (!clients || !secretBox) return sendJson(res, 503, { error: 'installer_unavailable' });
+      const body = await readJsonBody(req);
+      const botToken = String(body.bot_token || '').trim();
+      if (!isTelegramBotToken(botToken)) return sendJson(res, 400, { error: 'bad_bot_token' });
+      let account;
+      try {
+        const client = await clients.upsertFromTelegram({ id: meta.tg_user_id });
+        const provider = body.provider === 'netangels' || body.provider === 'hetzner'
+          ? body.provider
+          : config.hoster.provider;
+        account = await clients.savePlatformToken(client.tg_user_id, {
+          provider,
+          token: body.platform_token,
+        });
+        const installation = await clients.createInstallation({
+          owner_tg_user_id: client.tg_user_id,
+          owner_username: client.username,
+          owner_name: client.name,
+          origin: 'hoster',
+          provider,
+          platform_account_id: account.id,
+          ssh_user: 'root',
+          status: 'creating',
+        });
+        secretBox.put(installation.id, botToken);
+        const intent = await intents.create({
+          type: 'system_setup',
+          tg_user_id: meta.tg_user_id,
+          ssh_user: 'root',
+          installation_id: installation.id,
+          platform_account_id: account.id,
+        });
+        if (worker?.enqueue) await worker.enqueue(intent.id);
+        return sendJson(res, 200, {
+          installation: publicInstallation(installation),
+          intent: publicIntent(intent),
+        });
+      } catch (err) {
+        if (err.code === 'bot_token_refused' || err.code === 'bad_platform_token') {
+          return sendJson(res, 400, { error: err.code });
+        }
+        throw err;
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/v1/install/setup') {
+      if (!meta) return sendJson(res, 401, { error: 'unauthorized' });
+      if (!clients) return sendJson(res, 503, { error: 'installer_unavailable' });
+      const body = await readJsonBody(req);
+      const username = sshUsername(body.ssh_user || 'root');
+      if (!username) return sendJson(res, 400, { error: 'bad_user' });
+      const parsed = splitHost(body.host);
+      if (!parsed) return sendJson(res, 400, { error: 'bad_host' });
+      const port = Number(body.port) || parsed.port;
+      const migrate = body.migrate_from === 'iia';
+      const client = await clients.upsertFromTelegram({ id: meta.tg_user_id });
+      let ownerId = client.tg_user_id;
+      let botToken = '';
+      if (!migrate) {
+        if (!secretBox) return sendJson(res, 503, { error: 'installer_unavailable' });
+        ownerId = Number(String(body.owner_tg_user_id || '').trim());
+        if (!Number.isSafeInteger(ownerId) || ownerId <= 0) return sendJson(res, 400, { error: 'bad_owner' });
+        botToken = String(body.bot_token || '').trim();
+        if (!isTelegramBotToken(botToken)) return sendJson(res, 400, { error: 'bad_bot_token' });
+      }
+      const installation = await clients.createInstallation({
+        owner_tg_user_id: ownerId,
+        owner_username: migrate ? client.username : null,
+        owner_name: migrate ? client.name : null,
+        origin: migrate ? 'iia_migration' : 'setup',
+        host: parsed.host,
+        port,
+        ssh_user: username,
+        status: 'creating',
+      });
+      if (botToken) secretBox.put(installation.id, botToken);
+      const intent = await intents.create({
+        type: 'system_setup',
+        tg_user_id: meta.tg_user_id,
+        host: parsed.host,
+        port,
+        ssh_user: username,
+        installation_id: installation.id,
+        migrate_from: migrate ? 'iia' : null,
+      });
+      if (worker?.enqueue) await worker.enqueue(intent.id);
+      return sendJson(res, 200, {
+        installation: publicInstallation(installation),
+        intent: publicIntent(intent),
+      });
+    }
+
+    const intentMatch = pathname.match(/^\/v1\/install\/intents\/([^/]+)(?:\/(retry|skip-backup))?$/);
     if (intentMatch) {
       if (!meta) return sendJson(res, 401, { error: 'unauthorized' });
       const rec = await intents.get(intentMatch[1]);
@@ -200,6 +318,16 @@ export function createServer(ctx) {
         rec.error = null;
         await intents.save(rec);
         await worker.enqueue(rec.id);
+        return sendJson(res, 200, { intent: publicIntent(await intents.get(rec.id)) });
+      }
+      if (req.method === 'POST' && intentMatch[2] === 'skip-backup') {
+        if (rec.migrate_from !== 'iia' || rec.status !== 'awaiting_backup_confirm') {
+          return sendJson(res, 409, { error: 'backup_confirm_closed' });
+        }
+        rec.skip_iia_backup = true;
+        rec.error = null;
+        await intents.save(rec);
+        if (worker?.enqueue) await worker.enqueue(rec.id);
         return sendJson(res, 200, { intent: publicIntent(await intents.get(rec.id)) });
       }
     }
@@ -230,6 +358,38 @@ export function createServer(ctx) {
     sendJson(res, 404, { error: 'not found' });
   }
 
+  function publicInstallation(rec) {
+    return {
+      id: rec.id,
+      status: rec.status,
+      origin: rec.origin,
+      host: rec.host,
+      port: rec.port,
+      ssh_user: rec.ssh_user,
+      error: rec.error,
+    };
+  }
+
+  function sshUsername(raw) {
+    const text = String(raw || '').trim();
+    const lowered = text.toLowerCase();
+    const username = text === '' || text === '-' || lowered === 'root' || lowered === 'по умолчанию' ? 'root' : text;
+    if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(username)) return null;
+    return username;
+  }
+
+  function splitHost(raw) {
+    let host = String(raw || '').trim();
+    let port = 22;
+    if (host.includes(':') && !host.includes('://')) {
+      const [name, portText] = host.split(':');
+      host = name;
+      port = Number(portText) || 22;
+    }
+    if (!host || /\s/.test(host)) return null;
+    return { host, port };
+  }
+
   function publicIntent(rec) {
     if (!rec) return null;
     return {
@@ -242,6 +402,8 @@ export function createServer(ctx) {
       created_at: rec.created_at,
       updated_at: rec.updated_at,
       error: rec.error,
+      installation_id: rec.installation_id,
+      migrate_from: rec.migrate_from,
       core_version: rec.core_version,
       ext_version: rec.ext_version,
       box_id: rec.box_id,

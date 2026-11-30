@@ -37,6 +37,11 @@ echo MSB_ADMIN_KEY_REMOVED
 `;
 }
 
+export function hubLogin(rec) {
+  if (rec?.admin_key_installed) return rec.admin_user || 'msb-admin';
+  return rec?.ssh_user || 'root';
+}
+
 export function nextSetupAction(intent) {
   if (!intent || intent.type !== 'system_setup') return 'skip';
   if (intent.host) return 'bootstrap';

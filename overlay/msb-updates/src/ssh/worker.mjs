@@ -1,12 +1,29 @@
-import { createHetznerServer, getHetznerServer } from '../hoster/hetzner.mjs';
+import path from 'node:path';
+import fsp from 'node:fs/promises';
+import { createHetznerServer, deleteHetznerServer, getHetznerServer } from '../hoster/hetzner.mjs';
+import { createDigitalOceanServer, deleteDigitalOceanServer, getDigitalOceanServer } from '../hoster/digitalocean.mjs';
+import {
+  createNetangelsServer,
+  deleteNetangelsServer,
+  fitNetangelsMemory,
+  getNetangelsServer,
+  readRemoteMemoryMb,
+} from '../hoster/netangels.mjs';
 import { redact } from '../util.mjs';
-import { buildAdminBootstrapScript, buildDropAdminKeyScript, nextSetupAction } from './admin-bootstrap.mjs';
+import { buildAdminBootstrapScript, buildDropAdminKeyScript, hubLogin, nextSetupAction } from './admin-bootstrap.mjs';
+import { buildTelegramEgressScript } from './telegram-egress.mjs';
+import { allowTelegramForward, parseForward, revokeTelegramForward } from './telegram-forward.mjs';
 import { buildIiaMigrationScript, parseBackupPath, parseBackupSpace } from './iia-migrate.mjs';
 import { buildUpdatesUrlScript } from './updates-url.mjs';
+import { buildSeatScript } from './seat.mjs';
+import { buildBackupRestoreScript } from './backup-restore.mjs';
+import { buildApplyBotTokenScript, buildBotInstallScript, buildBotRemoveScript, buildDataWipeScript, buildSetAdminScript } from './bot-install.mjs';
 import { ensureHubKey } from './keys.mjs';
 import { createSshRunner } from './remote.mjs';
+import { vmSize } from '../jobs/limits.mjs';
+import { driveJobs } from '../jobs/drive.mjs';
 
-export function createSshWorker({ config, intents, clients = null, secretBox = null }) {
+export function createSshWorker({ config, intents, clients = null, secretBox = null, jobs = null }) {
   let runner = null;
   let busy = false;
   let pubKey = '';
@@ -25,18 +42,47 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     return pubKey;
   }
 
+  async function machineSize() {
+    if (!jobs) {
+      return {
+        memoryMb: Number(config.hoster.netangelsMinMemoryMb || 1400),
+        diskGb: Number(config.hoster.netangelsDisk),
+        hetznerType: config.hoster.serverType,
+        digitaloceanSize: config.hoster.digitaloceanSize,
+      };
+    }
+    return vmSize(await jobs.readNumbers());
+  }
+
+  async function settleLinked(intentId) {
+    if (!jobs?.listLinked) return;
+    const intent = await intents.get(intentId);
+    if (!intent) return;
+    const linked = await jobs.listLinked(intentId);
+    for (const job of linked) {
+      if (intent.status === 'done') await jobs.complete(job.id, { intent_id: intentId });
+      else if (intent.status === 'failed') await jobs.fail(job.id, intent.error || 'failed');
+    }
+  }
+
   async function tick() {
     if (busy || !runner) return;
-    const pending = await intents.listPending(5);
-    const job = pending.find((i) => i.status === 'queued' || i.status === 'awaiting_ssh');
-    if (!job) return;
-    if (!job.host && job.type !== 'system_setup') return;
-    if (job.status === 'awaiting_ssh') {
-      // ждём явного retry/queued от API после ввода host — но если host уже есть, берём в работу
-    }
     busy = true;
     try {
+      if (jobs && clients) {
+        await driveJobs({
+          jobs,
+          intents,
+          clients,
+          actorId: Number(config.adminIds?.[0]) || 0,
+        });
+      }
+      const pending = await intents.listPending(5);
+      const job = pending.find((i) => i.status === 'queued' || i.status === 'awaiting_ssh');
+      if (!job) return;
+      if (!job.host && job.type !== 'system_setup' && job.type !== 'server_delete') return;
       await processIntent(job.id);
+      await settleLinked(job.id);
     } finally {
       busy = false;
     }
@@ -46,6 +92,31 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     await intents.setStatus(intentId, 'queued');
     // immediate attempt
     setTimeout(() => { tick().catch(() => {}); }, 100);
+  }
+
+  async function adoptKnownHost(intent) {
+    if (!clients || !intent.host || !intent.installation_id) return;
+    const current = await clients.getInstallation(intent.installation_id);
+    const known = await clients.findByHost(intent.host, current?.owner_tg_user_id);
+    if (!known || known.id === intent.installation_id) return;
+    const token = secretBox?.peek(intent.installation_id);
+    if (token) {
+      secretBox.put(known.id, token);
+      secretBox.drop(intent.installation_id);
+    }
+    await clients.updateInstallation(known.id, {
+      host: intent.host,
+      port: intent.port || known.port,
+      provider: current?.provider || known.provider,
+      provider_server_id: current?.provider_server_id || intent.provider_server_id || known.provider_server_id,
+      name: current?.name || known.name,
+      status: 'creating',
+      error: null,
+    });
+    await clients.removeInstallation(intent.installation_id);
+    intent.installation_id = known.id;
+    await intents.save(intent);
+    await intents.appendLog(intent.id, `known server ${known.id}`);
   }
 
   async function failSetup(intent, error, secret) {
@@ -88,6 +159,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
       return;
     }
     let platformToken = null;
+    let hosterProvider = null;
     if (action === 'create' || action === 'refresh') {
       const account = clients
         ? await clients.getPlatformAccount(intent.tg_user_id, intent.platform_account_id)
@@ -96,44 +168,77 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         await failSetup(intent, 'no_platform_token');
         return;
       }
-      if (config.hoster?.provider !== 'hetzner' || account.provider !== 'hetzner') {
+      if (account.provider !== 'hetzner' && account.provider !== 'netangels' && account.provider !== 'digitalocean') {
         await failSetup(intent, 'unsupported_hoster', account.token);
         return;
       }
       platformToken = account.token;
+      hosterProvider = account.provider;
     }
     try {
       if (action === 'create') {
         const name = `msb-${String(intent.id).replace(/^intent_/, '').slice(0, 12)}`;
-        const created = await createHetznerServer({
-          token: platformToken,
-          name,
-          publicKey: pubKey,
-          serverType: config.hoster.serverType,
-          image: config.hoster.image,
-          location: config.hoster.location,
-          onServer: async (server) => {
-            intent.provider_server_id = server.serverId;
-            if (server.ipv4) intent.host = server.ipv4;
-            await intents.save(intent);
-            if (intent.installation_id && clients) {
-              await clients.updateInstallation(intent.installation_id, {
-                provider: 'hetzner',
-                provider_server_id: server.serverId,
-                host: server.ipv4 || null,
-                name: server.name,
-              });
-            }
-          },
-        });
+        const onServer = async (server) => {
+          intent.provider_server_id = server.serverId;
+          if (server.ipv4) intent.host = server.ipv4;
+          await intents.save(intent);
+          if (intent.installation_id && clients) {
+            await clients.updateInstallation(intent.installation_id, {
+              provider: hosterProvider,
+              provider_server_id: server.serverId,
+              host: server.ipv4 || null,
+              name: server.name,
+            });
+          }
+        };
+        const size = await machineSize();
+        const created = hosterProvider === 'netangels'
+          ? await createNetangelsServer({
+            token: platformToken,
+            name,
+            publicKey: pubKey,
+            tariff: config.hoster.netangelsTariff,
+            image: config.hoster.netangelsImage,
+            diskSize: size.diskGb,
+            onServer,
+          })
+          : hosterProvider === 'digitalocean'
+            ? await createDigitalOceanServer({
+              token: platformToken,
+              name,
+              publicKey: pubKey,
+              size: size.digitaloceanSize || config.hoster.digitaloceanSize,
+              image: config.hoster.digitaloceanImage,
+              region: config.hoster.digitaloceanRegion,
+              onServer,
+            })
+            : await createHetznerServer({
+              token: platformToken,
+              name,
+              publicKey: pubKey,
+              serverType: size.hetznerType || config.hoster.serverType,
+              image: config.hoster.image,
+              location: config.hoster.location,
+              onServer,
+            });
         intent.host = created.ipv4;
         intent.provider_server_id = created.serverId;
         await intents.save(intent);
       } else if (action === 'refresh') {
-        const server = await getHetznerServer({
-          token: platformToken,
-          serverId: intent.provider_server_id,
-        });
+        const server = hosterProvider === 'netangels'
+          ? await getNetangelsServer({
+            token: platformToken,
+            serverId: intent.provider_server_id,
+          })
+          : hosterProvider === 'digitalocean'
+            ? await getDigitalOceanServer({
+              token: platformToken,
+              serverId: intent.provider_server_id,
+            })
+            : await getHetznerServer({
+              token: platformToken,
+              serverId: intent.provider_server_id,
+            });
         if (!server.ipv4) {
           await intents.setStatus(intent.id, 'queued', { error: 'no_ipv4' });
           return;
@@ -141,7 +246,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         intent.host = server.ipv4;
         await intents.save(intent);
         if (intent.installation_id && clients) {
-          await clients.updateInstallation(intent.installation_id, { host: server.ipv4, provider: 'hetzner' });
+          await clients.updateInstallation(intent.installation_id, { host: server.ipv4, provider: hosterProvider });
         }
       }
 
@@ -149,6 +254,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         await failSetup(intent, 'no_host', platformToken);
         return;
       }
+      await adoptKnownHost(intent);
 
       await intents.setStatus(intent.id, 'probing');
       const user = intent.ssh_user || 'root';
@@ -158,6 +264,64 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         await intents.setStatus(intent.id, 'awaiting_ssh', { error: 'ssh_probe_failed' });
         await intents.appendLog(intent.id, 'ssh probe failed');
         return;
+      }
+
+      if (hosterProvider === 'netangels') {
+        const ladder = String(config.hoster.netangelsUpgrade || '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+        const minMb = (await machineSize()).memoryMb;
+        const mb = await fitNetangelsMemory({
+          token: platformToken,
+          serverId: intent.provider_server_id,
+          ladder,
+          minMb,
+          readMb: () => readRemoteMemoryMb(runner, intent.host, intent.port),
+          waitReady: async (previous) => {
+            const deadline = Date.now() + 180000;
+            while (Date.now() < deadline) {
+              await new Promise((resolve) => setTimeout(resolve, 8000));
+              const again = await runner.probe(intent.host, { port: intent.port, user: 'root' });
+              if (!again.ok || !again.stdout.includes('MSB_SSH_OK')) continue;
+              const now = await readRemoteMemoryMb(runner, intent.host, intent.port);
+              if (now > 0 && now !== previous) return;
+            }
+          },
+        });
+        await intents.appendLog(intent.id, `memory ${mb}MB`);
+        if (mb < minMb) {
+          await failSetup(intent, 'memory_too_small', platformToken);
+          return;
+        }
+        const forward = parseForward(config.hoster.telegram?.forward);
+        if (forward && config.hoster.telegram?.forwardSsh) {
+          await allowTelegramForward({
+            sshHost: config.hoster.telegram.forwardSsh,
+            clientIp: intent.host,
+            listenPort: forward.port,
+          });
+          await intents.appendLog(intent.id, 'telegram forward allowed');
+        }
+        const tg = await runner.run(intent.host, {
+          port: intent.port,
+          user: 'root',
+          command: 'bash -s',
+          stdin: buildTelegramEgressScript(config.hoster.telegram),
+          timeoutMs: 180000,
+        });
+        if (!(tg.stdout || '').includes('MSB_TG_OK')) {
+          await intents.appendLog(
+            intent.id,
+            redact(String(tg.stderr || tg.stdout || 'telegram unreachable'), [
+              platformToken,
+              config.hoster.telegram?.privateKey,
+            ]).slice(0, 300),
+          );
+          await failSetup(intent, 'telegram_unreachable', platformToken);
+          return;
+        }
+        await intents.appendLog(intent.id, 'telegram reachable');
       }
 
       const botToken = secretBox?.peek(intent.installation_id) || null;
@@ -243,11 +407,37 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         await failSetup(intent, 'updates_url_missing', platformToken);
         return;
       }
+      const installation = intent.installation_id && clients
+        ? await clients.getInstallation(intent.installation_id)
+        : null;
+      const adminId = installation?.origin === 'setup' ? installation.owner_tg_user_id : null;
+      let updatesToken = '';
+      if (jobs && intent.installation_id) {
+        updatesToken = (await jobs.issueToken(intent.installation_id)).token;
+      }
+      if (installation?.seat_user) {
+        const size = await machineSize();
+        const seatRun = await runner.run(intent.host, {
+          port: intent.port,
+          user,
+          command,
+          stdin: buildSeatScript({
+            user: installation.seat_user,
+            memoryMb: size.memoryMb,
+            diskGb: size.diskGb,
+          }),
+          timeoutMs: 30000,
+        });
+        if (!seatRun.ok || !(seatRun.stdout || '').includes('MSB_SEAT_READY')) {
+          await failSetup(intent, 'seat_failed', platformToken);
+          return;
+        }
+      }
       const urlRun = await runner.run(intent.host, {
         port: intent.port,
         user,
         command,
-        stdin: buildUpdatesUrlScript(config.updatesBaseUrl),
+        stdin: buildUpdatesUrlScript(config.updatesBaseUrl, adminId, updatesToken, installation?.seat_user),
         timeoutMs: 30000,
       });
       if (!urlRun.ok || !(urlRun.stdout || '').includes('MSB_UPDATES_URL_SET')) {
@@ -292,11 +482,302 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     return { ok: true };
   }
 
+  async function installBot(intent) {
+    const mode = intent.reinstall === 'keep' || intent.reinstall === 'wipe' ? intent.reinstall : 'install';
+    const botToken = secretBox?.peek(intent.installation_id) || null;
+    const owner = Number(intent.admin_tg_user_id);
+    if (mode !== 'keep' && !botToken) {
+      await intents.setStatus(intent.id, 'failed', { error: 'bot_token_missing' });
+      return;
+    }
+    if (mode !== 'keep' && (!Number.isSafeInteger(owner) || owner <= 0)) {
+      await intents.setStatus(intent.id, 'failed', { error: 'admin_id_missing' });
+      return;
+    }
+    const snapshot = path.join(config.dataDir, 'bootstrap-snapshot.tar.gz');
+    try {
+      await fsp.access(snapshot);
+    } catch {
+      await intents.appendLog(intent.id, 'bootstrap snapshot is missing');
+      await intents.setStatus(intent.id, 'failed', { error: 'snapshot_missing' });
+      return;
+    }
+    if (!intent.host) {
+      await intents.setStatus(intent.id, 'failed', { error: 'no_host' });
+      return;
+    }
+    const installed = intent.installation_id && clients
+      ? await clients.getInstallation(intent.installation_id)
+      : null;
+    const user = hubLogin(installed || { ssh_user: intent.ssh_user, admin_key_installed: false });
+    if (mode !== 'keep') {
+    const wrote = await writeBotToken({ ...intent, ssh_user: user }, botToken);
+    secretBox?.drop(intent.installation_id);
+    if (!wrote) {
+      await intents.setStatus(intent.id, 'failed', { error: 'bot_token_write_failed' });
+      if (intent.installation_id && clients) {
+        await clients.updateInstallation(intent.installation_id, { error: 'bot_token_write_failed' });
+      }
+      return;
+    }
+    }
+    await intents.appendLog(intent.id, `upload snapshot ${user}@${intent.host} ${mode}`);
+    let uploaded = { ok: false, stderr: '' };
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      uploaded = await runner.uploadFile(intent.host, {
+        port: intent.port,
+        user,
+      }, snapshot, '/tmp/msb-bootstrap.tar.gz');
+      if (uploaded.ok) break;
+      await intents.appendLog(intent.id, `upload attempt ${attempt} failed`);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+    if (!uploaded.ok) {
+      await intents.appendLog(intent.id, String(uploaded.stderr || 'upload failed').slice(0, 500));
+      await intents.setStatus(intent.id, 'failed', { error: 'snapshot_upload_failed' });
+      return;
+    }
+    const run = await runner.run(intent.host, {
+      port: intent.port,
+      user,
+      command: 'sudo -n bash -s',
+      stdin: buildBotInstallScript(owner, { mode, seatUser: installed?.seat_user }),
+      timeoutMs: 900000,
+    });
+    const out = run.stdout || '';
+    if (!run.ok || !out.includes('MSB_BOT_INSTALLED')) {
+      const reason = out.includes('BOT_TOKEN_MISSING')
+        ? 'bot_token_missing'
+        : out.includes('MSB_BOT_NOT_RUNNING')
+          ? 'bot_not_running'
+          : out.includes('MSB_BIND_BUSY')
+            ? 'bind_busy'
+            : 'bot_install_failed';
+      await intents.appendLog(intent.id, redact(String(run.stderr || out || reason), [botToken]).slice(0, 500));
+      await intents.setStatus(intent.id, 'failed', { error: reason });
+      if (intent.installation_id && clients) {
+        await clients.updateInstallation(intent.installation_id, { bot_installed: false, error: reason });
+      }
+      return;
+    }
+    if (intent.installation_id && clients) {
+      await clients.updateInstallation(intent.installation_id, {
+        bot_installed: true,
+        bot_unit: installed?.seat_user ? `msb-seat@${installed.seat_user}` : 'msb-bot@default',
+        ...(Number.isSafeInteger(owner) && owner > 0 ? { admin_tg_user_id: owner } : {}),
+        error: null,
+      });
+    }
+    await intents.setStatus(intent.id, 'done', { error: null, host: intent.host });
+    await intents.appendLog(intent.id, `msb-bot@default active @ ${intent.host}`);
+  }
+
+  async function setBotToken(installationId, botToken) {
+    if (!clients || !runner) return { ok: false, error: 'not_ready' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec?.host) return { ok: false, error: 'no_host' };
+    const user = hubLogin(rec);
+    const wrote = await writeBotToken({
+      host: rec.host,
+      port: rec.port || 22,
+      ssh_user: user,
+    }, botToken);
+    if (!wrote) return { ok: false, error: 'bot_token_write_failed' };
+    const run = await runner.run(rec.host, {
+      port: rec.port || 22,
+      user,
+      command: 'sudo -n bash -s',
+      stdin: buildApplyBotTokenScript(rec.seat_user),
+      timeoutMs: 60000,
+    });
+    if (!run.ok || !(run.stdout || '').includes('MSB_BOT_TOKEN_SET')) {
+      return { ok: false, error: 'bot_token_apply_failed' };
+    }
+    return { ok: true };
+  }
+
+  async function setAdminId(installationId, ownerId) {
+    if (!clients || !runner) return { ok: false, error: 'not_ready' };
+    const owner = Number(ownerId);
+    if (!Number.isSafeInteger(owner) || owner <= 0) return { ok: false, error: 'bad_admin' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec?.host) return { ok: false, error: 'no_host' };
+    const run = await runner.run(rec.host, {
+      port: rec.port || 22,
+      user: hubLogin(rec),
+      command: 'sudo -n bash -s',
+      stdin: buildSetAdminScript(owner, rec.seat_user),
+      timeoutMs: 60000,
+    });
+    if (!run.ok || !(run.stdout || '').includes('MSB_ADMIN_ID_SET')) {
+      return { ok: false, error: 'admin_id_failed' };
+    }
+    await clients.updateInstallation(rec.id, { admin_tg_user_id: owner, error: null });
+    return { ok: true };
+  }
+
+  async function removeBot(installationId) {
+    if (!clients || !runner) return { ok: false, error: 'not_ready' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec?.host) return { ok: false, error: 'no_host' };
+    const run = await runner.run(rec.host, {
+      port: rec.port || 22,
+      user: hubLogin(rec),
+      command: 'sudo -n bash -s',
+      stdin: buildBotRemoveScript(),
+      timeoutMs: 60000,
+    });
+    if (!run.ok || !(run.stdout || '').includes('MSB_BOT_REMOVED')) {
+      return { ok: false, error: 'bot_remove_failed', detail: String(run.stderr || run.stdout || '').slice(0, 300) };
+    }
+    await clients.updateInstallation(rec.id, { bot_installed: false, error: null });
+    return { ok: true };
+  }
+
+  async function deleteServer(installationId) {
+    if (!clients) return { ok: false, error: 'not_ready' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec) return { ok: false, error: 'unknown_installation' };
+    if (!rec.provider_server_id) return { ok: false, error: 'no_server' };
+    const account = rec.platform_account_id
+      ? await clients.getPlatformAccount(rec.owner_tg_user_id, rec.platform_account_id)
+        || await clients.findPlatformAccount(rec.platform_account_id)
+      : null;
+    if (!account?.token) return { ok: false, error: 'no_platform_token' };
+    const provider = account.provider || rec.provider;
+    try {
+      if (provider === 'netangels') {
+        await deleteNetangelsServer({ token: account.token, serverId: rec.provider_server_id });
+      } else if (provider === 'hetzner') {
+        await deleteHetznerServer({ token: account.token, serverId: rec.provider_server_id });
+      } else if (provider === 'digitalocean') {
+        await deleteDigitalOceanServer({ token: account.token, serverId: rec.provider_server_id });
+      } else {
+        return { ok: false, error: 'unsupported_hoster' };
+      }
+    } catch (err) {
+      return { ok: false, error: redact(err.message || 'server_delete_failed', [account.token]).slice(0, 300) };
+    }
+    if (provider === 'netangels' && rec.host && config.hoster?.telegram?.forwardSsh) {
+      const forward = parseForward(config.hoster.telegram.forward);
+      if (forward) {
+        try {
+          await revokeTelegramForward({
+            sshHost: config.hoster.telegram.forwardSsh,
+            clientIp: rec.host,
+            listenPort: forward.port,
+          });
+        } catch (err) {
+          await clients.updateInstallation(rec.id, {
+            status: 'deleted',
+            bot_installed: false,
+            error: redact(err.message || 'forward_revoke_failed', [account.token]).slice(0, 300),
+          });
+          return { ok: true, forwardRevoked: false };
+        }
+      }
+    }
+    await clients.updateInstallation(rec.id, { status: 'deleted', bot_installed: false, error: null });
+    return { ok: true, forwardRevoked: true };
+  }
+
   async function processIntent(intentId) {
     const intent = await intents.get(intentId);
     if (!intent) return;
     if (intent.type === 'system_setup') {
       await setupSystem(intent);
+      return;
+    }
+    if (intent.type === 'bot_install') {
+      await installBot(intent);
+      return;
+    }
+    if (intent.type === 'data_wipe') {
+      const installed = intent.installation_id && clients
+        ? await clients.getInstallation(intent.installation_id)
+        : null;
+      const user = hubLogin(installed || { ssh_user: intent.ssh_user, admin_key_installed: false });
+      const run = await runner.run(intent.host, {
+        port: intent.port,
+        user,
+        command: 'sudo -n bash -s',
+        stdin: buildDataWipeScript(installed?.seat_user),
+        timeoutMs: 60000,
+      });
+      const ok = Boolean(run.ok && (run.stdout || '').includes('MSB_DATA_WIPED'));
+      await intents.setStatus(intent.id, ok ? 'done' : 'failed', {
+        error: ok ? null : 'data_wipe_failed',
+        host: intent.host,
+      });
+      return;
+    }
+    if (intent.type === 'server_recreate') {
+      const removed = await deleteServer(intent.installation_id);
+      if (!removed.ok) {
+        await intents.setStatus(intent.id, 'failed', { error: removed.error || 'server_delete_failed' });
+        return;
+      }
+      if (clients && intent.installation_id) {
+        await clients.updateInstallation(intent.installation_id, {
+          host: null,
+          provider_server_id: null,
+          status: 'creating',
+          error: null,
+        });
+      }
+      intent.type = 'system_setup';
+      intent.host = null;
+      intent.provider_server_id = null;
+      await intents.save(intent);
+      await setupSystem(intent);
+      return;
+    }
+    if (intent.type === 'backup_restore') {
+      const installed = intent.installation_id && clients
+        ? await clients.getInstallation(intent.installation_id)
+        : null;
+      const home = installed?.seat_user ? `/home/${installed.seat_user}` : '/home/client';
+      let script = '';
+      try {
+        script = buildBackupRestoreScript({
+          kind: intent.backup_kind,
+          storage: intent.backup_storage || 'local',
+          stamp: intent.backup_stamp,
+          home,
+        });
+      } catch {
+        await intents.setStatus(intent.id, 'failed', { error: 'bad_restore' });
+        return;
+      }
+      const run = await runner.run(intent.host, {
+        port: intent.port,
+        user: hubLogin(installed || { ssh_user: intent.ssh_user, admin_key_installed: false }),
+        command: 'sudo -n bash -s',
+        stdin: script,
+        timeoutMs: 120000,
+      });
+      const ok = Boolean(run.ok && (run.stdout || '').includes('MSB_BACKUP_RESTORED'));
+      await intents.setStatus(intent.id, ok ? 'done' : 'failed', {
+        error: ok ? null : 'backup_restore_failed',
+        host: intent.host,
+      });
+      return;
+    }
+    if (intent.type === 'bot_remove') {
+      const result = await removeBot(intent.installation_id);
+      await intents.setStatus(intent.id, result.ok ? 'done' : 'failed', {
+        error: result.ok ? null : result.error,
+        host: intent.host,
+      });
+      if (!result.ok && result.detail) await intents.appendLog(intent.id, result.detail);
+      return;
+    }
+    if (intent.type === 'server_delete') {
+      const result = await deleteServer(intent.installation_id);
+      await intents.setStatus(intent.id, result.ok ? 'done' : 'failed', {
+        error: result.ok ? null : result.error,
+        host: intent.host,
+      });
       return;
     }
     if (intent.type === 'ext_overlay' || intent.type === 'empty_bot') {
@@ -307,5 +788,29 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     await intents.setStatus(intent.id, 'failed', { error: 'unsupported_install' });
   }
 
-  return { start, enqueue, processIntent, getPublicKey, tick, dropAdminKey };
+  async function runAdmin(installation, { command, stdin = null, timeoutMs = 120000 } = {}) {
+    if (!runner || !command) return { ok: false, stderr: 'not_ready' };
+    if (!installation?.host) return { ok: false, stderr: 'no_host' };
+    return runner.run(installation.host, {
+      port: installation.port || 22,
+      user: hubLogin(installation),
+      command,
+      stdin,
+      timeoutMs,
+    });
+  }
+
+  return {
+    start,
+    enqueue,
+    processIntent,
+    getPublicKey,
+    tick,
+    dropAdminKey,
+    setBotToken,
+    setAdminId,
+    removeBot,
+    deleteServer,
+    runAdmin,
+  };
 }

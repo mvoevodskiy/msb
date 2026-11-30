@@ -1,0 +1,266 @@
+// Действия карточки установщика. Тот же воркер, что у бота: намерение или прямой вызов.
+// Вход: запись установки и действие сотрудника. Выход: состояние без токенов.
+// Проверка: tests/installer-actions.test.mjs.
+
+import { hubLogin } from '../ssh/admin-bootstrap.mjs';
+import { channelsFor } from '../channels/policy.mjs';
+import { backupRestoreRequest } from '../ssh/backup-restore.mjs';
+import { isTelegramBotToken } from '../store/clients.mjs';
+
+const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate']);
+
+function fail(code) {
+  return Object.assign(new Error(code), { code });
+}
+
+function cardOf(rec) {
+  return {
+    id: rec.id,
+    host: rec.host || null,
+    port: rec.port || 22,
+    sshUser: rec.ssh_user || 'root',
+    status: rec.status || '',
+    error: rec.error || null,
+    provider: rec.provider || null,
+    providerServerId: rec.provider_server_id || null,
+    adminTgUserId: rec.admin_tg_user_id || null,
+    adminKeyInstalled: rec.admin_key_installed === true,
+    seatUser: rec.seat_user || null,
+    origin: rec.origin || '',
+    channels: channelsFor('client'),
+  };
+}
+
+function sshUser(raw) {
+  const text = String(raw || '').trim();
+  const lowered = text.toLowerCase();
+  const username = text === '' || text === '-' || lowered === 'root' || lowered === 'по умолчанию' ? 'root' : text;
+  if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(username)) return null;
+  return username;
+}
+
+function hostOf(raw) {
+  let host = String(raw || '').trim();
+  let port = 22;
+  if (host.includes(':') && !host.includes('://')) {
+    const [name, extra] = host.split(':');
+    host = name;
+    port = Number(extra) || 22;
+  }
+  if (!host || /\s/.test(host)) return null;
+  return { host, port };
+}
+
+function adminId(raw) {
+  const owner = Number(String(raw || '').trim());
+  return Number.isSafeInteger(owner) && owner > 0 ? owner : 0;
+}
+
+export function createInstallerActions({ clients, intents, worker, secretBox, config }) {
+  function actorId() {
+    const id = Number(config.adminIds?.[0]);
+    if (!Number.isSafeInteger(id) || id <= 0) throw fail('no_admin');
+    return id;
+  }
+
+  async function need(installationId) {
+    const rec = await clients.getInstallation(String(installationId || ''));
+    if (!rec) throw fail('not_found');
+    return rec;
+  }
+
+  function needHost(rec) {
+    if (!rec.host) throw fail('no_host');
+  }
+
+  function needConfirm(action, input) {
+    const wipe = action === 'bot_reinstall' && input.reinstall === 'wipe';
+    if ((CONFIRM.has(action) || wipe) && input.confirm !== true) throw fail('confirm_required');
+  }
+
+  async function queue(rec, type, extra = {}) {
+    const intent = await intents.create({
+      type,
+      tg_user_id: actorId(),
+      host: rec.host || null,
+      port: rec.port || 22,
+      ssh_user: hubLogin(rec),
+      installation_id: rec.id,
+      ...extra,
+    });
+    if (worker?.enqueue) await worker.enqueue(intent.id);
+    return { intentId: intent.id, installation: cardOf(rec) };
+  }
+
+  return {
+    async list() {
+      return (await clients.listInstallations()).map(cardOf);
+    },
+
+    async run(input) {
+      const action = String(input?.action || '');
+      needConfirm(action, input || {});
+      if (action === 'status') return { installation: cardOf(await need(input.installationId)) };
+      if (action === 'system_reinstall') {
+        const rec = await need(input.installationId);
+        needHost(rec);
+        return queue(rec, 'system_setup');
+      }
+      if (action === 'bot_install' || (action === 'bot_reinstall' && input.reinstall === 'wipe')) {
+        const rec = await need(input.installationId);
+        needHost(rec);
+        if (!isTelegramBotToken(input.botToken)) throw fail('bad_token');
+        const owner = adminId(input.adminId);
+        if (!owner) throw fail('bad_admin');
+        secretBox.put(rec.id, String(input.botToken).trim());
+        return queue(rec, 'bot_install', {
+          admin_tg_user_id: owner,
+          reinstall: input.reinstall === 'wipe' ? 'wipe' : null,
+        });
+      }
+      if (action === 'bot_reinstall') {
+        const rec = await need(input.installationId);
+        needHost(rec);
+        if (input.reinstall !== 'keep') throw fail('bad_reinstall');
+        return queue(rec, 'bot_install', { reinstall: 'keep' });
+      }
+      if (action === 'change_token') {
+        const rec = await need(input.installationId);
+        if (!isTelegramBotToken(input.botToken)) throw fail('bad_token');
+        const result = await worker.setBotToken(rec.id, String(input.botToken).trim());
+        if (!result?.ok) throw fail(result?.error || 'bot_token_failed');
+        return { installation: cardOf(rec) };
+      }
+      if (action === 'change_admin') {
+        const rec = await need(input.installationId);
+        const owner = adminId(input.adminId);
+        if (!owner) throw fail('bad_admin');
+        const result = await worker.setAdminId(rec.id, owner);
+        if (!result?.ok) throw fail(result?.error || 'admin_failed');
+        const fresh = await clients.getInstallation(rec.id);
+        return { installation: cardOf(fresh || rec) };
+      }
+      if (action === 'bot_remove') {
+        const rec = await need(input.installationId);
+        needHost(rec);
+        return queue(rec, 'bot_remove');
+      }
+      if (action === 'server_delete') {
+        const rec = await need(input.installationId);
+        if (!rec.provider_server_id) throw fail('no_server');
+        return queue(rec, 'server_delete', { provider_server_id: rec.provider_server_id, ssh_user: rec.ssh_user || 'root' });
+      }
+      if (action === 'data_wipe') {
+        const rec = await need(input.installationId);
+        needHost(rec);
+        return queue(rec, 'data_wipe');
+      }
+      if (action === 'server_recreate') {
+        const rec = await need(input.installationId);
+        if (!rec.provider_server_id) throw fail('no_server');
+        return queue(rec, 'server_recreate', {
+          provider_server_id: rec.provider_server_id,
+          platform_account_id: rec.platform_account_id,
+        });
+      }
+      if (action === 'backup_restore') {
+        const spec = backupRestoreRequest(input);
+        if (!spec) throw fail('bad_restore');
+        const rec = await need(input.installationId);
+        needHost(rec);
+        return queue(rec, 'backup_restore', {
+          backup_kind: spec.kind,
+          backup_storage: spec.storage,
+          backup_stamp: spec.stamp,
+        });
+      }
+      if (action === 'drop_admin_key') {
+        const rec = await need(input.installationId);
+        const result = await worker.dropAdminKey(rec.id);
+        if (!result?.ok) throw fail(result?.error || 'drop_failed');
+        return { installation: cardOf(rec) };
+      }
+      if (action === 'hoster') return openHoster(input);
+      if (action === 'setup') return openSetup(input);
+      if (action === 'migrate') return openMigrate(input);
+      throw fail('bad_action');
+    },
+  };
+
+  async function openHoster(input) {
+    const provider = input.provider === 'netangels' || input.provider === 'hetzner' || input.provider === 'digitalocean'
+      ? input.provider
+      : '';
+    if (!provider) throw fail('bad_provider');
+    if (!isTelegramBotToken(input.botToken)) throw fail('bad_token');
+    const actor = actorId();
+    await clients.upsertFromTelegram({ id: actor });
+    let account;
+    try {
+      account = await clients.savePlatformToken(actor, { provider, token: input.platformToken });
+    } catch (err) {
+      throw fail(err.code || 'bad_platform_token');
+    }
+    const installation = await clients.createInstallation({
+      owner_tg_user_id: actor,
+      origin: 'hoster',
+      provider,
+      platform_account_id: account.id,
+      ssh_user: 'root',
+      status: 'creating',
+      name: String(input.name || '').trim().slice(0, 120) || null,
+    });
+    secretBox.put(installation.id, String(input.botToken).trim());
+    const queued = await queue(installation, 'system_setup', {
+      ssh_user: 'root',
+      platform_account_id: account.id,
+      host: null,
+    });
+    return queued;
+  }
+
+  async function openSetup(input) {
+    const where = hostOf(input.host);
+    if (!where) throw fail('bad_host');
+    const username = sshUser(input.sshUser);
+    if (!username) throw fail('bad_user');
+    const owner = adminId(input.ownerId);
+    if (!owner) throw fail('bad_admin');
+    if (!isTelegramBotToken(input.botToken)) throw fail('bad_token');
+    const installation = await clients.createInstallation({
+      owner_tg_user_id: owner,
+      origin: 'setup',
+      host: where.host,
+      port: Number(input.port) || where.port,
+      ssh_user: username,
+      status: 'creating',
+      shared: input.shared === true,
+      name: String(input.name || '').trim().slice(0, 120) || null,
+    });
+    secretBox.put(installation.id, String(input.botToken).trim());
+    return queue(installation, 'system_setup', { ssh_user: username, host: where.host, port: installation.port });
+  }
+
+  async function openMigrate(input) {
+    const where = hostOf(input.host);
+    if (!where) throw fail('bad_host');
+    const username = sshUser(input.sshUser);
+    if (!username) throw fail('bad_user');
+    const actor = actorId();
+    await clients.upsertFromTelegram({ id: actor });
+    const installation = await clients.createInstallation({
+      owner_tg_user_id: actor,
+      origin: 'iia_migration',
+      host: where.host,
+      port: Number(input.port) || where.port,
+      ssh_user: username,
+      status: 'creating',
+    });
+    return queue(installation, 'system_setup', {
+      ssh_user: username,
+      host: where.host,
+      port: installation.port,
+      migrate_from: 'iia',
+    });
+  }
+}

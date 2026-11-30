@@ -11,7 +11,53 @@
     <h1>MSB установщик</h1>
     <p class="lead">Доступ только по одноразовой ссылке из Telegram-бота.</p>
     <pre id="instruction" class="box hidden"></pre>
+    <section id="panel" class="hidden">
+      <h2>Создать сервер</h2>
+      <label>Площадка
+        <select id="provider">
+          <option value="hetzner">Hetzner</option>
+          <option value="netangels">NetAngels</option>
+        </select>
+      </label>
+      <label>Токен площадки
+        <input id="platform-token" type="password" autocomplete="off" />
+      </label>
+      <label>Токен Telegram-бота
+        <input id="bot-token" type="password" autocomplete="off" />
+      </label>
+      <div class="row">
+        <button id="btn-hoster" type="button">Создать сервер</button>
+      </div>
+
+      <h2>Уже существующий сервер</h2>
+      <label>Имя пользователя SSH
+        <input id="ssh-user" value="root" autocomplete="username" />
+      </label>
+      <p>Вставь этот скрипт на сервере под этим пользователем, затем укажи хост.</p>
+      <pre id="script" class="box"></pre>
+      <label>Хост
+        <input id="host" placeholder="203.0.113.10 или bot.example.com" />
+      </label>
+      <label>Порт SSH
+        <input id="port" type="number" value="22" />
+      </label>
+      <label>ID владельца в Telegram
+        <input id="owner-id" inputmode="numeric" autocomplete="off" />
+      </label>
+      <label>Токен Telegram-бота
+        <input id="setup-bot-token" type="password" autocomplete="off" />
+      </label>
+      <div class="row">
+        <button id="btn-setup" type="button">Настроить систему</button>
+        <button id="btn-migrate" type="button" class="secondary">Миграция IIA → MSB</button>
+      </div>
+    </section>
+    <section id="status" class="box hidden"></section>
     <p id="err" class="err"></p>
+    <nav class="links">
+      <a href="/offer">Оферта</a>
+      <a href="/privacy">Политика конфиденциальности</a>
+    </nav>
   </main>
   <script src="/app.js" type="module"></script>
 </body>

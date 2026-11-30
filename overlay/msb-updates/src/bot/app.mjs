@@ -2,6 +2,7 @@ import { Bot, InlineKeyboard } from 'grammy';
 import { isInstallerAdmin } from '../config.mjs';
 import { isTelegramBotToken, ownerLabel } from '../store/clients.mjs';
 import { buildAccessScript } from './access-script.mjs';
+import { hubLogin } from '../ssh/admin-bootstrap.mjs';
 
 export function createInstallerBot(ctx) {
   const { config, auth, intents, worker, clients, secretBox } = ctx;
@@ -65,8 +66,18 @@ export function createInstallerBot(ctx) {
   bot.callbackQuery('inst:hoster', async (ctx) => {
     if (!(await guard(ctx))) return;
     await ctx.answerCallbackQuery();
-    sessions.set(ctx.from.id, { step: 'await_hoster_token' });
-    await ctx.reply('Пришли токен Hetzner Cloud. Токен бота на этом шаге не нужен.');
+    const kb = new InlineKeyboard()
+      .text('Hetzner', 'inst:hoster:hetzner')
+      .text('NetAngels', 'inst:hoster:netangels');
+    await ctx.reply('Чья площадка? Токен будет только у этого пользователя.', { reply_markup: kb });
+  });
+
+  bot.callbackQuery(/^inst:hoster:(hetzner|netangels)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    sessions.set(ctx.from.id, { step: 'await_hoster_token', provider: ctx.match[1] });
+    const name = ctx.match[1] === 'netangels' ? 'NetAngels' : 'Hetzner Cloud';
+    await ctx.reply(`Пришли токен ${name}. Токен бота на этом шаге не нужен.`);
   });
 
   bot.callbackQuery('inst:setup', async (ctx) => {
@@ -105,13 +116,240 @@ export function createInstallerBot(ctx) {
   bot.callbackQuery('inst:list', async (ctx) => {
     if (!(await guard(ctx))) return;
     await ctx.answerCallbackQuery();
-    const list = await intents.listByUser(ctx.from.id, 10);
-    if (!list.length) {
-      await ctx.reply('Установок пока нет.', { reply_markup: mainKeyboard() });
+    await sendInstallationList(ctx);
+  });
+
+  bot.callbackQuery(/^inst:open:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec) {
+      await ctx.reply('Установка не найдена.');
       return;
     }
-    const lines = list.map((i) => `• ${i.id} — ${i.type} — ${i.status}${i.host ? ` @ ${i.host}` : ''}${i.ext_version ? ` ext=${i.ext_version}` : ''}`);
-    await ctx.reply(lines.join('\n'), { reply_markup: mainKeyboard() });
+    await ctx.reply(installationState(rec), { reply_markup: installationActions(rec.id) });
+  });
+
+  bot.callbackQuery(/^inst:status:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec) {
+      await ctx.reply('Установка не найдена.');
+      return;
+    }
+    await ctx.reply(installationState(rec), { reply_markup: installationActions(rec.id) });
+  });
+
+  bot.callbackQuery(/^inst:reinstall:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    const kb = new InlineKeyboard().text('Переустановить', `inst:reinstall-go:${rec.id}`);
+    await ctx.reply(`Переустановить ${rec.id} на ${rec.host}? Повторится настройка msb-admin и адрес обновлений.`, { reply_markup: kb });
+  });
+
+  bot.callbackQuery(/^inst:reinstall-go:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    const intent = await intents.create({
+      type: 'system_setup',
+      tg_user_id: ctx.from.id,
+      host: rec.host,
+      port: rec.port || 22,
+      ssh_user: hubLogin(rec),
+      installation_id: rec.id,
+    });
+    await worker.enqueue(intent.id);
+    await ctx.reply(`Переустановка ${rec.id} @ ${rec.host}.`);
+    watchSetup(ctx, intent.id);
+  });
+
+  bot.callbackQuery(/^inst:installbot:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    sessions.set(ctx.from.id, { step: 'await_install_token', installationId: rec.id });
+    await ctx.reply(`Токен Telegram-бота для ${rec.host}. Обязателен, на хабе не останется.`);
+  });
+
+  bot.callbackQuery(/^inst:rebot:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    const kb = new InlineKeyboard()
+      .text('С данными', `inst:rebot-keep:${rec.id}`)
+      .text('Без данных', `inst:rebot-wipe:${rec.id}`);
+    await ctx.reply(
+      `Переустановить бота на ${rec.host}? С данными останутся сессии, переписки и настройки. Без данных они удаляются. workspace и projects не трогаю.`,
+      { reply_markup: kb },
+    );
+  });
+
+  bot.callbackQuery(/^inst:rebot-keep:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    const intent = await intents.create({
+      type: 'bot_install',
+      tg_user_id: ctx.from.id,
+      host: rec.host,
+      port: rec.port || 22,
+      ssh_user: hubLogin(rec),
+      installation_id: rec.id,
+      reinstall: 'keep',
+    });
+    await worker.enqueue(intent.id);
+    await ctx.reply(`Переустанавливаю бота на ${rec.host}. Данные оставляю.`);
+    watchSetup(ctx, intent.id, 90);
+  });
+
+  bot.callbackQuery(/^inst:rebot-wipe:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    sessions.set(ctx.from.id, { step: 'await_install_token', installationId: rec.id, reinstall: 'wipe' });
+    await ctx.reply(`Данные бота на ${rec.host} будут удалены. Пришли токен Telegram-бота. На хабе он не останется.`);
+  });
+
+  bot.callbackQuery(/^inst:token:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    sessions.set(ctx.from.id, { step: 'await_change_token', installationId: rec.id });
+    await ctx.reply(`Новый токен бота для ${rec.host}. На хабе он не останется.`);
+  });
+
+  bot.callbackQuery(/^inst:admin:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    sessions.set(ctx.from.id, { step: 'await_change_admin', installationId: rec.id });
+    await ctx.reply('Новый ID админа. Число.', { reply_markup: selfKeyboard() });
+  });
+
+  bot.callbackQuery('inst:self', async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const session = sessions.get(ctx.from.id);
+    const raw = String(ctx.from.id);
+    if (session?.step === 'await_install_owner') {
+      await acceptInstallOwner(ctx, session, raw);
+      return;
+    }
+    if (session?.step === 'await_change_admin') {
+      await acceptChangeAdmin(ctx, session, raw);
+      return;
+    }
+    if (session?.step === 'await_setup_owner') {
+      await acceptSetupOwner(ctx, session, raw);
+    }
+  });
+
+  bot.callbackQuery(/^inst:rmbotask:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    const kb = new InlineKeyboard().text('Удалить бота', `inst:rmbot:${rec.id}`);
+    await ctx.reply(`Остановить всех ботов на ${rec.host} и убрать их данные? Сервер останется.`, { reply_markup: kb });
+  });
+
+  bot.callbackQuery(/^inst:rmbot:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.host) {
+      await ctx.reply('У сервера ещё нет адреса.');
+      return;
+    }
+    const intent = await intents.create({
+      type: 'bot_remove',
+      tg_user_id: ctx.from.id,
+      host: rec.host,
+      port: rec.port || 22,
+      ssh_user: hubLogin(rec),
+      installation_id: rec.id,
+    });
+    await worker.enqueue(intent.id);
+    await ctx.reply(`Снимаю бота на ${rec.host}.`);
+    watchSetup(ctx, intent.id, 12);
+  });
+
+  bot.callbackQuery(/^inst:rmsrvask:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.provider_server_id) {
+      await ctx.reply('У записи нет сервера хостера.');
+      return;
+    }
+    const kb = new InlineKeyboard().text('Удалить сервер', `inst:rmsrv:${rec.id}`);
+    await ctx.reply(`Удалить сервер ${rec.host || rec.provider_server_id} у хостера? Это не восстановить.`, { reply_markup: kb });
+  });
+
+  bot.callbackQuery(/^inst:rmsrv:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const rec = await clients.getInstallation(ctx.match[1]);
+    if (!rec?.provider_server_id) {
+      await ctx.reply('У записи нет сервера хостера.');
+      return;
+    }
+    const intent = await intents.create({
+      type: 'server_delete',
+      tg_user_id: ctx.from.id,
+      host: rec.host || null,
+      port: rec.port || 22,
+      installation_id: rec.id,
+      provider_server_id: rec.provider_server_id,
+    });
+    await worker.enqueue(intent.id);
+    await ctx.reply(`Удаляю сервер ${rec.host || rec.provider_server_id}.`);
+    watchSetup(ctx, intent.id, 18);
+  });
+
+  bot.callbackQuery(/^inst:dropask:(.+)$/, async (ctx) => {
+    if (!(await guard(ctx))) return;
+    await ctx.answerCallbackQuery();
+    const kb = new InlineKeyboard().text('Удалить ключ msb-admin', `inst:dropkey:${ctx.match[1]}`);
+    await ctx.reply(`Удалить ключ хаба у msb-admin на ${ctx.match[1]}?`, { reply_markup: kb });
   });
 
   bot.callbackQuery(/^inst:nobackup:(.+)$/, async (ctx) => {
@@ -174,6 +412,30 @@ export function createInstallerBot(ctx) {
       await acceptSetupUser(ctx, raw);
       return;
     }
+    if (s?.step === 'await_setup_owner') {
+      await acceptSetupOwner(ctx, s, raw);
+      return;
+    }
+    if (s?.step === 'await_setup_token') {
+      await acceptSetupToken(ctx, s, raw);
+      return;
+    }
+    if (s?.step === 'await_install_token') {
+      await acceptInstallToken(ctx, s, raw);
+      return;
+    }
+    if (s?.step === 'await_install_owner') {
+      await acceptInstallOwner(ctx, s, raw);
+      return;
+    }
+    if (s?.step === 'await_change_token') {
+      await acceptChangeToken(ctx, s, raw);
+      return;
+    }
+    if (s?.step === 'await_change_admin') {
+      await acceptChangeAdmin(ctx, s, raw);
+      return;
+    }
     if (s?.step === 'await_setup_host') {
       await acceptSetupHost(ctx, s, raw);
     }
@@ -191,6 +453,52 @@ export function createInstallerBot(ctx) {
     return { host, port };
   }
 
+  function installationActions(installationId) {
+    return new InlineKeyboard()
+      .text('Состояние', `inst:status:${installationId}`)
+      .text('Переустановка', `inst:reinstall:${installationId}`)
+      .row()
+      .text('Установить бота', `inst:installbot:${installationId}`)
+      .row()
+      .text('Переустановить бота', `inst:rebot:${installationId}`)
+      .row()
+      .text('Сменить токен', `inst:token:${installationId}`)
+      .text('Сменить ID', `inst:admin:${installationId}`)
+      .row()
+      .text('Удалить бота', `inst:rmbotask:${installationId}`)
+      .text('Удалить сервер', `inst:rmsrvask:${installationId}`)
+      .row()
+      .text('Снять ключ', `inst:dropask:${installationId}`);
+  }
+
+  function installationState(rec) {
+    const where = rec.host ? `${rec.host}:${rec.port || 22}` : 'без адреса';
+    return [
+      rec.id,
+      `Владелец: ${ownerLabel(rec)}`,
+      `Адрес: ${where}`,
+      `Вход: ${rec.ssh_user || 'root'}`,
+      `Админ бота: ${rec.admin_tg_user_id || 'не задан'}`,
+      `Статус: ${rec.status}${rec.error ? ` (${rec.error})` : ''}`,
+      `Откуда: ${rec.origin || ''}`,
+    ].join('\n');
+  }
+
+  async function sendInstallationList(ctx) {
+    const list = await clients.listInstallations();
+    if (!list.length) {
+      await ctx.reply('Установок пока нет.', { reply_markup: mainKeyboard() });
+      return;
+    }
+    const kb = new InlineKeyboard();
+    for (const item of list.slice(0, 10)) {
+      const label = `${item.host || item.id} · ${item.status}`.slice(0, 40);
+      kb.text(label, `inst:open:${item.id}`).row();
+    }
+    const extra = list.length > 10 ? `\nПоказаны 10 из ${list.length}.` : '';
+    await ctx.reply(`Выбери установку.${extra}`, { reply_markup: kb });
+  }
+
   async function sendClients(ctx) {
     const list = await clients.listInstallations();
     if (!list.length) {
@@ -204,9 +512,9 @@ export function createInstallerBot(ctx) {
     await ctx.reply(lines.join('\n'), { reply_markup: mainKeyboard() });
   }
 
-  function watchSetup(ctx, intentId) {
+  function watchSetup(ctx, intentId, rounds = 18) {
     (async () => {
-      for (let i = 0; i < 18; i += 1) {
+      for (let i = 0; i < rounds; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 10000));
         const cur = await intents.get(intentId);
         if (!cur) return;
@@ -223,6 +531,23 @@ export function createInstallerBot(ctx) {
           return;
         }
         if (cur.status !== 'done' && cur.status !== 'failed') continue;
+        if (cur.status === 'done' && cur.type === 'bot_remove') {
+          await ctx.reply(`Боты сняты с ${cur.host}. Сервер на месте.`);
+          return;
+        }
+        if (cur.status === 'done' && cur.type === 'server_delete') {
+          await ctx.reply(`Сервер удалён у хостера: ${cur.host || installation?.provider_server_id || intentId}.`);
+          return;
+        }
+        if (cur.status === 'done' && cur.type === 'bot_install') {
+          const data = cur.reinstall === 'keep'
+            ? ' Данные оставлены.'
+            : cur.reinstall === 'wipe'
+              ? ' Данные бота удалены.'
+              : '';
+          await ctx.reply(`Бот запущен: msb-bot@default на ${cur.host}.${data}`);
+          return;
+        }
         if (cur.status === 'done') {
           const backup = installation?.iia_backup
             ? `\nРезервная копия: ${installation.iia_backup}`
@@ -238,18 +563,29 @@ export function createInstallerBot(ctx) {
     })().catch(() => {});
   }
 
+  function sessionProvider(session) {
+    return session?.provider === 'netangels' || session?.provider === 'hetzner'
+      ? session.provider
+      : config.hoster.provider;
+  }
+
   async function acceptHosterToken(ctx, raw) {
     if (isTelegramBotToken(raw)) {
-      await ctx.reply('Это токен бота. Пришли токен Hetzner Cloud.');
+      await ctx.reply('Это токен бота. Пришли токен площадки.');
       return;
     }
+    const provider = sessionProvider(sessions.get(ctx.from.id));
     try {
       const client = await clients.upsertFromTelegram(ctx.from);
       const account = await clients.savePlatformToken(client.tg_user_id, {
-        provider: config.hoster.provider,
+        provider,
         token: raw,
       });
-      sessions.set(ctx.from.id, { step: 'await_bot_token', platformAccountId: account.id });
+      sessions.set(ctx.from.id, {
+        step: 'await_bot_token',
+        platformAccountId: account.id,
+        provider,
+      });
       await ctx.deleteMessage().catch(() => {});
       await ctx.reply('Токен площадки сохранён. Пришли токен Telegram-бота — на хабе он не останется.');
     } catch {
@@ -268,7 +604,7 @@ export function createInstallerBot(ctx) {
       owner_username: client.username,
       owner_name: client.name,
       origin: 'hoster',
-      provider: config.hoster.provider,
+      provider: session.provider || config.hoster.provider,
       platform_account_id: session.platformAccountId,
       ssh_user: 'root',
       status: 'creating',
@@ -336,12 +672,22 @@ export function createInstallerBot(ctx) {
       await ctx.reply('Пришли хост одной строкой.');
       return;
     }
+    if (session.migrateFrom !== 'iia') {
+      sessions.set(ctx.from.id, {
+        step: 'await_setup_owner',
+        username: session.username || 'root',
+        host,
+        port,
+      });
+      await ctx.reply('ID владельца в Telegram. Число, не имя.', { reply_markup: selfKeyboard() });
+      return;
+    }
     const client = await clients.upsertFromTelegram(ctx.from);
     const installation = await clients.createInstallation({
       owner_tg_user_id: client.tg_user_id,
       owner_username: client.username,
       owner_name: client.name,
-      origin: session.migrateFrom === 'iia' ? 'iia_migration' : 'setup',
+      origin: 'iia_migration',
       host,
       port,
       ssh_user: session.username || 'root',
@@ -354,12 +700,144 @@ export function createInstallerBot(ctx) {
       port,
       ssh_user: session.username || 'root',
       installation_id: installation.id,
-      migrate_from: session.migrateFrom === 'iia' ? 'iia' : null,
+      migrate_from: 'iia',
     });
     sessions.delete(ctx.from.id);
     await worker.enqueue(intent.id);
     await ctx.reply(
-      `Настройка ${installation.id} для ${ownerLabel(installation)} @ ${host}.`,
+      `${installation.reused ? 'Сервер уже есть.' : 'Настройка'} ${installation.id} для ${ownerLabel(installation)} @ ${host}.`,
+      { reply_markup: mainKeyboard() },
+    );
+    watchSetup(ctx, intent.id);
+  }
+
+  function selfKeyboard() {
+    return new InlineKeyboard().text('себе', 'inst:self');
+  }
+
+  function parseOwnerId(raw) {
+    const ownerId = Number(String(raw).trim());
+    return Number.isSafeInteger(ownerId) && ownerId > 0 ? ownerId : 0;
+  }
+
+  async function acceptInstallToken(ctx, session, raw) {
+    if (!isTelegramBotToken(raw)) {
+      await ctx.reply('Нужен токен Telegram-бота, вида 123456:AA....');
+      return;
+    }
+    const rec = await clients.getInstallation(session.installationId);
+    if (!rec?.host) {
+      sessions.delete(ctx.from.id);
+      await ctx.reply('Установка не найдена.');
+      return;
+    }
+    secretBox.put(rec.id, raw.trim());
+    await ctx.deleteMessage().catch(() => {});
+    sessions.set(ctx.from.id, { step: 'await_install_owner', installationId: rec.id });
+    await ctx.reply('ID пользователя в Telegram.', { reply_markup: selfKeyboard() });
+  }
+
+  async function acceptInstallOwner(ctx, session, raw) {
+    const ownerId = parseOwnerId(raw);
+    if (!ownerId) {
+      await ctx.reply('ID пользователя — целое число Telegram.', { reply_markup: selfKeyboard() });
+      return;
+    }
+    const rec = await clients.getInstallation(session.installationId);
+    if (!rec?.host) {
+      sessions.delete(ctx.from.id);
+      await ctx.reply('Установка не найдена.');
+      return;
+    }
+    if (!secretBox.peek(rec.id)) {
+      sessions.set(ctx.from.id, { step: 'await_install_token', installationId: rec.id });
+      await ctx.reply('Токен бота обязателен. Пришли его ещё раз.');
+      return;
+    }
+    const intent = await intents.create({
+      type: 'bot_install',
+      tg_user_id: ctx.from.id,
+      host: rec.host,
+      port: rec.port || 22,
+      ssh_user: hubLogin(rec),
+      installation_id: rec.id,
+      admin_tg_user_id: ownerId,
+      reinstall: session.reinstall === 'wipe' ? 'wipe' : null,
+    });
+    sessions.delete(ctx.from.id);
+    await worker.enqueue(intent.id);
+    await ctx.reply(`Ставлю бота на ${rec.host} для ${ownerId}. Это занимает несколько минут.`);
+    watchSetup(ctx, intent.id, 90);
+  }
+
+  async function acceptChangeToken(ctx, session, raw) {
+    if (!isTelegramBotToken(raw)) {
+      await ctx.reply('Нужен токен Telegram-бота, вида 123456:AA....');
+      return;
+    }
+    const token = raw.trim();
+    await ctx.deleteMessage().catch(() => {});
+    sessions.delete(ctx.from.id);
+    const result = await worker.setBotToken(session.installationId, token);
+    if (!result.ok) {
+      await ctx.reply(`Токен не записан (${result.error}).`);
+      return;
+    }
+    await ctx.reply('Токен бота записан на сервере. На хабе его нет.');
+  }
+
+  async function acceptChangeAdmin(ctx, session, raw) {
+    const ownerId = parseOwnerId(raw);
+    if (!ownerId) {
+      await ctx.reply('ID админа — целое число Telegram.', { reply_markup: selfKeyboard() });
+      return;
+    }
+    sessions.delete(ctx.from.id);
+    const result = await worker.setAdminId(session.installationId, ownerId);
+    if (!result.ok) {
+      await ctx.reply(`ID админа не записан (${result.error}).`);
+      return;
+    }
+    await ctx.reply(`ID админа на сервере: ${ownerId}.`);
+  }
+
+  async function acceptSetupOwner(ctx, session, raw) {
+    const ownerId = Number(raw.trim());
+    if (!Number.isSafeInteger(ownerId) || ownerId <= 0) {
+      await ctx.reply('ID владельца — целое число Telegram.');
+      return;
+    }
+    sessions.set(ctx.from.id, { ...session, step: 'await_setup_token', ownerId });
+    await ctx.reply('Пришли токен Telegram-бота. На хабе он не останется.');
+  }
+
+  async function acceptSetupToken(ctx, session, raw) {
+    if (!isTelegramBotToken(raw)) {
+      await ctx.reply('Нужен токен Telegram-бота, вида 123456:AA....');
+      return;
+    }
+    const installation = await clients.createInstallation({
+      owner_tg_user_id: session.ownerId,
+      origin: 'setup',
+      host: session.host,
+      port: session.port,
+      ssh_user: session.username || 'root',
+      status: 'creating',
+    });
+    secretBox.put(installation.id, raw.trim());
+    const intent = await intents.create({
+      type: 'system_setup',
+      tg_user_id: ctx.from.id,
+      host: session.host,
+      port: session.port,
+      ssh_user: session.username || 'root',
+      installation_id: installation.id,
+    });
+    await ctx.deleteMessage().catch(() => {});
+    sessions.delete(ctx.from.id);
+    await worker.enqueue(intent.id);
+    await ctx.reply(
+      `${installation.reused ? 'Сервер уже есть.' : 'Настройка'} ${installation.id} для ${ownerLabel(installation)} @ ${session.host}.`,
       { reply_markup: mainKeyboard() },
     );
     watchSetup(ctx, intent.id);

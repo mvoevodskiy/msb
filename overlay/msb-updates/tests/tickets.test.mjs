@@ -143,7 +143,12 @@ test('a confirmed reply is stored once and shown to the operator', async () => {
     text: 'сервер молчит',
     source: 'bot',
   });
-  const config = loadConfig({ CRM_PASSWORD: 'crm-secret-value', PUBLIC_BASE_URL: 'http://127.0.0.1' });
+  const config = loadConfig({
+    MSB_UPDATES_DATA: dir,
+    CRM_LOGIN: 'operator',
+    CRM_PASSWORD: 'crm-secret-value',
+    PUBLIC_BASE_URL: 'http://127.0.0.1',
+  });
   const server = createServer({
     config,
     clients,
@@ -160,7 +165,7 @@ test('a confirmed reply is stored once and shown to the operator', async () => {
     const logged = await fetch(`${base}/crm/login`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'password=crm-secret-value',
+      body: 'login=operator&password=crm-secret-value',
       redirect: 'manual',
     });
     const cookie = (logged.headers.get('set-cookie') || '').split(';')[0];
