@@ -25,6 +25,7 @@ import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
+import {topicRow} from '../sessions/topic.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
 import {prepareMcpLaunch} from '../mcp/launch.mjs';
@@ -62,6 +63,7 @@ export function supportsCodexAttachments(state, env = process.env) {
  * target → [Telegram installation](../telegram/install-markers.mjs).
  * владелец записи сессии → [result transaction](./session-result.mjs) / [state](../state.mjs),
  * [first-start token](../../shared/session-starts.mjs), [description ledger](../sessions/ledger.mjs).
+ * A dialogue topic resumes its own native id ([registry](../sessions/topic.mjs)), not the last General pointer.
  * Native Claude rejected resume uses the same launch and one new reservation.
  * Optional foreground steering (Codex/Claude/Cursor/Grok) → [steer support](./steer-support.mjs),
  * [control pipe](./steer-channel.mjs) or Claude stdin; fenced by captured provider/session/project.
@@ -87,6 +89,7 @@ export async function runAgentTurn({
   onIntroPendingLaunched,
   requireCodex = false,
   intervalShouldDefer,
+  topicThreadId,
   env = process.env,
 } = {}) {
   const aborted = () => ({ ok: false, error: 'aborted', text: 'Остановлено.' });
@@ -175,6 +178,13 @@ export async function runAgentTurn({
     };
   }
 
+  const topicThread = Number.isSafeInteger(topicThreadId) && topicThreadId > 1 ? topicThreadId : 0;
+  const boundTopic = topicThread ? topicRow(state, topicThread) : null;
+  const topicGeneration = boundTopic?.generation || 0;
+  if (boundTopic?.providerId) {
+    state = { ...state, extAuthBypass: boundTopic.providerId, activeProject: boundTopic.project ?? state.activeProject };
+  }
+  const resumeId = topicThread ? (boundTopic?.sessionId || undefined) : (state.ccSessionId || undefined);
   const cwd = await resolveProjectCwd(state, env, baseWorkspace);
   if (signal?.aborted) return aborted();
   const providerId = state.extAuthBypass || 'claude';
@@ -227,6 +237,11 @@ export async function runAgentTurn({
           if (signal?.aborted || !handle.active) return false;
           try {
             const current = (await loadState(env)).state;
+            if (topicThread) {
+              const row = topicRow(current, topicThread);
+              return Boolean(row) && (row.sessionId || undefined) === resumeId && (row.generation || 0) === topicGeneration
+                && !signal?.aborted && handle.active;
+            }
             return !signal?.aborted && handle.active && current.engine === state.engine &&
               current.extAuthBypass === state.extAuthBypass && current.ccSessionId === state.ccSessionId &&
               (current.sessionEpoch || 0) === (state.sessionEpoch || 0) && current.activeProject === state.activeProject;
@@ -281,9 +296,9 @@ export async function runAgentTurn({
     },
   });
 
-  let result = await launch(state.ccSessionId || undefined);
+  let result = await launch(resumeId);
   await usageTracking;
-  if (result.resumeRejected) {
+  if (result.resumeRejected && !topicThread) {
     const recovery = await beginClaudeResumeRecovery(state, env, signal);
     if (recovery) {
       state = recovery.state;
@@ -306,7 +321,10 @@ export async function runAgentTurn({
   const partialReply = codexPartial ? { context } : claudePartial ? { context: claudePartial.context } : null;
   result.context = partialReply ? null : context;
   if (result.sessionId && !result.resumeRejected) {
-    await updateState(s=>applySessionResult(s,{snapshot:state,reservation:firstSession,result,prompt,signal}),env);
+    await updateState(s=>applySessionResult(s,{snapshot:state,reservation:firstSession,result,prompt,signal,
+      ...(topicThread ? {topic:{threadId:topicThread,generation:topicGeneration,sessionId:resumeId,
+        providerId:state.extAuthBypass || 'claude',project:state.activeProject}} : {}),
+    }),env);
   }
 
   if (signal?.aborted || result.aborted) {

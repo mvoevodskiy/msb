@@ -9,8 +9,9 @@
  * [recovery](../../tests/claude-resume-recovery.test.mjs).
  */
 import {NO_STATE_WRITE,updateState} from '../state.mjs';
-import {claimFirstSession,completeFirstSession,isProviderSession,selectedSessionProvider} from '../../shared/session-starts.mjs';
+import {claimFirstSession,completeFirstSession,isProviderSession,releaseFirstSession,selectedSessionProvider} from '../../shared/session-starts.mjs';
 import {recordSessionMetadata} from '../sessions/ledger.mjs';
+import {bindTopicResult} from '../sessions/topic.mjs';
 
 function sameConversation(state, snapshot) {
   return state.ccSessionId === snapshot.ccSessionId &&
@@ -32,8 +33,34 @@ export async function beginClaudeResumeRecovery(snapshot, env, signal) {
   return reservation ? { state, reservation } : null;
 }
 
-export function applySessionResult(state,{snapshot,reservation,result,prompt,signal}) {
-  const provider=reservation?.provider || selectedSessionProvider(snapshot);
+export function applySessionResult(state,{snapshot,reservation,result,prompt,signal,topic}) {
+  const provider=reservation?.provider || topic?.providerId || selectedSessionProvider(snapshot);
+  if(topic?.threadId>1){
+    const ownsTopic=(!result.providerId || result.providerId===provider) && isProviderSession(result.sessionId,provider);
+    const returned=result.spawned===true && (result.sessionIdObserved===true
+      || (result.sessionId && result.sessionId===topic.sessionId && isProviderSession(topic.sessionId,provider)));
+    const recorded=ownsTopic && returned && recordSessionMetadata(state,{id:result.sessionId,
+      providerId:provider,project:topic.project || snapshot.activeProject,prompt});
+    const successful=!result.isError && !result.aborted && !signal?.aborted;
+    const row=state.privateTopics?.topics?.[topic.threadId];
+    if(!row || (row.generation||0)!==(topic.generation||0)){
+      if(reservation)releaseFirstSession(state,reservation);
+      result.context=null;
+      return recorded?state:NO_STATE_WRITE;
+    }
+    if(reservation){
+      if(successful && ownsTopic)completeFirstSession(state,reservation,result);
+      else releaseFirstSession(state,reservation);
+    }
+    if(!(successful && ownsTopic && bindTopicResult(state,{...topic,project:topic.project || snapshot.activeProject},result))){
+      result.context=null;
+      return recorded?state:NO_STATE_WRITE;
+    }
+    state.ccSessionId=result.sessionId;
+    state.lastCcUsage={...result.usage,...result.context,model:result.model,
+      sessionId:result.sessionId,updatedAt:new Date().toISOString()};
+    return state;
+  }
   const ownsResult=(!result.providerId || result.providerId===provider) && isProviderSession(result.sessionId,provider);
   // Old tE counted returned passes, including first error/abort and late results.
   // A carried known resume ID counts after launch; an early pre-spawn return does not.

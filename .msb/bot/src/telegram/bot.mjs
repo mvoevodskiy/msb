@@ -24,6 +24,8 @@ import { randomUUID } from 'node:crypto';
  * Paused timers retain [pending](../autonomy/legacy-timers.mjs) while the usual status runs;
  * [checks](../../tests/legacy-timer-dispatch.test.mjs) cover the queue, failed promotion and late status.
  * Final [reminder](./reminder-markers.mjs) and [owner pause](./pause-markers.mjs), then installation markers.
+ * Private topics, when `privateTopicPilot` is set, map one dialogue topic to one session.
+ * General is «Управление» ([topic menu](./topic-menu.mjs)); checks: [topic sessions](../../tests/topic-sessions.test.mjs).
  * Model skill markers → [processor](../skills/response-markers.mjs) before plan/delivery/history, never UI metadata.
  * Prepared skills views/chunks → [view delivery](./view-delivery.mjs), context reply retained.
  * Skills command read options/OC loading → [read presentation](./skills-read.mjs), native OC reader is injectable.
@@ -33,6 +35,10 @@ import { randomUUID } from 'node:crypto';
  * [attachments](../../tests/attachments.test.mjs), [media-markers](../../tests/media-markers.test.mjs).
  */
 import { Bot } from 'grammy';
+import { contextUsagePercent } from '../agent/context.mjs';
+import { compactDecision, messageThread, sessionTopicName, topicRow, topicsActive } from '../sessions/topic.mjs';
+import { topicMiddleware } from './topic-menu.mjs';
+import { appendTopicTranscript, readTopicTranscriptTail } from './topic-native.mjs';
 import { autoRetry } from '@grammyjs/auto-retry';
 import { presentationAwareRetry, presentationSignal } from './presentation-api.mjs';
 import { handleFormInput } from './forms.mjs';
@@ -72,7 +78,7 @@ import { createIntroPendingJournal } from '../agent/intro-pending.mjs';
 import { introductionPendingCurrent } from '../agent/intro-pending-scope.mjs';
 import { compactSession } from '../agent/compact.mjs';
 import { trySessionOperation } from '../agent/session-operation.mjs';
-import { hasClaudeAuth, loadState, updateState } from '../state.mjs';
+import { hasClaudeAuth, loadState, NO_STATE_WRITE, updateState } from '../state.mjs';
 import { addTask, tryParseScheduleMessage } from '../autonomy/store.mjs';
 import { admitLegacyTimerRuns } from '../autonomy/legacy-dispatch.mjs';
 import { cancelPendingLegacyTimerRuns, deferClaimedLegacyTimerRuns } from '../autonomy/legacy-timers.mjs';
@@ -299,6 +305,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     if (/^\/start(?:@[\w_]+)?(?:\s|$)/.test(ctx.message?.text || '')) pending.delete(ctx.chat?.id);
     return next();
   });
+  bot.use(topicMiddleware(bot.api, pending));
 
   bot.command('start', async (ctx) => {
     const state = await updateState((s, { exists }) => {
@@ -557,7 +564,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   bot.on('message:text', async (ctx) => {
     const text = ctx.message.text || '';
     const chatId = ctx.chat.id;
-    const entry = pending.read(chatId);
+    let dialogueTopic = false;
+    try { dialogueTopic = topicsActive((await loadState()).state) && messageThread(ctx) > 1; }
+    catch { /* ordinary forms stay available when the profile cannot be read */ }
+    const entry = dialogueTopic ? { kind: undefined, expired: false } : pending.read(chatId);
     if (entry.kind === BOOTSTRAP_SERVICE_INPUT && !bootstrapServiceOwnsInput(ctx, pending.payload(chatId))) {
       entry.kind = undefined;
     }
@@ -637,6 +647,38 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     inbox.push({ ctx, text, voice: false });
   });
 
+  async function rememberTopicExchange(ctx, thread, userText, assistantText, context) {
+    if (!thread || thread <= 1) return;
+    const percent = contextUsagePercent(context);
+    let decision = 'keep';
+    let renamed = '';
+    await updateState(current => {
+      if (!topicsActive(current)) return NO_STATE_WRITE;
+      const row = topicRow(current, thread);
+      if (!row) return NO_STATE_WRITE;
+      decision = compactDecision(Boolean(row.compactOffered), percent);
+      if (decision === 'clear') delete row.compactOffered;
+      else if (decision === 'offer') row.compactOffered = true;
+      if (row.placeholder && userText) {
+        const others = Object.values(current.privateTopics.topics).filter(item => item !== row).map(item => item.name);
+        renamed = sessionTopicName({ firstPrompt: userText }, others);
+        row.name = renamed;
+        delete row.placeholder;
+      }
+      if (decision === 'keep' && !renamed) return NO_STATE_WRITE;
+      return current;
+    });
+    await appendTopicTranscript(thread, userText, assistantText).catch(error => {
+      console.error('[msb/bot] topic transcript failed:', error.message);
+    });
+    if (renamed) {
+      await ctx.api.raw.editForumTopic({ chat_id: ctx.chat.id, message_thread_id: thread, name: renamed }).catch(() => {});
+    }
+    if (decision === 'offer') {
+      await ctx.reply(`Контекст заполнен на ${percent}%. /compact`, { message_thread_id: thread });
+    }
+  }
+
   async function executeCompact(ctx, turn, release) {
     const chatId = ctx.chat.id;
     const signal = turn.controller.signal;
@@ -660,8 +702,18 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     try {
       const { state } = await loadState();
       if (signal.aborted) return;
-      if (!state.ccSessionId && state.engine !== 'oc') {
-        await reply('Нет активной CC-сессии. Напиши что-нибудь сначала.');
+      const thread = messageThread(ctx);
+      const bound = topicsActive(state) && thread > 1 ? topicRow(state, thread) : null;
+      if (topicsActive(state) && thread > 1 && !bound?.sessionId) {
+        await reply('Нет активной сессии темы. Напиши что-нибудь сначала.');
+        return;
+      }
+      const compactState = bound?.sessionId
+        ? { ...state, ccSessionId: bound.sessionId, extAuthBypass: bound.providerId || state.extAuthBypass,
+            activeProject: bound.project ?? state.activeProject }
+        : state;
+      if (!compactState.ccSessionId && compactState.engine !== 'oc') {
+        await reply(bound ? 'Нет активной сессии темы. Напиши что-нибудь сначала.' : 'Нет активной CC-сессии. Напиши что-нибудь сначала.');
         return;
       }
       status = await reply('🗜️ Сжимаю контекст...', AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
@@ -677,12 +729,17 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       tick();
       typing = setInterval(tick, 4_000);
       typing.unref?.();
+      const generation = bound?.generation || 0;
       const isCurrent = async () => {
         const current = (await loadState()).state;
+        if (bound) {
+          const row = topicRow(current, thread);
+          return row?.sessionId === compactState.ccSessionId && (row.generation || 0) === generation;
+        }
         return current.ccSessionId === state.ccSessionId && current.engine === state.engine &&
           current.extAuthBypass === state.extAuthBypass && (current.sessionEpoch || 0) === (state.sessionEpoch || 0);
       };
-      const result = await compactSession(state, {
+      const result = await compactSession(compactState, {
         signal, isCurrent, compactProvider: bot[Symbol.for('msb.compactProvider')],
       });
       stopTyping();
@@ -691,6 +748,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       else if (result.aborted) await edit('Сессия или движок изменились; сжатие не запускалось.');
       else if (result.ok && result.compacted === false) await edit(result.text);
       else if (result.ok) {
+        if (bound) await updateState(current => {
+          const row = topicRow(current, thread);
+          if (!row?.compactOffered) return NO_STATE_WRITE;
+          delete row.compactOffered;
+          return current;
+        });
         await edit(await isCurrent() ? '🗜️ Контекст успешно сжат. Жду команду.' : '🗜️ Контекст прежней сессии успешно сжат.');
       } else await edit(`Не получилось сжать: ${result.error || 'действие не подтверждено'}`);
     } catch {
@@ -826,6 +889,29 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         ({ state } = await loadState());
         signal.throwIfAborted();
       }
+      let topicThreadId;
+      if (topicsActive(state) && thread > 1) {
+        const row = topicRow(state, thread);
+        if (!row) {
+          outcome = 'error';
+          await ctx.reply('Тема не привязана к сессии. Открой /sessions в Управлении.',
+            { message_thread_id: thread });
+          return;
+        }
+        topicThreadId = thread;
+        if (!row.sessionId && row.transcriptPending) {
+          const tail = await readTopicTranscriptTail(thread).catch(() => '');
+          if (tail) {
+            turnPrompt = `Продолжаем прежний диалог. Нативная сессия уже недоступна, ниже сохранённый текст.\n\n${tail}\n\nНовое сообщение:\n${turnPrompt}`;
+          }
+          await updateState(current => {
+            const saved = topicRow(current, thread);
+            if (!saved?.transcriptPending) return NO_STATE_WRITE;
+            delete saved.transcriptPending;
+            return current;
+          });
+        }
+      }
       const paused = Boolean(state.costPaused || entry.forceSpendPaused);
       if (paused && entry.admittedLegacyRuns?.length) {
         await deferClaimedLegacyTimerRuns(entry.admittedLegacyRuns, { signal });
@@ -845,6 +931,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (!paused) providerStarted = true;
       turn.history = history;
       let out = paused ? { ok: false, text: SPEND_PAUSED } : await runTurn({ prompt: turnPrompt, signal,
+        ...(topicThreadId ? { topicThreadId } : {}),
         ...(!entry.isAutoTurn && !entry.scheduled ? { onSteerReady: handle => {
           if (running.get(chatId) !== turn || (handle && (turn.completed || signal.aborted))) return;
           turn.steer = handle;
@@ -941,6 +1028,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
           await sendMediaQueue(ctx.api, chatId, media.items, { threadId: thread, cwd: out.cwd });
         }
       }
+      if (delivered && thread > 1) await rememberTopicExchange(ctx, thread, text, deliveredText, telemetry.context);
       if (out.bootstrapComplete) await deliverBootstrapServices(ctx);
     } catch (err) {
       await progress?.stop();
