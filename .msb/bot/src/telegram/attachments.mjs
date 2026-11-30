@@ -470,6 +470,7 @@ export function createAttachmentAlbums({ onReady, now = Date.now, setTimer = set
   }
 
   function addPiece(map, groupId, piece, kind) {
+    groupId = [piece.ctx.chat?.id, piece.ctx.message?.message_thread_id || 1, groupId].join(':');
     let entry = map.get(groupId);
     const referent = buildReplyContext(piece.ctx.message, piece.ctx.me?.id);
     const updateId = piece.ctx.update?.update_id;
@@ -493,11 +494,16 @@ export function createAttachmentAlbums({ onReady, now = Date.now, setTimer = set
     addPhoto: (groupId, piece) => addPiece(albums, groupId, piece, 'photos'),
     addVideo: (groupId, piece) => addPiece(albums, groupId, piece, 'videos'),
     addDocument: (groupId, piece) => addPiece(docs, groupId, piece, 'docs'),
-    clear() {
-      const entries = [...albums.values(), ...docs.values()];
-      for (const entry of entries) clearTimer(entry.timer);
-      albums.clear();
-      docs.clear();
+    clear(matches = () => true) {
+      const entries = [];
+      for (const map of [albums, docs]) {
+        for (const [id, entry] of map) {
+          if (!matches(entry)) continue;
+          clearTimer(entry.timer);
+          map.delete(id);
+          entries.push(entry);
+        }
+      }
       return entries;
     },
   };

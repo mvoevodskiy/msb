@@ -1,9 +1,11 @@
 import { beginCommandRender, runCallbackScope, trackCallbackTask, callbackTransportSignal, openCallbackRenders, stopCallbackRenders, cancelCallbackRenders, drainCallbackTasks } from '../../shared/callback-renders.mjs';
 import {resetCliConversation} from '../sessions/selection.mjs';
+import { readPrivateTopicSessionId } from '../sessions/private-topic.mjs';
 import { randomUUID } from 'node:crypto';
 /**
- * createBot собирает входящие Telegram события и lifecycle хода; UI не хранит
- * provider session отдельно. Вход: [main](../main.mjs), owner → [auth](./auth.mjs).
+ * createBot собирает входящие Telegram события и lifecycle хода. Личные темы
+ * подключает [меню](./private-topic-menu.mjs), нативные сессии выбирает агент.
+ * Вход: [main](../main.mjs), owner → [auth](./auth.mjs).
  * Текст/voice/вложения и [таймер](../autonomy/legacy-dispatch.mjs) → [inbox](./inbox.mjs) → executeTurn → [agent](../agent/turn.mjs).
  * Владелец ожидающей поправки → [steer action](./steer-action.mjs), голос → [steer voice](./steer-voice.mjs);
  * срок жизни кнопки и гонки → [Telegram steer checks](../../tests/steer-telegram.test.mjs).
@@ -79,6 +81,8 @@ import { cancelPendingLegacyTimerRuns, deferClaimedLegacyTimerRuns } from '../au
 import { adminGuard, hasCodexSetup, isAdmin, isSetupMode } from './auth.mjs';
 import { HELP_CC, HELP_OC, commandsForEngine } from './commands.mjs';
 import { handleCallback } from './router.mjs';
+import { privateTopicMenu } from './private-topic-menu.mjs';
+import { isOwnerPrivate, messageThread } from './private-topics.mjs';
 import { costScreen, hubScreen, monitorScreen, setupScreen, settingsScreen } from './screens.mjs';
 import { SPEND_PAUSED } from '../billing/owner-spend.mjs';
 import { createEngineSleep } from '../engines/sleep.mjs';
@@ -108,7 +112,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     status: showInboxStatus,
     cancel: cancelInboxEntry,
     run: (entry) => {
-      const turn = { controller: new AbortController(), completed: false, done: null,
+      const turn = { controller: new AbortController(), completed: false, done: null, scheduled: Boolean(entry.scheduled),
         threadId: (entry.ctx.message || entry.ctx.callbackQuery?.message)?.message_thread_id || 1, steer: null };
       running.set(entry.ctx.chat.id, turn); unfinished.add(turn);
       let introReleased = false;
@@ -282,6 +286,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   };
 
   bot.use(adminGuard(cfg.adminId));
+  bot.use(privateTopicMenu(bot.api, pending));
   bot.use(async (ctx, next) => {
     const updateId = ctx.update?.update_id;
     if (Number.isSafeInteger(updateId)) {
@@ -316,7 +321,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
       return;
     }
-    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, ctx.message?.message_thread_id);
+    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id,
+      ctx.privateTopicProfile?.primaryThreadId === messageThread(ctx) ? undefined : ctx.message?.message_thread_id);
     if (await needsCodexIntroduction(state, scope)) {
       await ctx.reply(BOOTSTRAP_GREETING);
       return;
@@ -387,8 +393,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   });
 
 
-  function interruptActiveTurns() {
-    const turns = [...running.values()].filter(turn => !turn.completed);
+  function interruptActiveTurns(matches = () => true) {
+    const turns = [...running.values()].filter(turn => !turn.completed && matches(turn));
     for (const turn of turns) {
       if (!turn.controller.signal.aborted) turn.interruptedByUser = true;
       turn.controller.abort();
@@ -397,6 +403,19 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   }
 
   bot.command('stop', async (ctx) => {
+    if (ctx.privateTopicProfile?.primaryThreadId) {
+      const sameTopic = topicMatcher(ctx);
+      const matches = entry => entry.ctx.chat.id === ctx.chat.id && sameTopic(messageThread(entry.ctx)) && !entry.scheduled;
+      const queued = inbox.clear(matches);
+      const collecting = albums.clear(matches);
+      for (const entry of collecting) {
+        entry.cancelled = true;
+        cancelInboxEntry(entry).catch(() => {});
+      }
+      const stopped = interruptActiveTurns(turn => turn === running.get(ctx.chat.id) && !turn.scheduled && sameTopic(turn.threadId));
+      await ctx.reply(stopped || queued || collecting.length ? 'Моя остановочка ✋🏽⛔️' : 'В этой теме сейчас нечего останавливать.');
+      return;
+    }
     const epoch = ++stopEpoch;
     const collecting = albums.clear();
     for (const entry of collecting) {
@@ -456,7 +475,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       await ctx.reply('⏳ Сейчас идёт фоновый ход — повтори /compact, когда освобожусь.');
       return;
     }
-    const turn = { controller: new AbortController(), completed: false, done: null, compacting: true };
+    const turn = { controller: new AbortController(), completed: false, done: null, compacting: true, threadId: messageThread(ctx) };
     running.set(chatId, turn);
     unfinished.add(turn);
     turn.done = executeCompact(ctx, turn, release).catch((err) => {
@@ -493,7 +512,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   bot.command('status', async (ctx) => {
     const { state } = await loadState();
     const { statusScreen } = await import('./screens.mjs');
-    const view = await statusScreen(state, cfg);
+    const topic = ctx.privateTopicProfile?.topics?.[messageThread(ctx)];
+    const view = await statusScreen(topic && !topic.primary ? { ...state,
+      ccSessionId: await readPrivateTopicSessionId(state, { chatId: ctx.chat.id, threadId: messageThread(ctx) }),
+    } : state, cfg);
     await ctx.reply(view.text, { parse_mode: 'HTML' });
   });
 
@@ -577,7 +599,9 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     // Old reply-stop interrupts the current turn, but keeps collectors/FIFO.
     // Env/auth forms above keep priority; timezone input below remains pending.
     if (text.toLowerCase() === 'стоп' && ctx.message.reply_to_message) {
-      if (interruptActiveTurns()) await ctx.reply('Моя остановочка ✋🏽⛔️');
+      const sameTopic = topicMatcher(ctx);
+      if (interruptActiveTurns(turn => !ctx.privateTopicProfile?.primaryThreadId ||
+          (turn === running.get(ctx.chat.id) && !turn.scheduled && sameTopic(turn.threadId)))) await ctx.reply('Моя остановочка ✋🏽⛔️');
       return;
     }
     if (pend === 'timezone') {
@@ -618,7 +642,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
 
     if (stopping) return;
-    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, ctx.message?.message_thread_id);
+    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id,
+      ctx.privateTopicProfile?.primaryThreadId === messageThread(ctx) ? undefined : ctx.message?.message_thread_id);
     const prior = !ctx.message?.reply_to_message && !batchInput
       ? (await introJournal.list().catch(() => [])).find(record =>
         (record.status === 'prepared' || (record.status === 'started' && introOwned.has(record.id))) &&
@@ -810,8 +835,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         await deferClaimedLegacyTimerRuns(entry.admittedLegacyRuns, { signal });
         legacyDeferred = true;
       }
-      const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex'
-        ? codexBootstrapScope(chatId, reminderOwner, thread) : undefined;
+      const telegramTopic = !entry.scheduled && !entry.isAutoTurn && state.privateTopicPilot === true && isOwnerPrivate(ctx)
+        ? { chatId, threadId: thread || 1 } : undefined;
+      const primary = telegramTopic && state.privateTopics?.primaryThreadId === thread;
+      const secondary = telegramTopic && (thread || 1) > 1 && state.privateTopics && !primary;
+      const bootstrapScope = !secondary && !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex'
+        ? codexBootstrapScope(chatId, reminderOwner, primary ? undefined : thread) : undefined;
       const introPending = bootstrapScope ? entry.recovery || {
         id: randomUUID(), chatId, userId: reminderOwner, threadId: thread > 1 ? thread : null,
         incomingMessageId: ctx.message.message_id, statusId: status.message_id,
@@ -824,6 +853,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (!paused) providerStarted = true;
       turn.history = history;
       let out = paused ? { ok: false, text: SPEND_PAUSED } : await runTurn({ prompt: entry.prompt ?? text, signal,
+        ...(telegramTopic ? { telegramTopic } : {}),
         ...(!entry.isAutoTurn && !entry.scheduled ? { onSteerReady: handle => {
           if (running.get(chatId) !== turn || (handle && (turn.completed || signal.aborted))) return;
           turn.steer = handle;
@@ -971,7 +1001,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   // never injects a Telegram update, repeats STT or downloads an attachment.
   function recoveredContext(record) {
     const options = record.threadId > 1 ? { message_thread_id: record.threadId } : {};
-    return { chat: { id: record.chatId }, from: { id: record.userId },
+    return { chat: { id: record.chatId, ...(record.chatId === record.userId ? { type: 'private' } : {}) }, from: { id: record.userId },
       message: { message_id: record.incomingMessageId, ...(record.threadId > 1 ? options : {}) }, api: bot.api,
       reply: (text, extra = {}, signal) => bot.api.sendMessage(record.chatId, text, { ...options, ...extra }, signal) };
   }
@@ -1132,6 +1162,13 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     .catch((err) => console.error('[msb/bot] setMyCommands failed:', err.message));
 
   return bot;
+}
+
+function topicMatcher(ctx) {
+  const primary = ctx.privateTopicProfile?.primaryThreadId;
+  const canonical = id => id === primary ? 1 : (id || 1);
+  const current = canonical(messageThread(ctx));
+  return id => canonical(id) === current;
 }
 
 function escapeHtml(s) {

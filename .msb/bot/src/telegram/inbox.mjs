@@ -221,20 +221,24 @@ export function createInbox({ run, status, cancel, canRun = () => true, onError 
       kick();
     };
   }
-  function clear() {
-    if (steerReservation) {
+  function clear(matches = () => true) {
+    if (steerReservation && matches(steerReservation.entry)) {
       const reservation = steerReservation;
       steerReservation = undefined;
       reservation.controller.abort();
     }
-    const hadPending = queue.length > 0 || Boolean(active && !active.started);
-    if (active && !active.started) { active.cancelled = true; effect(() => cancel(active)); }
-    for (const entry of queue.splice(0)) {
+    const removed = queue.filter(matches);
+    const cancelActive = active && !active.started && matches(active);
+    if (cancelActive) { const entry = active; entry.cancelled = true; effect(() => cancel(entry)); }
+    for (const entry of removed) {
+      queue.splice(queue.indexOf(entry), 1);
       entry.cancelled = true; clearTimer(entry.timer);
+      if (entry.key && collectors.get(entry.key) === entry) collectors.delete(entry.key);
       if (entry.legacyRun) scheduledOccurrences.delete(occurrenceKey(entry.legacyRun));
       effect(() => cancel(entry));
     }
-    collectors.clear(); return hadPending;
+    kick();
+    return removed.length > 0 || Boolean(cancelActive);
   }
   return {
     push, reserveScheduled, kick, clear, steerCandidates, steerEntries, reserveForSteer,

@@ -1,0 +1,130 @@
+/**
+ * Real createBot middleware with a temporary profile and a fake Telegram API.
+ * No network, real accounts or real topic edits. Native resume is covered by
+ * [private-topic-sessions](./private-topic-sessions.test.mjs).
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture } from './helpers/menu-fixture.mjs';
+import { loadState, updateState } from '../src/state.mjs';
+import { createTopicManager } from '../src/telegram/private-topics.mjs';
+import { createPlanActions } from '../src/telegram/plan-actions.mjs';
+import { createInbox } from '../src/telegram/inbox.mjs';
+
+async function pilot(t, runTurn) {
+  const f = await fixture(t, runTurn);
+  await updateState(s => ({ ...s, chatId: 42, userId: 42, privateTopicPilot: true }));
+  const changes = [], creates = [];
+  let messageId = 0;
+  const api = f.bot.api;
+  api.getMe = async () => ({ username: 'PilotDemoBot', allows_users_to_create_topics: true });
+  api.raw = { setMySettings: async fields => { changes.push(fields); return true; } };
+  api.createForumTopic = async (_chat, name) => { creates.push(name); return { message_thread_id: 100 + creates.length }; };
+  const ctx = (id = 1) => ({ chat: { type: 'private', id: 42 }, from: { id: 42 }, message_id: ++messageId,
+    ...(id > 1 ? { message_thread_id: id, is_topic_message: true } : {}) });
+  const send = (text, threadId) => f.bot.handleUpdate({ message: { ...ctx(threadId), text } });
+  const click = (data, threadId) => f.bot.handleUpdate({ callback_query: { id: 'q', from: { id: 42 }, data, message: ctx(threadId) } });
+  return { ...f, api, changes, creates, send, click };
+}
+const setUp = async f => { await f.click('menu:newtask'); await f.send('Север'); await f.send('Юг'); };
+
+test('one ordinary chat until the second session is named; links survive reload and repeats', async t => {
+  const f = await pilot(t);
+  const before = (await loadState()).state.ccSessionId;
+  await f.send('/topics'); assert.match(f.messages.at(-1), /Пока здесь одна/);
+  await f.click('menu:newtask'); await f.send('Север');
+  assert.equal(f.changes.length, 0);
+  await f.send('Север'); assert.match(f.messages.at(-1), /другое название/);
+  await f.send('Юг');
+  assert.deepEqual(f.creates, ['Север', 'Юг']);
+  assert.deepEqual(f.changes, [{ has_topics_enabled: true, allows_users_to_create_topics: false, has_topic_sidebar: true }]);
+  const state = (await loadState()).state;
+  assert.equal(state.ccSessionId, before); assert.equal(state.privateTopics.primaryThreadId, 101);
+  assert.deepEqual(state.privateTopics.before, {has_topics_enabled:false,has_topic_sidebar:false,allows_users_to_create_topics:true});
+  await f.send('/sessions', 102);
+  const kb = f.messageOptions.at(-1).reply_markup.inline_keyboard;
+  assert.deepEqual(kb.slice(0,2), [[{text:'Север',url:'https://t.me/PilotDemoBot/101'}],[{text:'Юг',url:'https://t.me/PilotDemoBot/102'}]]);
+  assert.ok(!kb.flat().some(b=>b.callback_data==='topics:archive'));
+  await f.send('/sessions',101);
+  assert.ok(f.messageOptions.at(-1).reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='topics:archive'));
+  await f.click('menu:newtask',102); await f.send('юг',102);
+  assert.equal(f.creates.length,2);
+  await f.send('/newtask',101); await f.send('Запад',101);
+  assert.equal(f.creates.length,3); assert.equal((await loadState()).state.ccSessionId,before);
+});
+
+test('uncertain create cannot duplicate a Telegram topic and is repairable in the actual thread', async t => {
+  const f = await pilot(t);
+  let n = 0;
+  f.api.createForumTopic = async () => { if (++n === 2) throw Error('response lost'); return {message_thread_id:101}; };
+  await setUp(f);
+  assert.match(f.messages.at(-1), /мог создать/);
+  await f.click('topics:continue'); assert.equal(n,2);
+  await f.send('/topicbind Другая',102); assert.match(f.messages.at(-1),/не совпадают/);
+  await f.send('/topicbind Юг',102); assert.match(f.messages.at(-1),/привязана/);
+  await f.click('topics:continue');
+  const p=(await loadState()).state.privateTopics;
+  assert.equal(n,2); assert.equal(p.request,undefined); assert.equal(p.topics[102].name,'Юг');
+});
+
+test('a definite rejection can be retried after process restart without recreating the primary', async t => {
+  const f=await pilot(t);
+  const actual=f.api.createForumTopic;
+  f.api.createForumTopic=async (chat,name,...args)=>{
+    if (name==='Юг') throw Object.assign(Error('rejected'),{error_code:429});
+    return actual(chat,name,...args);
+  };
+  await setUp(f); assert.match(f.messages.at(-1),/429/);
+  f.api.createForumTopic=actual;
+  const p=await createTopicManager(f.api)(42,null,null);
+  assert.deepEqual(f.creates,['Север','Юг']); assert.equal(p.primaryThreadId,101);
+});
+
+test('wizard input, provider admission and stop stay in the selected topic', async t => {
+  let entered,resolveTurn,finished,signal;
+  const started=new Promise(r=>{entered=r;});
+  const gate=new Promise(r=>{resolveTurn=r;});
+  const done=new Promise(r=>{finished=r;});
+  const f=await pilot(t,async opts=>{signal=opts.signal;entered(opts);await gate;finished();return {ok:true,text:'готово'};});
+  t.after(()=>resolveTurn());
+  await setUp(f);await f.send('/newtask',101);
+  await f.send('Обычное поручение во второй беседе',102);
+  const opts=await started;assert.deepEqual(opts.telegramTopic,{chatId:42,threadId:102});
+  assert.equal(opts.bootstrapScope,undefined);
+  await f.send('Запад',101);assert.deepEqual(f.creates,['Север','Юг','Запад']);
+  await f.send('/stop',101);assert.equal(signal.aborted,false);
+  await f.send('/stop',102);assert.equal(signal.aborted,true);
+  resolveTurn();await done;
+  await f.send('Вход в неизвестной теме',999);assert.match(f.messages.at(-1),/ещё не привязана/);
+});
+
+test('a pending plan comment in each topic consumes only its own reply', async () => {
+  const calls=[];
+  const p=createPlanActions({enqueue:(ctx,text)=>calls.push([ctx.message.message_thread_id,text])});
+  const base={chat:{id:42},from:{id:42},reply:async()=>{},api:{editMessageReplyMarkup:async()=>{}}};
+  const click=thread=>p.callback({...base,callbackQuery:{data:'plan:comment',message:{message_id:thread,message_thread_id:thread}}});
+  const text=thread=>({...base,message:{message_thread_id:thread}});
+  await click(101);await click(102);assert.equal(await p.consumeComment(text(103),'x'),false);
+  assert.equal(await p.consumeComment(text(102),'юг'),true);assert.equal(await p.consumeComment(text(101),'север'),true);
+  assert.deepEqual(calls.map(c=>c[0]),[102,101]);
+});
+
+test('stopping one topic retains a forwarded batch in its sibling', async () => {
+  const timers = [], delivered = [];
+  let release;
+  const done = new Promise(resolve => { release = resolve; });
+  const inbox = createInbox({
+    run: async entry => { delivered.push(entry.items.map(item => item.text)); release(); },
+    status: async () => {}, cancel: async () => {},
+    setTimer(fn) { const timer = { fn, stopped: false }; timers.push(timer); return timer; },
+    clearTimer(timer) { if (timer) timer.stopped = true; },
+  });
+  const ctx = id => ({chat:{id:42}, message:{message_thread_id:id, forward_origin:{type:'user'}}});
+  inbox.push({ctx:ctx(101), text:'первая подборка'}); inbox.push({ctx:ctx(102), text:'вторая подборка'});
+  assert.ok(inbox.clear(entry => entry.ctx.message.message_thread_id === 101));
+  assert.equal(inbox.isCollecting(ctx(102)),true);
+  for (const timer of timers) if (!timer.stopped) timer.fn();
+  await done;
+  assert.deepEqual(delivered,[['вторая подборка']]);
+  await inbox.shutdown();
+});

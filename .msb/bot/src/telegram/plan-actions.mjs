@@ -20,6 +20,7 @@ async function removeKeyboard(ctx, messageId) {
 
 export function createPlanActions({ enqueue }) {
   const comments = new Map();
+  const ownerKey = ctx => [ctx.from?.id, ctx.chat?.id, (ctx.message || ctx.callbackQuery?.message)?.message_thread_id || 1].join(':');
   return {
     async callback(ctx) {
       const action = ctx.callbackQuery.data.slice('plan:'.length);
@@ -28,14 +29,15 @@ export function createPlanActions({ enqueue }) {
       if (Object.hasOwn(prompts, action)) enqueue(ctx, prompts[action]);
       else if (action === 'reject') await ctx.reply('✖️ Задача отменена. Напиши что изменить.', topicOptions(ctx));
       else if (action === 'comment') {
-        if (messageId) comments.set(ctx.from.id, { chatId: ctx.chat.id, messageId });
+        if (messageId) comments.set(ownerKey(ctx), { messageId });
         await ctx.reply('Напиши комментарий — агент учтёт его:', topicOptions(ctx));
       }
     },
     async consumeComment(ctx, text) {
-      const entry = comments.get(ctx.from?.id);
-      if (!entry || entry.chatId !== ctx.chat.id) return false;
-      comments.delete(ctx.from.id);
+      const key = ownerKey(ctx);
+      const entry = comments.get(key);
+      if (!entry) return false;
+      comments.delete(key);
       await removeKeyboard(ctx, entry.messageId);
       enqueue(ctx, `✖ Не согласен. Комментарий: ${text}`);
       return true;
