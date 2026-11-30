@@ -13,7 +13,9 @@ signal отмены и возвращает полный transcript; download/pr
 | Распознать, обработать ошибку/abort | `transcribeVoice` | [stt](../../tests/stt.test.mjs), [voice-lifecycle](../../tests/voice-lifecycle.test.mjs) |
 | Скачать Telegram file_id → bytes | [`downloadTelegramFile`](telegram-download.mjs) | [attachments](../../tests/attachments.test.mjs) |
 
-Приоритет настроек: process → per-bot `.env` → shared `<profile.root>/.env`.
+Ключ Deepgram и язык читаются из процесса и текущего бота. Дополнительный бот
+того же владельца может использовать настройки `bots/default/.env`. Общий
+`<profile.root>/.env` остаётся последним источником.
 Явно пустое значение не заменяется fallback-ключом. Заданный `STT_COMMAND`
 приоритетнее Deepgram; он запускается без shell с временным OGG и cleanup.
 Deepgram использует `nova-3`, `audio/ogg` (или переданный `contentType`),

@@ -9,12 +9,13 @@ import {mcpTemplate} from '../../shared/mcp-templates.mjs';
 import {codexManagedMcpName} from '../../shared/codex-mcp-name.mjs';
 import {NO_STATE_WRITE,updateState} from '../state.mjs';
 import {setEnvKey} from '../env/store.mjs';
+import {readOwnerServiceDefaults} from '../../shared/service-env.mjs';
 import profile from '../../shared/profile.cjs';
 import {botId,statePath} from '../paths.mjs';
 import {isCustomMcpName} from './install-protocol.mjs';
 import {createCustomMcpConfig,isCustomMcpRecord,readCustomMcpConfig,retireCustomMcpConfig} from './custom-config.mjs';
-import {selectedMcpProvider} from './catalog.mjs';
-import {recordNativeMcpRemoval} from './native-removal.mjs';
+import {mcpCatalog,selectedMcpProvider} from './catalog.mjs';
+import {recordNativeMcpRemoval,visibleNativeMcp} from './native-removal.mjs';
 import {nativeMcpScope} from '../../shared/mcp-native-scope.mjs';
 
 export const supportsManagedMcp=provider=>provider==='claude' || provider==='codex';
@@ -121,6 +122,30 @@ export async function enrollCustomMcp({name,config},target,{signal,replaceScope,
     throw error;
   }
   await retireCustomMcpConfig(previous,env);
+}
+
+export function nativeTemplateExists(catalog, state, provider, name, env = process.env) {
+  const nativeName = provider === 'codex' ? codexManagedMcpName(name, env) : name;
+  return (nativeName !== name && catalog.entries.some(row => row.name === nativeName)) ||
+    visibleNativeMcp(catalog, state).entries.some(row => row.name === name);
+}
+
+/** An explicit tap enrolls the known endpoint. The credential stays at its source. */
+export async function enableInheritedMcpTemplate({ name, provider, state, readProvider, signal, env = process.env }) {
+  const template = mcpTemplate(name);
+  if (!template || !supportsManagedMcp(provider) || state.managedMcp?.[provider]?.[name]) return false;
+  const defaults = await readOwnerServiceDefaults(env, [template.key]);
+  const token = defaults[template.key];
+  if (!token?.startsWith(template.prefix) || /\s/.test(token)) return false;
+  const catalog = await mcpCatalog(state, { env, readProvider, signal });
+  if (!catalog || signal?.aborted || nativeTemplateExists(catalog, state, provider, name, env)) return false;
+  let enrolled = false;
+  await updateState(current => {
+    if (signal?.aborted || selectedMcpProvider(current) !== provider || current.managedMcp?.[provider]?.[name]) return NO_STATE_WRITE;
+    enrolled = true;
+    return setRecord(current, provider, name, { template: name, key: template.key });
+  }, env);
+  return enrolled;
 }
 
 export async function enrollMcpTemplate({provider,name,value,env=process.env}) {

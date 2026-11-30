@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { botRoot, msbRoot } from '../paths.mjs';
+import { readOwnerServiceDefaults } from '../../shared/service-env.mjs';
 
 const KEYS = ['DEEPGRAM_API_KEY', 'STT_LANGUAGE', 'STT_COMMAND', 'STT_COMMAND_TIMEOUT_MS'];
 const LANGUAGE = /^([a-z]{2,3}(-[a-z0-9]{2,4})?|multi)$/;
@@ -37,9 +38,21 @@ async function readSettings(file) {
 export async function resolveSttConfig(env = process.env) {
   const values = new Map();
   for (const key of KEYS) if (env[key] !== undefined) values.set(key, String(env[key]).trim());
-  for (const file of [path.join(botRoot(env), '.env'), path.join(msbRoot(env), '.env')]) {
-    if (KEYS.every((key) => values.has(key))) break;
-    for (const [key, value] of await readSettings(file)) if (!values.has(key)) values.set(key, value.trim());
+  if (!KEYS.every(key => values.has(key))) {
+    for (const [key, value] of await readSettings(path.join(botRoot(env), '.env'))) {
+      if (!values.has(key)) values.set(key, value.trim());
+    }
+  }
+  if (!KEYS.every(key => values.has(key))) {
+    const shared = await readSettings(path.join(msbRoot(env), '.env'));
+    const localCommand = values.get('STT_COMMAND') ?? shared.get('STT_COMMAND');
+    if (!localCommand) {
+      const defaults = await readOwnerServiceDefaults(env, ['DEEPGRAM_API_KEY', 'STT_LANGUAGE']);
+      for (const key of ['DEEPGRAM_API_KEY', 'STT_LANGUAGE']) {
+        if (!values.has(key) && defaults[key]) values.set(key, defaults[key]);
+      }
+    }
+    for (const [key, value] of shared) if (!values.has(key)) values.set(key, value.trim());
   }
   const command = values.get('STT_COMMAND') || '';
   const apiKey = values.get('DEEPGRAM_API_KEY') || '';

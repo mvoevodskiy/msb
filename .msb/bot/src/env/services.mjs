@@ -1,11 +1,12 @@
 /**
  * Old MG labels/configuration metadata; no API health or backend availability claim.
- * Input: current env → key/label/status, never values. Deepgram lookup belongs to
- * [STT](../media/stt.mjs); all other rows describe process env presence only.
+ * Input: current and inherited service settings → key/label/status, never values.
+ * Deepgram lookup belongs to [STT](../media/stt.mjs).
  * Caller/renderer: [prompt](./prompt.mjs). [Contract](../../tests/reference/parity-env-services-contract.txt),
  * [checks](../../tests/env-services.test.mjs). Does not load values into process env.
  */
 import profile from '../../shared/profile.cjs';
+import {readOwnerServiceDefaults} from '../../shared/service-env.mjs';
 import {resolveSttConfig} from '../media/stt.mjs';
 
 // Old master00f081f, readableblob73aa9e7 lines9156–9245. Labels/hint flags,
@@ -34,6 +35,7 @@ const SERVICES=[
 export const ENV_SERVICE_KEYS=new Set(SERVICES.map(([key])=>key));
 
 export async function envServiceMetadata(env = process.env) {
+  const defaults = await readOwnerServiceDefaults(env);
   let deepgram;
   try {
     deepgram = (await resolveSttConfig(env)).apiKey ? 'configured' : 'unset';
@@ -42,7 +44,7 @@ export async function envServiceMetadata(env = process.env) {
   }
   return SERVICES.map(([key, label, hint]) => ({
     key, label, hint,
-    source: key === 'DEEPGRAM_API_KEY' ? 'настройках STT' : 'окружении процесса',
-    status: key === 'DEEPGRAM_API_KEY' ? deepgram : profile.envValue(env, key) ? 'configured' : 'unset',
+    source: key === 'DEEPGRAM_API_KEY' ? 'настройках STT' : defaults[key] ? 'общих настройках служб' : 'окружении процесса',
+    status: key === 'DEEPGRAM_API_KEY' ? deepgram : (profile.envValue(env, key) || defaults[key]) ? 'configured' : 'unset',
   }));
 }
