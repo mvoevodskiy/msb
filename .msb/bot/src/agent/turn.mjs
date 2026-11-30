@@ -25,6 +25,8 @@ import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
+import { privateTopicRoute, privateTopicTurnCurrent, releasePrivateTopicTurn,
+  reservePrivateTopicTurn, savePrivateTopicSession } from '../sessions/private-topic.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
 import {prepareMcpLaunch} from '../mcp/launch.mjs';
@@ -51,6 +53,7 @@ export function supportsCodexAttachments(state, env = process.env) {
  * Аргументы/stream/abort → [runClaudeTurn](./claude.mjs) → существующий PATH shim;
  * native dispatch → [provider runner](../../../../overlay/bot/ext/shim/run-turn.mjs).
  * Captured project cwd → [projects](../projects/paths.mjs); base context stays global.
+ * Foreground private-topic registration, reservation and native ID → [topic slot](../sessions/private-topic.mjs).
  * Контекст → [system prompt](./system-prompt.mjs), [Codex rollout](./context.mjs),
  * [Claude input and compact threshold](./claude-context.mjs).
  * Native Claude quota event → [account snapshot](./claude-quota.mjs), independent of the session result.
@@ -79,6 +82,7 @@ export async function runAgentTurn({
   checkSavedCodex,
   checkSavedCursor,
   bootstrapScope,
+  telegramTopic,
   introPending,
   introPendingCancelled,
   onIntroPendingClaimed,
@@ -89,12 +93,13 @@ export async function runAgentTurn({
 } = {}) {
   const aborted = () => ({ ok: false, error: 'aborted', text: 'Остановлено.' });
   if (signal?.aborted) return aborted();
+  const topicAddress = !autonomy && !isAutoTurn ? telegramTopic : undefined;
   let bootstrapComplete = false;
   let pendingId = introPending?.status === 'prepared' ? introPending.id : undefined;
   if (pendingId) { bootstrapComplete = true; requireCodex = true; }
   if (bootstrapScope && !autonomy && !isAutoTurn) {
     const introduction = await runCodexBootstrap({ scope: bootstrapScope, prompt, env, signal, onStatus,
-      pending: introPending, pendingCancelled: introPendingCancelled });
+      pending: introPending, pendingCancelled: introPendingCancelled, telegramTopic: topicAddress });
     if (introduction?.bootstrapHandoff) {
       // The already-prepared owner input belongs to Codex and must pass the
       // normal runner exactly once, with the same cancellation signal.
@@ -104,10 +109,23 @@ export async function runAgentTurn({
     } else if (introduction) return introduction;
   }
   let state, firstSession, baseWorkspace, contextNow, skillInstall, mcpInstall, mcp, pendingClaimed, pendingWait;
+  let topicTurn, topicError;
   let intervalDeferred = false;
   const isInterval = autonomy && typeof intervalShouldDefer === 'function';
   await updateState(async s => {
     state = { ...s };
+    const topicRoute = privateTopicRoute(s, topicAddress);
+    if (topicRoute === 'unknown') {
+      topicError = { ok: false, error: 'topic_unknown', text: 'Эта тема ещё не подключена к боту.' };
+      return NO_STATE_WRITE;
+    }
+    if (topicRoute === 'separate') {
+      if (!supportsCodexAttachments(state, env)) {
+        topicError = { ok: false, error: 'topic_provider', text: 'Для этой темы выбери Codex в основной беседе.' };
+        return NO_STATE_WRITE;
+      }
+      if (pendingId) return NO_STATE_WRITE; // A recovered introduction belongs to its original owner slot.
+    }
     if (isInterval) {
       if (s.costPaused || signal?.aborted || intervalShouldDefer() || await capturedCodexIsSleeping(state, env) ||
           signal?.aborted || intervalShouldDefer()) {
@@ -130,12 +148,17 @@ export async function runAgentTurn({
     if(!autonomy)mcpInstall=captureMcpInstallTarget(state,env);
     baseWorkspace = projectLocations(env).workspace;
     contextNow = Date.now();
+    if (topicRoute === 'separate' && !signal?.aborted) {
+      topicTurn = await reservePrivateTopicTurn(s, topicAddress, env, baseWorkspace);
+      return s;
+    }
     if (signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
     firstSession = claimFirstSession(s);
     return firstSession ? s : NO_STATE_WRITE;
   }, env);
   try {
   if (signal?.aborted) return aborted();
+  if (topicError) return topicError;
   if (intervalDeferred || (autonomy && typeof intervalShouldDefer === 'function' && intervalShouldDefer())) {
     return { ok: false, intervalDeferred: true };
   }
@@ -173,7 +196,7 @@ export async function runAgentTurn({
     };
   }
 
-  const cwd = await resolveProjectCwd(state, env, baseWorkspace);
+  const cwd = topicTurn?.cwd ?? await resolveProjectCwd(state, env, baseWorkspace);
   if (signal?.aborted) return aborted();
   const providerId = state.extAuthBypass || 'claude';
   const isCodex = providerId === 'codex';
@@ -203,6 +226,7 @@ export async function runAgentTurn({
   }
 
   const codexProfile = isCodex ? captureCodexProfile(env) : undefined;
+  if (topicTurn) codexProfile.CODEX_HOME = topicTurn.profileDir;
   let lastTool = '';
   let streamProvider = providerId, quotaWrite;
   const turnStartedAt = Date.now();
@@ -217,8 +241,10 @@ export async function runAgentTurn({
           if (signal?.aborted || !handle.active) return false;
           try {
             const current = (await loadState(env)).state;
-            return !signal?.aborted && handle.active && current.engine === state.engine &&
-              current.extAuthBypass === state.extAuthBypass && current.ccSessionId === state.ccSessionId &&
+            if (signal?.aborted || !handle.active || current.engine !== state.engine ||
+                current.extAuthBypass !== state.extAuthBypass) return false;
+            if (topicTurn) return privateTopicTurnCurrent(current, topicTurn);
+            return current.ccSessionId === state.ccSessionId &&
               (current.sessionEpoch || 0) === (state.sessionEpoch || 0) && current.activeProject === state.activeProject;
           } catch { return false; }
         },
@@ -232,6 +258,7 @@ export async function runAgentTurn({
     // menu changes the selected provider before the child process starts.
     providerId,
     codexProfile,
+    separateCodexTopic: Boolean(topicTurn),
     mcp,
     model,
     effort,
@@ -271,7 +298,7 @@ export async function runAgentTurn({
     },
   });
 
-  let result = await launch(state.ccSessionId || undefined);
+  let result = await launch(topicTurn ? topicTurn.sessionId : state.ccSessionId || undefined);
   await usageTracking;
   if (result.resumeRejected) {
     const recovery = await beginClaudeResumeRecovery(state, env, signal);
@@ -295,7 +322,17 @@ export async function runAgentTurn({
   }
   const partialReply = codexPartial ? { context } : claudePartial ? { context: claudePartial.context } : null;
   result.context = partialReply ? null : context;
-  if (result.sessionId && !result.resumeRejected) {
+  if (topicTurn) {
+    if (!result.isError && !result.aborted && !signal?.aborted) {
+      let saved;
+      await updateState(s => {
+        saved = !signal?.aborted && savePrivateTopicSession(s, topicTurn, result);
+        return saved ? s : NO_STATE_WRITE;
+      }, env);
+      if (!saved && !signal?.aborted) return { ok: false, error: 'topic_session_changed',
+        text: 'Ход завершился, но сохранить его сессию в этой теме не удалось. Проверь результат задачи перед повтором.' };
+    }
+  } else if (result.sessionId && !result.resumeRejected) {
     await updateState(s=>applySessionResult(s,{snapshot:state,reservation:firstSession,result,prompt,signal}),env);
   }
 
@@ -325,6 +362,7 @@ export async function runAgentTurn({
   };
   } finally {
     await mcp?.close?.();
+    if (topicTurn) await updateState(s => releasePrivateTopicTurn(s, topicTurn) ? s : NO_STATE_WRITE, env).catch(() => {});
     if (firstSession) await updateState(s => releaseFirstSession(s, firstSession) ? s : NO_STATE_WRITE, env).catch(() => {});
   }
 }

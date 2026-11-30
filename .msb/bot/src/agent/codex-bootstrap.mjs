@@ -13,6 +13,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { rememberCodexUsageSession } from '../sessions/codex-usage-sessions.mjs';
+import { privateTopicRoute } from '../sessions/private-topic.mjs';
 import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
 import { botRoot } from '../paths.mjs';
 import { parseIntroductionSummary, saveIntroductionSummary } from './intro-memory.mjs';
@@ -101,10 +102,10 @@ function saveEntry(state, scope, value) {
   return storeEntries(state, { ...entries(state), [scope]: value });
 }
 
-async function reserve({ scope, env, signal, pending, prompt, pendingCancelled }) {
+async function reserve({ scope, env, signal, pending, prompt, pendingCancelled, telegramTopic }) {
   let lease;
   await updateState(async state => {
-    if (signal?.aborted || !enabled(state, env)) return NO_STATE_WRITE;
+    if (signal?.aborted || !enabled(state, env) || privateTopicRoute(state, telegramTopic) !== 'ordinary') return NO_STATE_WRITE;
     const workspace = projectLocations(env).workspace;
     const previous = entries(state)[scope];
     const established = hasOrdinaryConversation(state);
@@ -237,8 +238,8 @@ async function complete({ scope, lease, sessionId, finish, summary, env, signal 
   return current && !failure && !signal?.aborted;
 }
 
-export async function runCodexBootstrap({ scope, prompt, env, signal, onStatus, pending, pendingCancelled, runner = runClaudeTurn }) {
-  const lease = await reserve({ scope, env, signal, pending, prompt, pendingCancelled });
+export async function runCodexBootstrap({ scope, prompt, env, signal, onStatus, pending, pendingCancelled, telegramTopic, runner = runClaudeTurn }) {
+  const lease = await reserve({ scope, env, signal, pending, prompt, pendingCancelled, telegramTopic });
   if (!lease) return null;
   if (lease.stale) return { ok: false, bootstrap: true, ...(pending ? { error: 'intro_pending_changed' } : {}),
     text: 'Контекст знакомства изменился.' };

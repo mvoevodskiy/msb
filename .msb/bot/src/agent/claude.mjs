@@ -53,6 +53,7 @@ function isolatedEnvironment(source) {
  * @property {string} [providerId]
  * @property {{ HOME: string, CODEX_HOME?: string }} [codexProfile] The profile used by [context](./context.mjs).
  * @property {boolean} [codexBootstrap] Keep the Codex ID outside the ordinary provider store.
+ * @property {boolean} [separateCodexTopic] The private Telegram topic owns its own Codex resume slot.
  * @property {boolean} [codexIntroSummary] Resume only for a read-only structured introduction summary.
  * @property {object} [mcp]
  * @property {string} [model]
@@ -201,6 +202,7 @@ export async function runClaudeTurn(opts) {
           MSB_TURN_PROVIDER: opts.providerId || undefined,
           MSB_CODEX_STEER_FD: steerEnabled ? '3' : undefined,
           MSB_CODEX_BOOTSTRAP: opts.codexBootstrap ? '1' : undefined,
+          MSB_CODEX_TOPIC_SESSION: opts.providerId === 'codex' && opts.separateCodexTopic ? '1' : undefined,
           MSB_CODEX_INTRO_SUMMARY: opts.codexIntroSummary ? '1' : undefined,
           MSB_CODEX_INTRO_SCHEMA: opts.codexIntroSummary
             ? fileURLToPath(new URL('./intro-summary.schema.json', import.meta.url)) : undefined,
