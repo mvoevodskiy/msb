@@ -74,9 +74,9 @@ export async function needsCodexIntroduction(state, scope, env = process.env) {
   return !await bootstrapWorkspaceReady(workspace, { introductionActive });
 }
 
-export function codexBootstrapScope(chatId, userId, threadId) {
+export function codexBootstrapScope(chatId, userId, threadId, primaryThreadId) {
   if (!Number.isSafeInteger(chatId) || !chatId || !Number.isSafeInteger(userId) || userId <= 0) return undefined;
-  const topic = Number.isSafeInteger(threadId) && threadId > 1 ? threadId : 0;
+  const topic = Number.isSafeInteger(threadId) && threadId > 1 && threadId !== primaryThreadId ? threadId : 0;
   return [chatId, userId, topic].join(':');
 }
 
@@ -151,15 +151,21 @@ async function reserve({ scope, env, signal, pending, prompt, pendingCancelled, 
       turns: turns + (finish ? 0 : 1), finish, sessionId, summary, token: randomUUID() };
     if (finish && pending) {
       const journal = createIntroPendingJournal(env);
+      // General and the named primary share the introduction key. The journal
+      // keeps the original Telegram destination so recovery can reply there.
+      const primaryThreadId = state.privateTopicPilot === true && state.privateTopics?.chatId === pending.chatId
+        ? state.privateTopics.primaryThreadId : undefined;
+      const logicalScope = codexBootstrapScope(pending.chatId, pending.userId, pending.threadId, primaryThreadId);
+      const originScope = codexBootstrapScope(pending.chatId, pending.userId, pending.threadId);
       const restored = pending.status === 'prepared' && typeof pending.workspace === 'string';
-      if (restored && (pending.scope !== scope || pending.workspace !== workspace ||
+      if (logicalScope !== scope || (restored && (pending.scope !== originScope || pending.workspace !== workspace ||
           pending.profileDir !== profileDir || pending.cwd !== cwd ||
           (pending.project || undefined) !== (capturedProject || undefined) || pending.epoch !== capturedEpoch ||
-          (pending.activeSessionId || null) !== (state.ccSessionId || null) || pending.prompt !== prompt)) {
+          (pending.activeSessionId || null) !== (state.ccSessionId || null) || pending.prompt !== prompt))) {
         lease = { stale: true };
         return NO_STATE_WRITE;
       }
-      const record = { id: pending.id, scope, prompt, chatId: pending.chatId, userId: pending.userId,
+      const record = { id: pending.id, scope: originScope, prompt, chatId: pending.chatId, userId: pending.userId,
         threadId: pending.threadId, incomingMessageId: pending.incomingMessageId, statusId: pending.statusId,
         updateId: pending.updateId, sourceUpdateIds: pending.sourceUpdateIds, requireCodex: pending.requireCodex,
         project: capturedProject || null, epoch: capturedEpoch, profileDir, workspace, cwd,

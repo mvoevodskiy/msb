@@ -321,8 +321,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
       return;
     }
-    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id,
-      ctx.privateTopicProfile?.primaryThreadId === messageThread(ctx) ? undefined : ctx.message?.message_thread_id);
+    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, messageThread(ctx), ctx.privateTopicProfile?.primaryThreadId);
     if (await needsCodexIntroduction(state, scope)) {
       await ctx.reply(BOOTSTRAP_GREETING);
       return;
@@ -458,7 +457,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   });
 
   bot.command('clear', async (ctx) => {
-    const bootstrapScope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, ctx.message?.message_thread_id);
+    const bootstrapScope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, messageThread(ctx), ctx.privateTopicProfile?.primaryThreadId);
     const state=await resetCliConversation(process.env, { bootstrapScope });
     await ctx.reply(state.engine==='oc'?'Начата новая беседа. Файлы и native-история сохранены.':'🧹 Контекст сброшен. Начинаем с чистого листа.');
   });
@@ -642,12 +641,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
 
     if (stopping) return;
-    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id,
-      ctx.privateTopicProfile?.primaryThreadId === messageThread(ctx) ? undefined : ctx.message?.message_thread_id);
+    const primaryThreadId = ctx.privateTopicProfile?.primaryThreadId;
+    const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, messageThread(ctx), primaryThreadId);
     const prior = !ctx.message?.reply_to_message && !batchInput
       ? (await introJournal.list().catch(() => [])).find(record =>
         (record.status === 'prepared' || (record.status === 'started' && introOwned.has(record.id))) &&
-        record.scope === scope && record.prompt === text)
+        codexBootstrapScope(record.chatId, record.userId, record.threadId, primaryThreadId) === scope && record.prompt === text)
       : undefined;
     const recovering = await recoverIntroPending().catch(() => {
       console.error('[msb/bot] introduction recovery unavailable'); return new Set();
@@ -837,10 +836,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       }
       const telegramTopic = !entry.scheduled && !entry.isAutoTurn && state.privateTopicPilot === true && isOwnerPrivate(ctx)
         ? { chatId, threadId: thread || 1 } : undefined;
-      const primary = telegramTopic && state.privateTopics?.primaryThreadId === thread;
-      const secondary = telegramTopic && (thread || 1) > 1 && state.privateTopics && !primary;
+      const privateProfile = telegramTopic && state.privateTopics?.chatId === chatId ? state.privateTopics : null;
+      const secondary = privateProfile && thread > 1 && thread !== privateProfile.primaryThreadId;
       const bootstrapScope = !secondary && !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex'
-        ? codexBootstrapScope(chatId, reminderOwner, primary ? undefined : thread) : undefined;
+        ? codexBootstrapScope(chatId, reminderOwner, thread, privateProfile?.primaryThreadId) : undefined;
       const introPending = bootstrapScope ? entry.recovery || {
         id: randomUUID(), chatId, userId: reminderOwner, threadId: thread > 1 ? thread : null,
         incomingMessageId: ctx.message.message_id, statusId: status.message_id,

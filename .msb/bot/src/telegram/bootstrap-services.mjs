@@ -61,8 +61,9 @@ function topic(ctx) {
   return id > 1 ? id : undefined;
 }
 
-function scopeOf(ctx) {
-  return codexBootstrapScope(ctx.chat?.id, ctx.from?.id, topic(ctx));
+function scopeOf(ctx, profile = ctx.privateTopicProfile) {
+  const primaryThreadId = profile?.chatId === ctx.chat?.id ? profile?.primaryThreadId : undefined;
+  return codexBootstrapScope(ctx.chat?.id, ctx.from?.id, topic(ctx), primaryThreadId);
 }
 
 function reply(ctx, { text, keyboard }) {
@@ -77,12 +78,12 @@ const sent = new Map();
 
 export async function deliverBootstrapServices(ctx) {
   const file = statePath();
-  const scope = scopeOf(ctx);
-  if (!scope || delivering.has(file)) return;
+  if (delivering.has(file)) return;
   delivering.add(file);
   try {
     const { state } = await loadState();
-    if (state.servicesSetupShown || state.codexServiceSetup?.scope !== scope ||
+    const scope = scopeOf(ctx, state.privateTopicPilot === true ? state.privateTopics ?? null : null);
+    if (!scope || state.servicesSetupShown || state.codexServiceSetup?.scope !== scope ||
         state.extAuthBypass !== 'codex' || state.engine === 'oc') return;
     if (sent.get(file) !== scope) {
       await reply(ctx, await serviceCard());

@@ -635,6 +635,20 @@ async function prepareNinth(f) {
     workspace: f.workspace, profileDir: f.profile, turns: 8, sessionId: 'ext:codex:' + introduction,
   } } });
 }
+
+async function enablePrivateTopicAliases() {
+  const { state } = await loadState();
+  await saveState({ ...state, chatId: 42, userId: 42, privateTopicPilot: true,
+    privateTopics: { chatId: 42, primaryThreadId: 101, topics: {
+      101: { name: 'Primary', primary: true }, 102: { name: 'Second' },
+    } } });
+}
+
+function sendPrivateText(f, text, threadId) {
+  return f.bot.handleUpdate({ message: { message_id: 3041, text, chat: { id: 42, type: 'private' },
+    from: { id: 42 }, ...(threadId ? { message_thread_id: threadId, is_topic_message: true } : {}) } });
+}
+
 async function assertOrdinaryAndCard(f, distinctive) {
   await waitFor(() => f.messages.some(text => text.includes('fixture native reply')));
   await waitFor(async () => (await loadState()).state.servicesSetupShown === true);
@@ -660,6 +674,31 @@ test('ninth Telegram text runs once through the ordinary native turn, footer and
   const text = 'Проверь уникальную девятую задачу А-984';
   await f.message(text);
   await assertOrdinaryAndCard(f, text);
+});
+
+test('ninth text from the named primary topic finishes the original introduction and replies there', async t => {
+  const f = await nativeFixture(t);
+  await prepareNinth(f);
+  await enablePrivateTopicAliases();
+  const text = 'Запрос при завершении знакомства в основной теме';
+  await sendPrivateText(f, text, 101);
+  await waitFor(() => f.messages.some(message => /fixture native reply|INTRO_PENDING_SCOPE_IDENTITY_MISMATCH/.test(message)));
+  assert.equal(f.messages.find(message => message.includes('INTRO_PENDING_SCOPE_IDENTITY_MISMATCH')), undefined);
+  await assertOrdinaryAndCard(f, text);
+  const reply = f.messages.findIndex(message => message.includes('fixture native reply'));
+  assert.equal(f.messageOptions[reply].message_thread_id, 101);
+  const services = f.messages.findIndex(message => message.startsWith('<b>Какие сервисы подключить?</b>'));
+  assert.equal(f.messageOptions[services].message_thread_id, 101);
+});
+
+test('clear in the named primary topic resets the General introduction only', async t => {
+  const f = await nativeFixture(t);
+  await prepareNinth(f);
+  await enablePrivateTopicAliases();
+  await sendPrivateText(f, '/clear', 102);
+  assert.ok((await loadState()).state.codexBootstrap[scope]);
+  await sendPrivateText(f, '/clear', 101);
+  assert.equal((await loadState()).state.codexBootstrap, undefined);
 });
 
 test('ninth Telegram document is downloaded once and its prepared content reaches the ordinary native turn', async t => {
@@ -711,13 +750,13 @@ test('/stop interrupts the ninth ordinary native turn after summary without repl
   assert.equal(f.messages.filter(text => text.startsWith('<b>Какие сервисы подключить?</b>')).length, 0);
 });
 
-async function stagedRecovery(f, {updateId = 2020, prompt = 'prepared owner request'} = {}) {
+async function stagedRecovery(f, {updateId = 2020, prompt = 'prepared owner request', threadId = null} = {}) {
   const {state} = await loadState();
   await saveState({...state, codexBootstrap:{[scope]:{
     workspace:f.workspace, profileDir:f.profile, turns:8, sessionId:'ext:codex:'+introduction,
   }}});
   const journal=createIntroPendingJournal();
-  const record={id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',scope,prompt,chatId:42,userId:42,threadId:null,
+  const record={id:'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',scope:threadId ? `42:42:${threadId}` : scope,prompt,chatId:42,userId:42,threadId,
     incomingMessageId:99,statusId:777,updateId,sourceUpdateIds:[updateId],requireCodex:true,
     project:'alpha',epoch:Number.isSafeInteger(state.sessionEpoch)?state.sessionEpoch:0,
     profileDir:f.profile,workspace:f.workspace,cwd:await fs.realpath(f.project),sessionId:'ext:codex:'+introduction};
@@ -738,6 +777,20 @@ test('restart recovers prepared ninth input without repeating document download 
   assert.match(calls[1].prompt,/prepared document content is already available/);
   assert.equal(calls.filter(call=>call.prompt.includes(prompt)).length,1);
   assert.equal(downloads,0);
+});
+
+test('General deduplicates a recovered handoff for the named primary topic', async t => {
+  const f = await nativeFixture(t);
+  await enablePrivateTopicAliases();
+  const prompt = 'До перезапуска запрос сохранён в основной теме';
+  const {journal} = await stagedRecovery(f, {prompt, threadId: 101});
+  await sendPrivateText(f, prompt);
+  await waitFor(() => f.messages.some(message => /fixture native reply|Контекст предыдущего запроса изменился/.test(message)));
+  assert.equal(f.messages.find(message => message.includes('Контекст предыдущего запроса изменился')), undefined);
+  await assertOrdinaryAndCard(f, prompt);
+  const reply = f.messages.findIndex(message => message.includes('fixture native reply'));
+  assert.equal(f.messageOptions[reply].message_thread_id, 101);
+  await waitFor(async () => (await journal.list()).length === 0);
 });
 
 test('restart never replays a started ninth input and reports the uncertain result', async t => {
