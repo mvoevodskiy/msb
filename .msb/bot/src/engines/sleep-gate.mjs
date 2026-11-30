@@ -17,8 +17,8 @@ export function createSleepGate({ pending, sleeping, notify, allowStop = async (
   async function middleware(ctx, next) {
     // A selected Codex already permits these stop inputs during sleep. Do not
     // wait on the marker transaction before interrupting its active turn.
-    if (isStopInput(ctx.message) && await allowStop()) return next();
-    if (!await sleeping()) return next();
+    if (isStopInput(ctx.message) && await allowStop(ctx)) return next();
+    if (!await sleeping(undefined, undefined, ctx)) return next();
     const data = ctx.callbackQuery?.data;
     const text = ctx.message?.text || '';
     if (typeof data === 'string' && (data.startsWith('eng:') || data.startsWith('settings:'))) return next();
@@ -36,7 +36,7 @@ export function createSleepGate({ pending, sleeping, notify, allowStop = async (
   }
 
   async function queued(entry, onCodexBlock) {
-    if (!await sleeping(undefined, onCodexBlock)) return false;
+    if (!await sleeping(undefined, onCodexBlock, entry.ctx, entry.transferThreadId)) return false;
     await entry.presentation?.catch(() => {});
     if (!entry.recovered && entry.status?.message_id) {
       await entry.ctx.api.deleteMessage(entry.ctx.chat.id, entry.status.message_id).catch(() => {});

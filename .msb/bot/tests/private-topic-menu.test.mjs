@@ -43,7 +43,7 @@ test('one ordinary chat until the second session is named; links survive reload 
   assert.deepEqual(state.privateTopics.before, {has_topics_enabled:false,has_topic_sidebar:false,allows_users_to_create_topics:true});
   await f.send('/sessions', 102);
   const kb = f.messageOptions.at(-1).reply_markup.inline_keyboard;
-  assert.deepEqual(kb.slice(0,2), [[{text:'Север',url:'https://t.me/PilotDemoBot/101'}],[{text:'Юг',url:'https://t.me/PilotDemoBot/102'}]]);
+  assert.deepEqual(kb.slice(0,2), [[{text:'Север · Codex',url:'https://t.me/PilotDemoBot/101'}],[{text:'Юг · Codex',url:'https://t.me/PilotDemoBot/102'}]]);
   assert.ok(!kb.flat().some(b=>b.callback_data==='topics:archive'));
   await f.send('/sessions',101);
   assert.ok(f.messageOptions.at(-1).reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='topics:archive'));
@@ -117,8 +117,8 @@ test('a group /start leaves the owner’s registered private topics isolated', a
   assert.equal(state.privateTopics.topics[102].codexSession, undefined);
   await f.send('/sessions', 102);
   assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard.slice(0, 2), [
-    [{ text: 'Север', url: 'https://t.me/PilotDemoBot/101' }],
-    [{ text: 'Юг', url: 'https://t.me/PilotDemoBot/102' }],
+    [{ text: 'Север · Codex', url: 'https://t.me/PilotDemoBot/101' }],
+    [{ text: 'Юг · Codex', url: 'https://t.me/PilotDemoBot/102' }],
   ]);
   await f.send('/newtask', 102);
   await f.send('Запад', 102);
@@ -126,6 +126,20 @@ test('a group /start leaves the owner’s registered private topics isolated', a
   assert.equal(state.privateTopics.topics[103].name, 'Запад');
   assert.equal(state.chatId, groupId);
   assert.equal(state.ccSessionId, ownerSession);
+});
+
+test('new topic pins provider and project chosen when the wizard starts', async t => {
+  const f = await pilot(t);
+  await updateState(s => ({ ...s, activeProject: 'work' }));
+  const primary = (await loadState()).state.ccSessionId;
+  await f.click('menu:newtask');
+  await f.send('Север');
+  await updateState(s => ({ ...s, activeProject: 'other', extAuthBypass: 'cursor', ccSessionId: undefined,
+    parkedCcSessions: { ...s.parkedCcSessions, codex: primary } }));
+  await f.send('Юг');
+  const { topics } = (await loadState()).state.privateTopics;
+  assert.deepEqual(topics[101].binding, { providerId: 'codex', project: 'work', sessionId: primary });
+  assert.deepEqual(topics[102].binding, { providerId: 'codex', project: 'work' });
 });
 
 test('General identifies the primary session while replies stay at their original Telegram destinations', async t => {

@@ -16,7 +16,7 @@ async function until(fn, label, timeout = 4000) {
 function gate() { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; }
 
 async function fixture(t, {
-  withSteer = true, holdVoice, holdPreview, holdQueuedReply, withoutStt = false, voiceFileFailure, loseSttResponse = false,
+  withSteer = true, holdVoice, holdPreview, holdQueuedReply, withoutStt = false, voiceFileFailure, loseSttResponse = false, privatePilot = false,
 } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-steer-telegram-'));
   const previous = { ...process.env }, originalFetch = globalThis.fetch;
@@ -54,7 +54,7 @@ async function fixture(t, {
     command(name, fn) { this.commands.set(name, fn); }
     on(name, fn) { for (const value of Array.isArray(name) ? name : [name]) this.handlers.set(value, fn); }
     async dispatch(kind, payload, user = 42) {
-      const ctx = { chat: { id: 42 }, from: { id: user }, me: { id: 99 }, api: this.api,
+      const ctx = { chat: { id: 42, ...(privatePilot ? {type:'private'} : {}) }, from: { id: user }, me: { id: 99 }, api: this.api,
         reply, answerCallbackQuery: async options => answers.push(options) };
       if (kind === 'callback') ctx.callbackQuery = payload;
       else ctx.message = payload;
@@ -100,7 +100,9 @@ async function fixture(t, {
       handle.active = false; if (withSteer) args.onSteerReady?.(null);
       return args.signal.aborted ? { ok: false, error: 'aborted', text: 'Остановлено.' } : { ok: true, text: 'fixture response' };
     } });
-  await saveState({ authMode: 'subscription', hasSubscriptionAuth: true, ccSessionId: 'saved-session', fixtureKeep: true });
+  await saveState({ authMode: 'subscription', hasSubscriptionAuth: true, ccSessionId: 'saved-session', fixtureKeep: true,
+    ...(privatePilot ? {chatId:42, userId:42, privateTopicPilot:true, engine:'cc', extAuthBypass:'codex',
+      privateTopics:{chatId:42, username:'FixtureBot', primaryThreadId:7, topics:{7:{name:'primary',primary:true},8:{name:'secondary'}}}} : {}) });
   const input = (text, user = 42, thread = 1) => harness.dispatch('text', { message_id: ++nextInput, date: 1, chat: { id: 42 }, from: { id: user }, text, message_thread_id: thread }, user);
   const voice = () => harness.dispatch('voice', { message_id: ++nextInput, date: 1, chat: { id: 42 }, from: { id: 42 }, voice: { file_id: 'voice-fixture', duration: 1 } });
   const callback = (id, token, user = 42, thread = 1) => harness.dispatch('callback', { id: 'callback-fixture', from: { id: user },
@@ -312,6 +314,28 @@ test('a plan callback in a topic offers steering only in that same topic', async
   await f.callback(same[0], token, 42, 7); assert.deepEqual(f.corrections, ['same topic']);
   f.holds[0].resolve();
 });
+
+for (const [origin, alias] of [[1, 7], [7, 1]]) {
+  test(`General and primary share steering ${origin} to ${alias}, separate topic stays queued`, async t => {
+    const f = await fixture(t, { privatePilot: true });
+    await f.input('active', 42, origin); await until(() => f.prompts.length === 1, 'primary turn started');
+    await f.input('separate correction', 42, 8);
+    await f.input('primary correction', 42, alias);
+    await until(() => [...f.rows.values()].filter(row => row.text === '⏳ в очереди').length === 2, 'both queued');
+    const rows = [...f.rows.entries()].filter(([, row]) => row.text === '⏳ в очереди');
+    const separate = rows.find(([, row]) => row.thread === 8), primary = rows.find(([, row]) => row.thread === alias);
+    assert.ok(separate && primary);
+    assert.ok(!separate[1].keyboard?.inline_keyboard?.some(buttons => buttons.some(button => button.callback_data?.startsWith('steer:'))));
+    const button = primary[1].keyboard?.inline_keyboard?.flat().find(item => item.callback_data?.startsWith('steer:'));
+    assert.ok(button); assert.match(button.text, /Учесть сейчас/);
+    await f.callback(primary[0], button.callback_data, 42, alias);
+    assert.deepEqual(f.corrections, ['primary correction']);
+    assert.deepEqual(f.prompts, ['active']);
+    f.holds[0].resolve();
+    await until(() => f.prompts.length === 2, 'separate queued turn starts');
+    assert.equal(f.prompts[1], 'separate correction'); f.holds[1].resolve();
+  });
+}
 
 for (const inputKind of ['text', 'voice']) {
   test(`accepted ${inputKind} is recorded on the actual active Telegram turn`, async t => {

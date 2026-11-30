@@ -277,9 +277,11 @@ export function finalizeParsed({ res, parsedOut, model, resumeRequested }) {
 
 export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, home = env.HOME || os.homedir(), onThreadStarted, onSteerReady, signal }) {
   const introSummary = env.MSB_CODEX_INTRO_SUMMARY === '1';
+  const topicSummary = env.MSB_SEPARATE_TOPIC === '1' && env.MSB_TOPIC_SUMMARY === '1';
   const envPath = { ...env, PATH: enrichPath(env, home) };
   let bin = findBin('codex', envPath);
   if (!bin) {
+    if (topicSummary) return { ok: false, text: 'Codex CLI не установлен.' };
     const ensured = await ensureProviderCli('codex', { env: envPath, home });
     if (!ensured.ok) return { ok: false, text: ensured.error || 'Codex CLI не установлен' };
     bin = ensured.bin;
@@ -298,7 +300,7 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
   // CODEX_HOME owns its transport and must not be edited by an ordinary turn.
   let httpProviderId = profile.resolveProfile(env, home).codexHttpProviderId;
   let forceHttp = auth.profileDir === codexHome(home);
-  if (forceHttp && !introSummary) {
+  if (forceHttp && !introSummary && !topicSummary) {
     try {
       const tr = await ensureCodexStableTransport(home, env);
       httpProviderId = tr.providerId;
@@ -313,7 +315,7 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
     }
   }
   // A private summary uses the existing profile as-is, without rewriting its transport.
-  if (introSummary) forceHttp = false;
+  if (introSummary || topicSummary) forceHttp = false;
 
   const nativeConfig = await readCodexNativeConfig(home, auth.profileDir);
   const preferred = await getSelectedModel('codex', env, home);
@@ -322,6 +324,7 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
   const effort = preferredEffort || resolveCodexEffort(nativeConfig);
 
   const { resumeId: resumeRequested } = resolveResumeId(parsed);
+  if (topicSummary && !resumeRequested) return {ok:false,text:'Codex: нет сессии темы для подведения итогов.'};
   if (introSummary && !resumeRequested) return {ok:false,text:'Codex: нет сессии знакомства для подведения итогов.'};
   let childEnv, mcpArgs, summaryArgs=null;
   if (introSummary) {
@@ -332,6 +335,18 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
     delete childEnv.MSB_TURN_MCP_REMOVE;
     delete childEnv.MSB_TURN_MCP_CUSTOM;
     mcpArgs=[]; summaryArgs=policy.args;
+  } else if (topicSummary) {
+    // Reuse the fail-closed resolved MCP policy; topic summaries do not need its output schema.
+    const policy = await prepareIntroductionSummary({command:bin,cwd,env:auth.env,schemaFile:cwd});
+    if (!policy.ok) return {ok:false,text:policy.error};
+    childEnv = {...auth.env};
+    delete childEnv.MSB_TURN_MCP_TEMPLATES;
+    delete childEnv.MSB_TURN_MCP_REMOVE;
+    delete childEnv.MSB_TURN_MCP_CUSTOM;
+    mcpArgs=[]; summaryArgs=[...policy.args];
+    const schemaIndex = summaryArgs.indexOf('--output-schema');
+    if (schemaIndex < 0) return {ok:false,text:'Codex: не удалось безопасно подготовить резюме темы.'};
+    summaryArgs.splice(schemaIndex, 2);
   } else {
     const prepared=await prepareCodexMcp(bin,cwd,auth.env,{signal});
     if(prepared.blocked)return {ok:false,text:'Codex: '+prepared.error};
@@ -355,7 +370,7 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
     };
     // The control channel exists only for ordinary foreground Codex turns.
     // Summaries and callers without one retain the existing exec route.
-    return typeof onSteerReady === 'function' && !introSummary
+    return typeof onSteerReady === 'function' && !introSummary && !topicSummary
       ? runCodexAppServerTurn({ ...options, onSteerReady, signal })
       : execOnce(options);
   };

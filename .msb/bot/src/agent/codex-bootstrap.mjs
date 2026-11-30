@@ -13,7 +13,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { rememberCodexUsageSession } from '../sessions/codex-usage-sessions.mjs';
-import { privateTopicRoute } from '../sessions/private-topic.mjs';
+import { privateTopicBinding, privateTopicEntry, privateTopicRoute } from '../sessions/private-topic.mjs';
 import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
 import { botRoot } from '../paths.mjs';
 import { parseIntroductionSummary, saveIntroductionSummary } from './intro-memory.mjs';
@@ -106,6 +106,8 @@ async function reserve({ scope, env, signal, pending, prompt, pendingCancelled, 
   let lease;
   await updateState(async state => {
     if (signal?.aborted || !enabled(state, env) || privateTopicRoute(state, telegramTopic) !== 'ordinary') return NO_STATE_WRITE;
+    const binding = privateTopicBinding(state,privateTopicEntry(state,telegramTopic));
+    if (binding && binding.providerId !== 'codex') return NO_STATE_WRITE;
     const workspace = projectLocations(env).workspace;
     const previous = entries(state)[scope];
     const established = hasOrdinaryConversation(state);

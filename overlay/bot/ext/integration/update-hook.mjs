@@ -22,6 +22,8 @@ import { runSavedCodexPrompt, savedCodexPromptReady } from '../adapters/saved-co
 import { createSavedCodexQuotaReader } from '../adapters/saved-codex-quota.mjs';
 import { runSavedCursorPrompt, savedCursorPromptReady } from '../adapters/saved-cursor.mjs';
 import { clearPendingAuth, getPendingAuth } from '../auth.mjs';
+import { getSelectedModel } from '../store.mjs';
+import { readOpenaiCompatConfig } from '../openai-compat.mjs';
 import { clearPendingLocalIp, getPendingLocalIp } from '../local-ssh.mjs';
 import { runLocalExtCallback } from '../local-ext.mjs';
 import { handleCallback } from './callbacks.mjs';
@@ -34,6 +36,8 @@ export function installUpdateHook(BotClass, env = process.env) {
   registerCompactProvider(BotClass, env);
   registerSkillsProvider(BotClass, env);
   registerMcpProvider(BotClass, env);
+  BotClass.prototype[Symbol.for('msb.topicModel')] = async provider =>
+    await getSelectedModel(provider) || (provider === 'openai' ? (await readOpenaiCompatConfig()).model : null);
   BotClass.prototype[Symbol.for('msb.savedCodexPrompt')] = runSavedCodexPrompt;
   BotClass.prototype[Symbol.for('msb.savedCodexPromptReady')] = savedCodexPromptReady;
   BotClass.prototype[Symbol.for('msb.createSavedCodexQuotaReader')] = createSavedCodexQuotaReader;

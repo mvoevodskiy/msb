@@ -5,6 +5,7 @@
  */
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { singleRequestSignal } from './presentation-api.mjs';
+import { primaryProviderSession, topicProviderLabel } from '../sessions/private-topic.mjs';
 
 const settingsKeys = ['has_topics_enabled', 'has_topic_sidebar', 'allows_users_to_create_topics'];
 const requestSignal = () => singleRequestSignal(AbortSignal.timeout(15_000));
@@ -49,11 +50,15 @@ export function topicLink(profile, id) {
   return { text: name, url: `https://t.me/${profile.username}/${threadId}` };
 }
 
-export function topicLinks(profile, showArchive = false) {
+export function topicLinks(profile, showArchive = false, { showProvider = false } = {}) {
   const rows = [];
   for (const id of Object.keys(profile?.topics || {})) {
     const link = topicLink(profile, id);
-    if (link) rows.push([link]);
+    if (link) {
+      const binding = profile.topics[id].binding;
+      const text = showProvider ? link.text + ' · ' + topicProviderLabel(binding?.providerId || 'codex', binding?.model) : link.text;
+      rows.push([{ ...link, text }]);
+    }
   }
   rows.push([{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }]);
   if (showArchive) rows.push([{ text: 'Архив сессий', callback_data: 'topics:archive' }]);
@@ -68,7 +73,8 @@ export async function bindPendingTopic(chatId, id, name) {
     if (!p) return false;
     if (p.topics[id]) { accepted = sameName(p.topics[id].name, name); return false; }
     if (!p.pending || !sameName(p.pending.name, name) || byName(p, name)) return false;
-    p.topics[id] = { name: p.pending.name };
+    const { binding, familyId } = p.pending;
+    p.topics[id] = { name: p.pending.name, ...(binding ? { binding } : {}), ...(familyId ? { familyId } : {}) };
     if (p.pending.primary) { p.topics[id].primary = true; p.primaryThreadId = id; }
     delete p.pending;
     accepted = true;
@@ -80,7 +86,9 @@ async function createOne(api, chatId, name, primary) {
   const reserved = await write(chatId, (_state, p) => {
     if (byName(p, name)) return false;
     if (p.pending) throw new Error('uncertain');
-    p.pending = { name, primary };
+    const binding = primary ? p.request?.primaryBinding : p.request?.binding;
+    const familyId = !primary && p.request?.familyId;
+    p.pending = { name, primary, ...(binding ? { binding } : {}), ...(familyId ? { familyId } : {}) };
   });
   if (byName(reserved.privateTopics, name)) return;
   let topic;
@@ -104,7 +112,7 @@ async function createOne(api, chatId, name, primary) {
 /** One bot has one owner. Serialize UI retries independently of state file IO. */
 export function createTopicManager(api) {
   let busy = false;
-  return async function provision(chatId, primaryName, newName) {
+  return async function provision(chatId, primaryName, newName, { binding, familyId } = {}) {
     if (busy) throw new Error('busy');
     busy = true;
     try {
@@ -118,7 +126,13 @@ export function createTopicManager(api) {
         await write(chatId, (state, current) => {
           const next = current || (state.privateTopics = { chatId, username: me.username, before: settingsOf(me), topics: {} });
           next.username = me.username;
-          if (!next.request) next.request = { primaryName: next.primaryThreadId ? null : primaryName, name: newName };
+          if (!next.request) {
+            const sourceId = !next.primaryThreadId && binding && primaryProviderSession(state, binding.providerId);
+            const primaryBinding = !next.primaryThreadId && binding && (sourceId || binding.providerId !== 'codex')
+              ? { ...binding, ...(sourceId ? {sessionId:sourceId} : {}) } : null;
+            next.request = { primaryName: next.primaryThreadId ? null : primaryName, name: newName,
+              ...(binding ? { binding } : {}), ...(primaryBinding ? { primaryBinding } : {}), ...(familyId ? { familyId } : {}) };
+          }
         });
       }
       p = await read(chatId);

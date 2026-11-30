@@ -69,3 +69,21 @@ test('Claude keeps the original stdio path and never exposes Codex steering', as
   assert.equal(response.providerId, 'claude');
   assert.deepEqual(notices, []);
 });
+
+test('topic flags and pinned model are passed only to the owned child', async t => {
+  const root = await withFakeCli(t);
+  const program = `#!${process.execPath}\nprocess.stdin.resume();process.stdin.on('end',()=>{const env=process.env;const emit=x=>console.log(JSON.stringify(x));emit({type:'system',subtype:'init',provider_id:'openai',apiKeySource:'ext',session_id:'ext:openai:0123456789abcdef01234567'});emit({type:'result',subtype:'success',session_id:'ext:openai:0123456789abcdef01234567',result:JSON.stringify({topic:env.MSB_SEPARATE_TOPIC||null,model:env.MSB_TOPIC_MODEL||null,summary:env.MSB_TOPIC_SUMMARY||null,legacy:env.MSB_CODEX_TOPIC_SESSION||null}),is_error:false});});\n`;
+  await fs.writeFile(path.join(root,'bin','claude'),program,{mode:0o700});
+  const oldTopic=process.env.MSB_SEPARATE_TOPIC, oldModel=process.env.MSB_TOPIC_MODEL, oldLegacy=process.env.MSB_CODEX_TOPIC_SESSION, oldSummary=process.env.MSB_TOPIC_SUMMARY;
+  Object.assign(process.env,{MSB_SEPARATE_TOPIC:'1',MSB_TOPIC_MODEL:'inherited',MSB_CODEX_TOPIC_SESSION:'1',MSB_TOPIC_SUMMARY:'1'});
+  t.after(()=>{for(const [key,value] of Object.entries({MSB_SEPARATE_TOPIC:oldTopic,MSB_TOPIC_MODEL:oldModel,MSB_CODEX_TOPIC_SESSION:oldLegacy,MSB_TOPIC_SUMMARY:oldSummary})) {if(value===undefined)delete process.env[key];else process.env[key]=value;}});
+  const topic=await runClaudeTurn({cwd:root,prompt:'fixture',providerId:'openai',separateTopic:true,topicModel:'grok-fixture'});
+  assert.equal(topic.providerId,'openai');
+  assert.deepEqual(JSON.parse(topic.text),{topic:'1',model:'grok-fixture',summary:null,legacy:null});
+  const summary=await runClaudeTurn({cwd:root,prompt:'fixture',providerId:'openai',separateTopic:true,topicSummary:true,sessionId:'ext:openai:0123456789abcdef01234567'});
+  assert.deepEqual(JSON.parse(summary.text),{topic:'1',model:null,summary:'1',legacy:null});
+  await assert.rejects(runClaudeTurn({cwd:root,prompt:'fixture',providerId:'openai',separateTopic:true,topicSummary:true}),/Invalid topic summary/);
+  await assert.rejects(runClaudeTurn({cwd:root,prompt:'fixture',providerId:'openai',topicSummary:true,sessionId:'ext:openai:0123456789abcdef01234567'}),/Invalid topic summary/);
+  const regular=await runClaudeTurn({cwd:root,prompt:'fixture',providerId:'openai'});
+  assert.deepEqual(JSON.parse(regular.text),{topic:null,model:null,summary:null,legacy:null});
+});

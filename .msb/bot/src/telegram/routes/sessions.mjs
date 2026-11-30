@@ -9,9 +9,12 @@ import {hubScreen} from '../screens/hub.mjs';
 import {selectedSessionText} from '../screens/session-list.mjs';
 import {selectSavedSession,resetCliConversation} from '../../sessions/selection.mjs';
 import {escapeHtml} from '../edit.mjs';
+import {projectTopicState} from '../../sessions/private-topic.mjs';
+import {isOwnerPrivate,messageThread} from '../private-topics.mjs';
 import {UNHANDLED} from './shared.mjs';
 
 export async function handleSessionRoute({data,state,show,ctx,bot,chatId,msgId}) {
+  const telegramTopic = isOwnerPrivate(ctx) ? {chatId,threadId:messageThread(ctx)} : undefined;
   if(data==='menu:sessions')return show(await sessionsScreen(state));
   if(data==='menu:newtask') {
     const next=await resetCliConversation();
@@ -20,11 +23,11 @@ export async function handleSessionRoute({data,state,show,ctx,bot,chatId,msgId})
   }
   if(data.startsWith('sessions:page:')) {
     const page=parseInt(data.slice(14),10);if(!msgId || !Number.isFinite(page) || state.engine==='oc')return;
-    return show(await sessionsScreen(state,process.env,page));
+    return show(await sessionsScreen(projectTopicState(state,telegramTopic),process.env,page));
   }
   if(!data.startsWith('session:'))return UNHANDLED;
   let row;
-  try {row=await selectSavedSession(data.slice(8));}
+  try {row=await selectSavedSession(data.slice(8),process.env,telegramTopic);}
   catch(error){
     const text=error?.code==='PROJECT_NOT_FOUND'?`❌ ${escapeHtml(error.message)}`
       :'❌ Не удалось открыть сохранённую сессию. Текущая беседа не изменена.';

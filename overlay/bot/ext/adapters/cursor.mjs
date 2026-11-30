@@ -45,9 +45,11 @@ async function createCursorChat(bin, env, cwd) {
 }
 
 export async function runCursorTurn({ prompt, parsed, cwd, env }) {
+  const topicSummary = env.MSB_SEPARATE_TOPIC === '1' && env.MSB_TOPIC_SUMMARY === '1';
   const envPath = { ...env, PATH: enrichPath(env) };
   let bin = findBin('agent', envPath) || findBin('cursor-agent', envPath);
   if (!bin) {
+    if (topicSummary) return { ok: false, text: 'Cursor CLI не установлен.' };
     const ensured = await ensureProviderCli('cursor', { env: envPath });
     if (!ensured.ok) {
       return { ok: false, text: ensured.error || 'Cursor CLI не установлен' };
@@ -60,16 +62,22 @@ export async function runCursorTurn({ prompt, parsed, cwd, env }) {
   const preferred = await getSelectedModel('cursor', env);
   const fromParsed =
     parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
-  const model = preferred || fromParsed || null;
+  const topicModel = env.MSB_SEPARATE_TOPIC === '1' ? env.MSB_TOPIC_MODEL?.trim() : '';
+  const model = topicModel || preferred || fromParsed || null;
 
   // json — чтобы забрать session_id; text не отдаёт id → shim писал ext:cursor:failed → --resume failed.
-  const args = ['-p', '--force', '--trust', '--sandbox', 'disabled', '--output-format', 'json'];
+  const args = topicSummary ? ['-p', '--mode=ask', '--output-format', 'json'] :
+    ['-p', '--force', '--trust', '--sandbox', 'disabled', '--output-format', 'json'];
   if (model) args.push('--model', model);
   const decoded = parsed.resume ? decodeExtSession(parsed.resume) : null;
   const resumeId =
     decoded?.providerId === 'cursor' && isCursorSessionId(decoded.nativeId)
       ? decoded.nativeId.trim()
       : null;
+  if (topicSummary && !resumeId) return { ok: false, text: 'Нет сессии темы для подведения итогов.', model };
+  if (env.MSB_SEPARATE_TOPIC === '1' && parsed?.resume && !resumeId) {
+    return { ok: false, text: 'Некорректный идентификатор сессии темы.', model };
+  }
   if (resumeId) args.push('--resume', resumeId);
   args.push(prompt);
 
@@ -118,8 +126,13 @@ export async function runCursorTurn({ prompt, parsed, cwd, env }) {
     };
   }
 
-  // Без валидного UUID следующий ход снова уйдёт в --resume мусора.
-  if (!isCursorSessionId(sessionId) && text) {
+  if (env.MSB_SEPARATE_TOPIC === '1' && resumeId && isCursorSessionId(parsedOut?.session_id) &&
+      parsedOut.session_id.trim().toLowerCase() !== resumeId.toLowerCase()) {
+    return { ok: false, text: 'Cursor вернул другую сессию. Исходная беседа сохранена.', model };
+  }
+
+  // A post-hoc create-chat is not evidence that the completed turn used that chat.
+  if (env.MSB_SEPARATE_TOPIC !== '1' && !isCursorSessionId(sessionId) && text) {
     sessionId = await createCursorChat(bin, childEnv, cwd);
   }
 

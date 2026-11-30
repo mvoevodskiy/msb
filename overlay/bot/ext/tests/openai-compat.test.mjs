@@ -175,3 +175,26 @@ test('OpenAI-compatible partial overrides cannot borrow a credential or endpoint
     apiKey: 'extra-secret-key', baseUrl: 'https://extra.invalid/v1', model: 'demo',
   });
 });
+
+test('topic pins model and refuses a noncanonical resume without contacting endpoint', async t => {
+  const {home, env} = await tempEnv();
+  t.after(() => fs.rm(home, {recursive:true, force:true}));
+  await saveOpenaiCompatConfig({apiKey:'sk-fixture',baseUrl:'https://example.test/v1',model:'old'},env,home);
+  await setSelectedModel('openai','other-model',env,home);
+  const topicEnv = {...env, MSB_SEPARATE_TOPIC:'1', MSB_TOPIC_MODEL:'grok-fixture'};
+  const calls=[];
+  const fetchImpl=async (_url,init)=>{calls.push(JSON.parse(init.body));return {ok:true, status:200, text:async()=>JSON.stringify({choices:[{message:{content:'ok'}}]})};};
+  const invalid=await runOpenaiTurn({parsed:{resume:'ext:openai:../invalid'},env:topicEnv,home,userText:'first',fetchImpl});
+  assert.equal(invalid.ok,false); assert.equal(calls.length,0);
+  const first=await runOpenaiTurn({parsed:{},env:topicEnv,home,userText:'first',fetchImpl});
+  assert.match(first.nativeSessionId,/^[0-9a-f]{24}$/); assert.equal(calls[0].model,'grok-fixture');
+  const second=await runOpenaiTurn({parsed:{resume:`ext:openai:${first.nativeSessionId}`},env:topicEnv,home,userText:'second',fetchImpl});
+  assert.equal(second.nativeSessionId,first.nativeSessionId);
+  assert.deepEqual(calls[1].messages.filter(m=>m.role!=='system').map(m=>m.content),['first','ok','second']);
+  const summaryEnv = {...topicEnv, MSB_TOPIC_SUMMARY:'1'};
+  assert.equal((await runOpenaiTurn({parsed:{},env:summaryEnv,home,userText:'summary',fetchImpl})).ok,false);
+  const summary=await runOpenaiTurn({parsed:{resume:`ext:openai:${first.nativeSessionId}`},env:summaryEnv,home,userText:'summary',fetchImpl});
+  assert.equal(summary.ok,true); assert.equal(summary.nativeSessionId,first.nativeSessionId);
+  await runOpenaiTurn({parsed:{resume:`ext:openai:${first.nativeSessionId}`},env:topicEnv,home,userText:'third',fetchImpl});
+  assert.deepEqual(calls.at(-1).messages.filter(m=>m.role!=='system').map(m=>m.content),['first','ok','second','ok','third']);
+});

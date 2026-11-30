@@ -53,7 +53,10 @@ function isolatedEnvironment(source) {
  * @property {string} [providerId]
  * @property {{ HOME: string, CODEX_HOME?: string }} [codexProfile] The profile used by [context](./context.mjs).
  * @property {boolean} [codexBootstrap] Keep the Codex ID outside the ordinary provider store.
- * @property {boolean} [separateCodexTopic] The private Telegram topic owns its own Codex resume slot.
+ * @property {boolean} [separateCodexTopic] Legacy private Codex topic store suppression.
+ * @property {boolean} [separateTopic] This private topic owns its provider resume slot.
+ * @property {string} [topicModel] Pinned Cursor/OpenAI-compatible model for this topic turn.
+ * @property {boolean} [topicSummary] Read-only summary of an existing separate topic.
  * @property {boolean} [codexIntroSummary] Resume only for a read-only structured introduction summary.
  * @property {object} [mcp]
  * @property {string} [model]
@@ -78,6 +81,10 @@ function isolatedEnvironment(source) {
 export async function runClaudeTurn(opts) {
   if (opts.isolated && (opts.sessionId || opts.mcp || opts.providerId !== 'claude')) {
     throw new Error('Invalid isolated Claude launch');
+  }
+  if (opts.topicSummary && (!opts.separateTopic || !['codex', 'cursor', 'openai'].includes(opts.providerId) ||
+      !isProviderSession(opts.sessionId, opts.providerId) || opts.mcp)) {
+    throw new Error('Invalid topic summary launch');
   }
   if (opts.codexIntroSummary && (!opts.codexBootstrap || opts.providerId !== 'codex' ||
       !isProviderSession(opts.sessionId, 'codex') || opts.mcp)) {
@@ -188,7 +195,7 @@ export async function runClaudeTurn(opts) {
     let termTimer = null;
     let killTimer = null;
     try {
-      const steerEnabled = opts.providerId === 'codex' && typeof opts.onSteerReady === 'function';
+      const steerEnabled = !opts.topicSummary && opts.providerId === 'codex' && typeof opts.onSteerReady === 'function';
       child = spawn('claude', args, {
         cwd,
         env: {
@@ -203,6 +210,9 @@ export async function runClaudeTurn(opts) {
           MSB_CODEX_STEER_FD: steerEnabled ? '3' : undefined,
           MSB_CODEX_BOOTSTRAP: opts.codexBootstrap ? '1' : undefined,
           MSB_CODEX_TOPIC_SESSION: opts.providerId === 'codex' && opts.separateCodexTopic ? '1' : undefined,
+          MSB_SEPARATE_TOPIC: opts.separateTopic ? '1' : undefined,
+          MSB_TOPIC_SUMMARY: opts.separateTopic && opts.topicSummary ? '1' : undefined,
+          MSB_TOPIC_MODEL: opts.separateTopic && typeof opts.topicModel === 'string' && opts.topicModel.trim() ? opts.topicModel.trim() : undefined,
           MSB_CODEX_INTRO_SUMMARY: opts.codexIntroSummary ? '1' : undefined,
           MSB_CODEX_INTRO_SCHEMA: opts.codexIntroSummary
             ? fileURLToPath(new URL('./intro-summary.schema.json', import.meta.url)) : undefined,
@@ -332,7 +342,7 @@ export async function runClaudeTurn(opts) {
         opts.onEvent?.(ev);
         switch (ev.type) {
           case 'system':
-            if (['claude', 'codex', 'cursor', 'qwen'].includes(ev.provider_id)) providerId = ev.provider_id;
+            if (['claude', 'codex', 'cursor', 'qwen', 'openai'].includes(ev.provider_id)) providerId = ev.provider_id;
             if (ev.subtype === 'init') {
               if (!providerId && ev.apiKeySource !== 'ext') providerId = 'claude';
               if (ev.session_id) { sessionId = ev.session_id; sessionIdObserved = true; }

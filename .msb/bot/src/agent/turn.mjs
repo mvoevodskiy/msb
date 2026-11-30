@@ -24,8 +24,9 @@ import { buildSystemPrompt } from './system-prompt.mjs';
 import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
+import {recordSessionMetadata} from '../sessions/ledger.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
-import { privateTopicRoute, privateTopicTurnCurrent, releasePrivateTopicTurn,
+import { privateTopicRoute, privateTopicTurnCurrent, projectTopicState, releasePrivateTopicTurn,
   reservePrivateTopicTurn, savePrivateTopicSession } from '../sessions/private-topic.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
@@ -113,19 +114,13 @@ export async function runAgentTurn({
   let intervalDeferred = false;
   const isInterval = autonomy && typeof intervalShouldDefer === 'function';
   await updateState(async s => {
-    state = { ...s };
+    state = { ...projectTopicState(s, topicAddress) };
     const topicRoute = privateTopicRoute(s, topicAddress);
     if (topicRoute === 'unknown') {
       topicError = { ok: false, error: 'topic_unknown', text: 'Эта тема ещё не подключена к боту.' };
       return NO_STATE_WRITE;
     }
-    if (topicRoute === 'separate') {
-      if (!supportsCodexAttachments(state, env)) {
-        topicError = { ok: false, error: 'topic_provider', text: 'Для этой темы выбери Codex в основной беседе.' };
-        return NO_STATE_WRITE;
-      }
-      if (pendingId) return NO_STATE_WRITE; // A recovered introduction belongs to its original owner slot.
-    }
+    if (topicRoute === 'separate' && pendingId) return NO_STATE_WRITE; // Introduction uses the owner slot.
     if (isInterval) {
       if (s.costPaused || signal?.aborted || intervalShouldDefer() || await capturedCodexIsSleeping(state, env) ||
           signal?.aborted || intervalShouldDefer()) {
@@ -148,9 +143,23 @@ export async function runAgentTurn({
     if(!autonomy)mcpInstall=captureMcpInstallTarget(state,env);
     baseWorkspace = projectLocations(env).workspace;
     contextNow = Date.now();
-    if (topicRoute === 'separate' && !signal?.aborted) {
-      topicTurn = await reservePrivateTopicTurn(s, topicAddress, env, baseWorkspace);
-      return s;
+    if (topicAddress && !pendingId && !signal?.aborted) {
+      try {
+        topicTurn = await reservePrivateTopicTurn(s, topicAddress, env, baseWorkspace);
+      } catch (error) {
+        if (!['topic_provider', 'topic_scope_changed', 'topic_session_conflict', 'ENOENT'].includes(error.message) &&
+            error.code !== 'ENOENT' && !String(error.code || '').startsWith('PROJECT_')) throw error;
+        topicError = { ok: false, error: 'topic_binding', text: 'Сессия этой темы сейчас недоступна. Проверь подключение и рабочий проект.' };
+        return NO_STATE_WRITE;
+      }
+      if (topicTurn) {
+        if (await capturedCodexIsSleeping(state, env)) {
+          releasePrivateTopicTurn(s, topicTurn);
+          topicError = { ok: false, error: 'topic_sleeping', text: 'Codex этой темы на паузе. Сними паузу и повтори запрос.' };
+          return NO_STATE_WRITE;
+        }
+        return s;
+      }
     }
     if (signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
     firstSession = claimFirstSession(s);
@@ -226,7 +235,7 @@ export async function runAgentTurn({
   }
 
   const codexProfile = isCodex ? captureCodexProfile(env) : undefined;
-  if (topicTurn) codexProfile.CODEX_HOME = topicTurn.profileDir;
+  if (topicTurn && codexProfile) codexProfile.CODEX_HOME = topicTurn.profileDir;
   let lastTool = '';
   let streamProvider = providerId, quotaWrite;
   const turnStartedAt = Date.now();
@@ -241,9 +250,9 @@ export async function runAgentTurn({
           if (signal?.aborted || !handle.active) return false;
           try {
             const current = (await loadState(env)).state;
-            if (signal?.aborted || !handle.active || current.engine !== state.engine ||
-                current.extAuthBypass !== state.extAuthBypass) return false;
+            if (signal?.aborted || !handle.active) return false;
             if (topicTurn) return privateTopicTurnCurrent(current, topicTurn);
+            if (current.engine !== state.engine || current.extAuthBypass !== state.extAuthBypass) return false;
             return current.ccSessionId === state.ccSessionId &&
               (current.sessionEpoch || 0) === (state.sessionEpoch || 0) && current.activeProject === state.activeProject;
           } catch { return false; }
@@ -258,7 +267,8 @@ export async function runAgentTurn({
     // menu changes the selected provider before the child process starts.
     providerId,
     codexProfile,
-    separateCodexTopic: Boolean(topicTurn),
+    separateTopic: Boolean(topicTurn),
+    topicModel: topicTurn?.model,
     mcp,
     model,
     effort,
@@ -300,7 +310,7 @@ export async function runAgentTurn({
 
   let result = await launch(topicTurn ? topicTurn.sessionId : state.ccSessionId || undefined);
   await usageTracking;
-  if (result.resumeRejected) {
+  if (result.resumeRejected && !topicTurn) {
     const recovery = await beginClaudeResumeRecovery(state, env, signal);
     if (recovery) {
       state = recovery.state;
@@ -327,7 +337,15 @@ export async function runAgentTurn({
       let saved;
       await updateState(s => {
         saved = !signal?.aborted && savePrivateTopicSession(s, topicTurn, result);
-        return saved ? s : NO_STATE_WRITE;
+        if (!saved) return NO_STATE_WRITE;
+        if (topicTurn.primary) {
+          recordSessionMetadata(s, { id: result.sessionId, providerId, project: topicTurn.project, prompt });
+          if (s.engine !== 'oc' && s.extAuthBypass === providerId && s.ccSessionId === result.sessionId) {
+            s.lastCcUsage = { ...result.usage, ...result.context, model: result.model,
+              sessionId: result.sessionId, updatedAt: new Date().toISOString() };
+          }
+        }
+        return s;
       }, env);
       if (!saved && !signal?.aborted) return { ok: false, error: 'topic_session_changed',
         text: 'Ход завершился, но сохранить его сессию в этой теме не удалось. Проверь результат задачи перед повтором.' };

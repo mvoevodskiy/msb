@@ -59,6 +59,7 @@ function acceptNativeSession(providerId, nativeId) {
   if (!nativeId || typeof nativeId !== 'string') return null;
   if (providerId === 'codex') return isValidCodexThreadId(nativeId) ? nativeId : null;
   if (providerId === 'cursor') return isCursorSessionId(nativeId) ? nativeId.trim() : null;
+  if (providerId === 'openai' && process.env.MSB_SEPARATE_TOPIC === '1') return /^[0-9a-f]{24}$/i.test(nativeId) ? nativeId : null;
   // Qwen: не сохраняем фиктивные timestamp id / маркеры ошибок
   if (/^[cxq]\d{10,}$/i.test(nativeId)) return null;
   if (nativeId === 'failed' || nativeId === 'error' || nativeId === 'unknown') return null;
@@ -162,7 +163,7 @@ async function runAlternate(providerId, argv) {
       return;
     }
     try {
-      await setSession(providerId, null);
+      if (process.env.MSB_SEPARATE_TOPIC !== '1') await setSession(providerId, null);
     } catch {
       /* non-fatal */
     }
@@ -191,8 +192,8 @@ async function runAlternate(providerId, argv) {
   });
 
   // Introductions and registered private topics each own their resume ID in core state.
-  if (providerId === 'codex' &&
-      (process.env.MSB_CODEX_BOOTSTRAP === '1' || process.env.MSB_CODEX_TOPIC_SESSION === '1')) return;
+  if (process.env.MSB_SEPARATE_TOPIC === '1' || (providerId === 'codex' &&
+      (process.env.MSB_CODEX_BOOTSTRAP === '1' || process.env.MSB_CODEX_TOPIC_SESSION === '1'))) return;
   if (!String(nativeId).startsWith('norestart-')) {
     try {
       await setSession(providerId, nativeId);

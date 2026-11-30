@@ -57,3 +57,10 @@ test('Claude service placeholders cannot be used as native conversation IDs',()=
  for(const id of ['unknown','failed','error','norestart','norestart-fixture',' UNKNOWN '])assert.equal(isProviderSession(id,'claude'),false,id);
  for(const id of ['claude-valid-fixture','0199a213-81c0-7800-8aa1-bbab2a035a53'])assert.equal(isProviderSession(id,'claude'),true,id);
 });
+
+test('OpenAI-compatible IDs are accepted only in the adapter UUID format', () => {
+  assert.equal(isProviderSession('ext:openai:0123456789abcdef01234567', 'openai'), true);
+  for (const id of ['ext:openai:norestart', 'ext:openai:../0123456789abcdef01234567', 'ext:openai:0123456789abcdef0123456', 'ext:cursor:0123456789abcdef01234567']) {
+    assert.equal(isProviderSession(id, 'openai'), false, id);
+  }
+});

@@ -80,7 +80,11 @@ test('two registered Codex topics and the primary alias keep separate native his
   assert.equal((await f.turn(undefined, 'owner outside thread')).text, 'owner in primary');
   assert.equal((await f.turn(1, 'owner in General')).text, 'owner outside thread');
   assert.equal((await f.turn(33, 'topic C2')).text, 'topic C');
-  assert.equal((await loadStore(f.env)).sessions.codex, f.primaryId);
+  assert.equal((await loadStore(f.env)).sessions.codex, f.stale);
+  const final = await f.read();
+  assert.equal(final.privateTopics.topics[11].binding.sessionId, f.session);
+  assert.equal(final.ccSessionId, f.session);
+  assert.ok(final.sessionHistory.some(row => row.id === f.session && row.providerId === 'codex'));
   const events = await f.trace();
   assert.deepEqual(events.map(e => e.method), ['thread/start', 'thread/start', ...Array(5).fill('thread/resume')]);
   assert.deepEqual(events.map(e => e.threadId), [events[0].threadId, events[1].threadId, events[0].threadId,
@@ -106,35 +110,51 @@ test('failed topic turns and provider changes preserve the native topic and acti
   const away = await f.read();
   assert.equal(away.ccSessionId, 'fixture-claude');
   assert.equal(away.parkedCcSessions.codex, f.session);
-  assert.equal((await f.turn(22, 'wrong provider')).error, 'topic_provider');
+  assert.equal((await f.turn(22, 'while parked')).text, 'wait');
+  assert.equal((await f.turn(11, 'primary while parked')).text, 'primary memory');
+  const parked = await f.read();
+  assert.equal(parked.ccSessionId, 'fixture-claude');
+  assert.equal(parked.parkedCcSessions.codex, f.session);
+  assert.equal(parked.privateTopics.topics[11].binding.sessionId, f.session);
+  assert.ok(parked.sessionHistory.some(row => row.id === f.session && row.providerId === 'codex'));
   await f.change(state => { switchProviderSession(state, 'claude', 'codex'); state.extAuthBypass = 'codex'; });
-  assert.equal((await f.turn(22, 'again')).text, 'wait');
+  assert.equal((await f.turn(22, 'again')).text, 'while parked');
   assert.equal((await f.read()).ccSessionId, f.session);
   assert.equal((await loadStore(f.env)).sessions.codex, f.stale);
 });
 
-test('only registered topics of the enabled chat are routed, and another cwd starts fresh', async t => {
+test('registered topics retain their project when the default project changes', async t => {
   const f = await fixture(t);
   assert.equal((await f.turn(55, 'unregistered')).error, 'topic_unknown');
   assert.equal((await f.turn(22, 'other chat', 99)).text, 'primary memory');
   assert.equal((await f.turn(22, 'project one')).text, 'empty');
   await f.change(state => { delete state.activeProject; });
-  assert.equal((await f.turn(22, 'project two')).text, 'empty');
+  assert.equal((await f.turn(22, 'project two')).text, 'project one');
+  const topic = (await f.read()).privateTopics.topics[22].binding;
+  assert.equal(topic.project, 'work');
+  assert.equal(topic.cwd, await fs.realpath(f.project));
   await f.change(state => { state.privateTopicPilot = false; });
   assert.equal((await f.turn(55, 'pilot off')).text, 'other chat');
   assert.equal((await f.trace()).length, 4);
 });
 
-test('a stale reservation, failed first start and copied primary binding cannot seed a new topic', async t => {
+test('a stale reservation and copied primary binding cannot start another topic', async t => {
   const f = await fixture(t);
   await f.change(state => { state.privateTopics.topics[22].pendingCodexTurn = 'from previous process'; });
   assert.equal((await f.turn(22, 'fail')).ok, false);
-  assert.deepEqual((await f.read()).privateTopics.topics[22], { name: 'Second' });
+  assert.equal((await f.read()).privateTopics.topics[22].pendingTopicTurn, undefined);
   const cwd = await fs.realpath(f.project), profileDir = await fs.realpath(f.env.CODEX_HOME);
-  await f.change(state => { state.privateTopics.topics[22].codexSession = { sessionId: f.session, cwd, profileDir }; });
-  assert.equal((await f.turn(22, 'fresh after failure')).text, 'empty');
+  await f.change(state => {
+    delete state.privateTopics.topics[22].binding;
+    state.privateTopics.topics[22].codexSession = { sessionId: f.session, cwd, profileDir };
+  });
+  const before = await f.trace();
+  const conflict = await f.turn(22, 'conflicting legacy ID');
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.error, 'topic_binding');
+  assert.deepEqual(await f.trace(), before, 'conflict must not launch a native turn');
   assert.equal((await f.turn(1, 'owner')).text, 'primary memory');
-  assert.deepEqual((await f.trace()).map(row => row.method), ['thread/start', 'thread/start', 'thread/resume']);
+  assert.deepEqual((await f.trace()).map(row => row.method), ['thread/start', 'thread/resume']);
 });
 
 test('an empty owner profile leaves bootstrap and the first primary slot untouched by a private topic', async t => {
@@ -160,12 +180,15 @@ test('topic status shows only the resumable native ID without reserving or updat
   const id = state.privateTopics.topics[22].codexSession.sessionId;
   assert.equal(await readPrivateTopicSessionId(state, address, f.env), id);
   for (const changed of [{ ...state, extAuthBypass: undefined }, { ...state, activeProject: undefined },
-    { ...state, activeProject: 'missing' }, { ...state, ccSessionId: id }, { ...state, privateTopicPilot: false }]) {
+    { ...state, activeProject: 'missing' }]) {
+    assert.equal(await readPrivateTopicSessionId(changed, address, f.env), id);
+  }
+  for (const changed of [{ ...state, ccSessionId: id }, { ...state, privateTopicPilot: false }]) {
     assert.equal(await readPrivateTopicSessionId(changed, address, f.env), undefined);
   }
   assert.equal(await readPrivateTopicSessionId(state, address, { ...f.env, CODEX_HOME: 'another-profile' }), undefined);
   assert.equal(await readPrivateTopicSessionId(state, address, { ...f.env, JARVIS_CC_ONLY: '1' }), undefined);
-  assert.equal(await readPrivateTopicSessionId(state, { chatId: 42, threadId: 11 }, f.env), undefined);
+  assert.equal(await readPrivateTopicSessionId(state, { chatId: 42, threadId: 11 }, f.env), f.session);
   await fs.rename(f.env.CODEX_HOME, path.join(f.home, 'previous-profile'));
   assert.equal(await readPrivateTopicSessionId(state, address, f.env), undefined);
   assert.deepEqual(state, snapshot);

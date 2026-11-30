@@ -1,6 +1,6 @@
 import { beginCommandRender, runCallbackScope, trackCallbackTask, callbackTransportSignal, openCallbackRenders, stopCallbackRenders, cancelCallbackRenders, drainCallbackTasks } from '../../shared/callback-renders.mjs';
 import {resetCliConversation} from '../sessions/selection.mjs';
-import { readPrivateTopicSessionId } from '../sessions/private-topic.mjs';
+import { projectTopicState, readPrivateTopicSessionId } from '../sessions/private-topic.mjs';
 import { randomUUID } from 'node:crypto';
 /**
  * createBot собирает входящие Telegram события и lifecycle хода. Личные темы
@@ -115,7 +115,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     cancel: cancelInboxEntry,
     run: (entry) => {
       const turn = { controller: new AbortController(), completed: false, done: null, scheduled: Boolean(entry.scheduled),
-        threadId: (entry.ctx.message || entry.ctx.callbackQuery?.message)?.message_thread_id || 1, steer: null };
+        threadId: messageThread(entry.ctx), primaryThreadId: entry.ctx.privateTopicProfile?.primaryThreadId, steer: null };
       running.set(entry.ctx.chat.id, turn); unfinished.add(turn);
       let introReleased = false;
       const releaseIntro = () => {
@@ -201,7 +201,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   });
   function getSteerTurn(chatId, threadId) {
     const turn = running.get(chatId);
-    return turn && !turn.completed && turn.threadId === threadId ? turn : null;
+    return turn && !turn.completed &&
+      topicIdentity(turn.threadId, turn.primaryThreadId) === topicIdentity(threadId, turn.primaryThreadId) ? turn : null;
   }
   function refreshSteerButtons() {
     for (const { entry } of inbox.steerEntries()) {
@@ -288,7 +289,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   };
 
   bot.use(adminGuard(cfg.adminId));
-  bot.use(privateTopicMenu(bot.api, pending));
+  bot.use(privateTopicMenu(bot.api, pending, provider => bot[Symbol.for('msb.topicModel')]?.(provider)));
   bot.use(async (ctx, next) => {
     const updateId = ctx.update?.update_id;
     if (Number.isSafeInteger(updateId)) {
@@ -479,7 +480,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
 
   bot.command('clear', async (ctx) => {
     const bootstrapScope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, messageThread(ctx), ctx.privateTopicProfile?.primaryThreadId);
-    const state=await resetCliConversation(process.env, { bootstrapScope });
+    const state=await resetCliConversation(process.env, { bootstrapScope, telegramTopic: topicAddress(ctx) });
     await ctx.reply(state.engine==='oc'?'Начата новая беседа. Файлы и native-история сохранены.':'🧹 Контекст сброшен. Начинаем с чистого листа.');
   });
 
@@ -532,10 +533,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   bot.command('status', async (ctx) => {
     const { state } = await loadState();
     const { statusScreen } = await import('./screens.mjs');
-    const topic = ctx.privateTopicProfile?.topics?.[messageThread(ctx)];
-    const view = await statusScreen(topic && !topic.primary ? { ...state,
-      ccSessionId: await readPrivateTopicSessionId(state, { chatId: ctx.chat.id, threadId: messageThread(ctx) }),
-    } : state, cfg);
+    const address = topicAddress(ctx);
+    const effective = projectTopicState(state,address);
+    const view = await statusScreen(effective===state ? state : {
+      ...effective, ccSessionId: await readPrivateTopicSessionId(state,address),
+    }, cfg);
     await ctx.reply(view.text, { parse_mode: 'HTML' });
   });
 
@@ -702,8 +704,14 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       await reply(text);
     };
     try {
-      const { state } = await loadState();
+      const { state: stored } = await loadState();
+      const address = topicAddress(ctx);
+      const state = projectTopicState(stored,address);
       if (signal.aborted) return;
+      if (state!==stored && !await readPrivateTopicSessionId(stored,address)) {
+        await reply('Сессия этой темы сейчас недоступна.');
+        return;
+      }
       if (!state.ccSessionId && state.engine !== 'oc') {
         await reply('Нет активной CC-сессии. Напиши что-нибудь сначала.');
         return;
@@ -722,7 +730,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       typing = setInterval(tick, 4_000);
       typing.unref?.();
       const isCurrent = async () => {
-        const current = (await loadState()).state;
+        const current = projectTopicState((await loadState()).state,address);
         return current.ccSessionId === state.ccSessionId && current.engine === state.engine &&
           current.extAuthBypass === state.extAuthBypass && (current.sessionEpoch || 0) === (state.sessionEpoch || 0);
       };
@@ -834,7 +842,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         progress.beginThinking();
       }
       if (entry.items) {
-        if (requireCodex && !supportsCodexAttachments((await loadState()).state)) {
+        if (requireCodex && !supportsCodexAttachments(projectTopicState((await loadState()).state, topicAddress(ctx)))) {
           throw Error('Движок сменился. Выбери Codex и отправь вложение заново.');
         }
         text = await prepareBatch(entry, cfg.botToken, signal);
@@ -1101,7 +1109,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     if (stopping) return;
     await recoverIntroPending().catch(() => console.error('[msb/bot] introduction recovery unavailable'));
     // Reserve each forwarded photo/document in arrival order, including Telegram groups.
-    if ((kind === 'document' || kind === 'photo') && supportsCodexAttachments(state) &&
+    if ((kind === 'document' || kind === 'photo') && supportsCodexAttachments(projectTopicState(state,topicAddress(ctx))) &&
         (isForwarded(ctx.message) || inbox.isCollecting(ctx))) {
       inbox.push({ ...build(false), batchAttachment: kind });
       return;
@@ -1188,11 +1196,18 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   return bot;
 }
 
+function topicAddress(ctx) {
+  return isOwnerPrivate(ctx) ? {chatId: ctx.chat.id, threadId: messageThread(ctx)} : undefined;
+}
+
+function topicIdentity(id, primary) {
+  return id === primary ? 1 : (id || 1);
+}
+
 function topicMatcher(ctx) {
   const primary = ctx.privateTopicProfile?.primaryThreadId;
-  const canonical = id => id === primary ? 1 : (id || 1);
-  const current = canonical(messageThread(ctx));
-  return id => canonical(id) === current;
+  const current = topicIdentity(messageThread(ctx),primary);
+  return id => topicIdentity(id,primary) === current;
 }
 
 function escapeHtml(s) {

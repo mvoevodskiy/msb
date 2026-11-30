@@ -3,13 +3,14 @@
  * use [private-topics](./private-topics.mjs); input belongs to the originating
  * chat and thread. [Navigation tests](../../tests/private-topic-menu.test.mjs).
  */
-import { loadState, updateState } from '../state.mjs';
+import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
+import { clearPrivateTopicSession, projectTopicState, topicProviderChoice } from '../sessions/private-topic.mjs';
 import { bindPendingTopic, createTopicManager, creationError, isOwnerPrivate, messageThread, topicLinks, topicName } from './private-topics.mjs';
 
 const FIRST = 'private-topic-primary-name', NEXT = 'private-topic-new-name';
 const names = p => Object.keys(p?.topics || {}).length;
 
-export function privateTopicMenu(api, pending) {
+export function privateTopicMenu(api, pending, readModel) {
   const provision = createTopicManager(api);
   return async (ctx, next) => {
     if (!isOwnerPrivate(ctx)) return next();
@@ -33,9 +34,9 @@ export function privateTopicMenu(api, pending) {
       });
       const answer = () => data ? ctx.answerCallbackQuery().catch(() => {}) : Promise.resolve();
       const screen = (p, text) => reply(text || (names(p) ? 'Выбери тему, чтобы продолжить её беседу.' :
-        'Пока здесь одна сессия. Для нового дела можно создать вторую.'), topicLinks(p, names(p) > 0 && !secondary));
-      async function finish(first, title) {
-        try { return await screen(await provision(ctx.chat.id, first, title), 'Темы готовы. Открой нужную беседу.'); }
+        'Пока здесь одна сессия. Для нового дела можно создать вторую.'), topicLinks(p, names(p) > 0 && !secondary, { showProvider: true }));
+      async function finish(first, title, binding) {
+        try { return await screen(await provision(ctx.chat.id, first, title, { binding }), 'Темы готовы. Открой нужную беседу.'); }
         catch (err) {
           const p = (await loadState()).state.privateTopics;
           return screen(p, creationError(err, p?.pending));
@@ -53,7 +54,7 @@ export function privateTopicMenu(api, pending) {
         await answer();
         if (secondary) return reply('Архив доступен в основном разговоре.');
         const { sessionsScreen } = await import('./screens/sessions.mjs');
-        const view = await sessionsScreen(state, process.env, 0, { fromMenu: false });
+        const view = await sessionsScreen(projectTopicState(state, {chatId: ctx.chat.id, threadId: thread}), process.env, 0, { fromMenu: false });
         return ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard, link_preview_options: { is_disabled: true } });
       }
       if (action === 'topics' || data === 'topics:continue' ||
@@ -65,9 +66,10 @@ export function privateTopicMenu(api, pending) {
       if (action === 'newtask' || data === 'menu:newtask') {
         await answer();
         if (profile?.request) return screen(profile, 'Есть незавершённое создание темы.');
-        if (state.extAuthBypass !== 'codex' || state.engine === 'oc') return reply('В этой версии отдельные темы поддерживает Codex.');
+        const binding = await topicProviderChoice(state, readModel);
+        if (!binding) return reply('Для новых тем выбери Codex, Cursor или OpenAI-совместимое подключение.');
         const first = !profile?.primaryThreadId;
-        pending.set(ctx.chat.id, first ? FIRST : NEXT);
+        pending.advance(ctx.chat.id, first ? FIRST : NEXT, { binding });
         return reply(first ? 'Как назвать текущую сессию? Она сохранит историю. Затем я спрошу название второй.' :
           'Как назвать новую тему? Отправь название следующим сообщением.');
       }
@@ -77,22 +79,18 @@ export function privateTopicMenu(api, pending) {
         const title = topicName(body);
         if (!title) return reply('Отправь название одной строкой длиной от 1 до 128 символов.');
         if (form === FIRST) {
-          pending.advance(ctx.chat.id, NEXT, { primaryName: title });
+          pending.advance(ctx.chat.id, NEXT, { ...pending.payload(ctx.chat.id), primaryName: title });
           return reply('Как назвать вторую сессию?');
         }
-        const primaryName = pending.payload(ctx.chat.id)?.primaryName;
+        const {primaryName, binding} = pending.payload(ctx.chat.id) || {};
         if (primaryName && primaryName.toLowerCase() === title.toLowerCase()) return reply('Укажи другое название для второй сессии.');
         pending.delete(ctx.chat.id);
-        return finish(primaryName, title);
+        return finish(primaryName, title, binding);
       }
       // Unknown topics must never run commands or forms against the owner's primary session.
       if (thread > 1 && profile && !named) return reply('Тема ещё не привязана. Открой /sessions.');
       if (secondary && action === 'clear') {
-        await updateState(s => {
-          const row = s.privateTopics?.chatId === ctx.chat.id && s.privateTopics.topics?.[thread];
-          if (row && s.privateTopicPilot === true) { delete row.codexSession; delete row.pendingCodexTurn; }
-          return s;
-        });
+        await updateState(s => clearPrivateTopicSession(s, {chatId: ctx.chat.id, threadId: thread}) ? s : NO_STATE_WRITE);
         return reply('Контекст этой темы очищен.');
       }
       if (secondary && (action === 'compact' || data?.startsWith('session:') || data?.startsWith('sessions:page:'))) {

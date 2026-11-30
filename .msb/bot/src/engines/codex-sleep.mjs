@@ -16,6 +16,7 @@ import { loadState } from '../state.mjs';
 import { createSleepMarker } from './sleep-marker.mjs';
 import { createSleepGate } from './sleep-gate.mjs';
 import { isCodexSelected } from './codex-active.mjs';
+import { projectTopicState } from '../sessions/private-topic.mjs';
 
 function codexMarkerPath(env = process.env) {
   return path.join(msbRoot(env), 'engine', `sleep.${botId(env)}`);
@@ -34,13 +35,21 @@ export function createCodexSleep({ pending, now = Date.now, onWake = async () =>
   const markerState = createSleepMarker({ marker, onWake });
   const notices = new Map();
 
-  async function sleeping(options, onCodexBlock) {
+  async function selected(ctx, threadId) {
+    const { state } = await loadState();
+    const chatId = ctx?.chat?.id;
+    if (ctx?.chat?.type !== 'private' || chatId !== ctx.from?.id || chatId !== Number(state.userId)) return state;
+    const thread = threadId ?? (ctx.message || ctx.callbackQuery?.message)?.message_thread_id ?? 1;
+    return projectTopicState(state,{chatId,threadId:thread});
+  }
+
+  async function sleeping(options, onCodexBlock, ctx, threadId) {
     let unreadable = false;
     try { await fs.lstat(marker()); }
     catch (error) { if (error.code === 'ENOENT') return false; unreadable = true; }
     // Do not touch the marker lock or change admission for other providers.
     // On an unreadable selected state, fail closed rather than start a turn.
-    try { if (!isCodexSelected((await loadState()).state)) return false; }
+    try { if (!isCodexSelected(await selected(ctx, threadId))) return false; }
     catch { return true; }
     const asleep = unreadable || await markerState.sleeping(options);
     if (asleep) onCodexBlock?.();
@@ -54,8 +63,8 @@ export function createCodexSleep({ pending, now = Date.now, onWake = async () =>
     } catch { return false; }
   }
 
-  async function allowStop() {
-    try { return isCodexSelected((await loadState()).state); }
+  async function allowStop(ctx) {
+    try { return isCodexSelected(await selected(ctx)); }
     catch { return false; }
   }
 

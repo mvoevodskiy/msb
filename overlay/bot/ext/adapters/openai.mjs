@@ -62,10 +62,10 @@ async function buildSystemPrompt(parsed) {
   return parts.filter(Boolean).join('\n\n---\n\n');
 }
 
-function resolveResumeId(parsed) {
+function resolveResumeId(parsed, separateTopic) {
   if (!parsed?.resume) return null;
   const decoded = decodeExtSession(parsed.resume);
-  if (decoded?.providerId === 'openai' && decoded.nativeId && !String(decoded.nativeId).startsWith('norestart')) {
+  if (decoded?.providerId === 'openai' && decoded.nativeId && !String(decoded.nativeId).startsWith('norestart') && (!separateTopic || /^[0-9a-f]{24}$/i.test(decoded.nativeId))) {
     return decoded.nativeId;
   }
   return null;
@@ -88,12 +88,18 @@ export async function runOpenaiTurn({
   }
   const preferred = await getSelectedModel('openai', env, home);
   const fromParsed = parsed?.model && String(parsed.model).trim() ? String(parsed.model).trim() : '';
-  const model = preferred || fromParsed || cfg.model;
+  const topicModel = env.MSB_SEPARATE_TOPIC === '1' ? env.MSB_TOPIC_MODEL?.trim() : '';
+  const model = topicModel || preferred || fromParsed || cfg.model;
   if (!model) {
     return { ok: false, text: 'Не задано имя модели. Укажи его в «🔌 Подключение» или «🧠 Модель».' };
   }
 
-  const resumeId = resolveResumeId(parsed);
+  const topicSummary = env.MSB_SEPARATE_TOPIC === '1' && env.MSB_TOPIC_SUMMARY === '1';
+  const resumeId = resolveResumeId(parsed, env.MSB_SEPARATE_TOPIC === '1');
+  if (topicSummary && !resumeId) return { ok: false, text: 'Нет сессии темы для подведения итогов.', model };
+  if (env.MSB_SEPARATE_TOPIC === '1' && parsed?.resume && !resumeId) {
+    return { ok: false, text: 'Некорректный идентификатор сессии темы.', model };
+  }
   const nativeSessionId = resumeId || randomUUID().replace(/-/g, '').slice(0, 24);
   const history = await loadHistory(nativeSessionId, env, home);
   const system = await buildSystemPrompt(parsed);
@@ -167,7 +173,7 @@ export async function runOpenaiTurn({
     { role: 'assistant', content: String(text || '') },
   ];
   try {
-    await saveHistory(nativeSessionId, nextHistory, env, home);
+    if (!topicSummary) await saveHistory(nativeSessionId, nextHistory, env, home);
   } catch (err) {
     console.error('[msb/ext/openai] session save failed:', err.message);
   }
