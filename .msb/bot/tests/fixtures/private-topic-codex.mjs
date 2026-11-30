@@ -6,15 +6,27 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout } from 'node:timers/promises';
 
-if (!globalThis[Symbol.for('msb.reference.networkBlocked')] || process.argv.at(-1) !== 'app-server') {
-  throw Error('Expected isolated Codex app-server');
-}
+if (!globalThis[Symbol.for('msb.reference.networkBlocked')]) throw Error('Expected isolated fake Codex');
 const dir = path.join(process.env.HOME, 'native-fixture');
 const send = frame => process.stdout.write(JSON.stringify(frame) + '\n');
+if (process.argv[2] === 'exec') {
+  const args = process.argv.slice(2);
+  const id = args[args.indexOf('resume') + 1];
+  if (args[args.indexOf('--sandbox') + 1] !== 'read-only' || !id || id === 'exec') throw Error('Unsafe fake summary');
+  for await (const _chunk of process.stdin) {}
+  const previous = await fs.readFile(path.join(dir,id),'utf8');
+  await fs.appendFile(path.join(dir,'summary-trace'), id + '\n');
+  send({type:'thread.started',thread_id:id});
+  send({type:'item.completed',item:{type:'agent_message',text:'Справка: ' + previous}});
+  send({type:'turn.completed'});
+  process.exit(0);
+}
+if (!process.argv.slice(2).includes('app-server')) throw Error('Expected isolated Codex app-server');
 let threadId;
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === 'initialize') send({ id, result: {} });
+  else if (method === 'config/read') send({id,result:{config:{mcp_servers:{}}}});
   else if (method === 'thread/start' || method === 'thread/resume') {
     threadId = method === 'thread/start' ? randomUUID() : params.threadId;
     await fs.appendFile(path.join(dir, 'trace'), JSON.stringify({ method, threadId, cwd: params.cwd }) + '\n');

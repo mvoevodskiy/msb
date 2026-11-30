@@ -20,7 +20,7 @@ export const FORWARD_MAX_MS = 25_000;
 export const BATCH_MAX_ITEMS = 300;
 export const isForwarded = message => Boolean(message?.forward_origin || message?.forward_date || message?.forward_from || message?.forward_from_chat);
 const keyOf = item => `${item.ctx.chat.id}:${(item.ctx.message || item.ctx.callbackQuery?.message)?.message_thread_id || 1}`;
-const isReadyText = item => item?.ready && !item.recovered && !item.items && !item.voice && !item.attachment;
+const isReadyText = item => item?.ready && !item.recovered && !item.prepareTransfer && !item.items && !item.voice && !item.attachment;
 
 // Each queued message owns its quote. Keep raw text separately for the journal.
 export function textPrompt(item) {
@@ -66,7 +66,7 @@ export function createInbox({ run, status, cancel, canRun = () => true, onError 
   let active, closed = false, steerReservation;
   const steerTokens = new WeakMap();
   function eligible(item) {
-    return Boolean(item.ctx?.message && !item.scheduled && !item.legacyRun && !item.recovered &&
+    return Boolean(item.ctx?.message && !item.scheduled && !item.legacyRun && !item.recovered && !item.prepareTransfer &&
       !item.items && !item.attachment && !item.isAutoTurn && !isForwarded(item.ctx.message) &&
       (item.voice === true || (item.voice === false && typeof item.text === 'string')));
   }
@@ -178,8 +178,9 @@ export function createInbox({ run, status, cancel, canRun = () => true, onError 
   }
   function push(item) {
     if (closed) return;
-    const key = keyOf(item), forwarded = !item.recovered && isForwarded(item.ctx.message);
-    let batch = item.recovered ? undefined : collectors.get(key);
+    const standalone = item.recovered || item.prepareTransfer;
+    const key = keyOf(item), forwarded = !standalone && isForwarded(item.ctx.message);
+    let batch = standalone ? undefined : collectors.get(key);
     if (forwarded || batch) {
       if (!batch) {
         batch = { ctx: item.ctx, key, items: [], startedAt: now(), ready: false };

@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { botDir } from '../paths.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import {
@@ -15,6 +15,11 @@ import {
 import { providerRuntimeOverride } from './parse-args.mjs';
 
 const MAX_HISTORY = 40;
+
+export function openaiTopicEndpoint(baseUrl) {
+  try { return createHash('sha256').update(chatCompletionsEndpoint(baseUrl)).digest('hex'); }
+  catch { return null; }
+}
 
 function sessionsDir(env, home) {
   return path.join(botDir(env, home), 'openai-sessions');
@@ -86,6 +91,10 @@ export async function runOpenaiTurn({
       text: 'Нет настроек OpenAI-compatible. Укажи ключ и URL в «🔌 Подключение».',
     };
   }
+  const scoped = env.MSB_SEPARATE_TOPIC === '1';
+  if (scoped && env.MSB_TOPIC_ENDPOINT && env.MSB_TOPIC_ENDPOINT !== openaiTopicEndpoint(cfg.baseUrl)) {
+    return { ok:false,text:'Адрес подключения для этой темы изменился. Проверь настройки провайдера.' };
+  }
   const preferred = await getSelectedModel('openai', env, home);
   const fromParsed = parsed?.model && String(parsed.model).trim() ? String(parsed.model).trim() : '';
   const topicModel = env.MSB_SEPARATE_TOPIC === '1' ? env.MSB_TOPIC_MODEL?.trim() : '';
@@ -94,7 +103,7 @@ export async function runOpenaiTurn({
     return { ok: false, text: 'Не задано имя модели. Укажи его в «🔌 Подключение» или «🧠 Модель».' };
   }
 
-  const topicSummary = env.MSB_SEPARATE_TOPIC === '1' && env.MSB_TOPIC_SUMMARY === '1';
+  const topicSummary = scoped && env.MSB_TOPIC_SUMMARY === '1';
   const resumeId = resolveResumeId(parsed, env.MSB_SEPARATE_TOPIC === '1');
   if (topicSummary && !resumeId) return { ok: false, text: 'Нет сессии темы для подведения итогов.', model };
   if (env.MSB_SEPARATE_TOPIC === '1' && parsed?.resume && !resumeId) {

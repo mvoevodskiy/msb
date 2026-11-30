@@ -56,6 +56,7 @@ function isolatedEnvironment(source) {
  * @property {boolean} [separateCodexTopic] Legacy private Codex topic store suppression.
  * @property {boolean} [separateTopic] This private topic owns its provider resume slot.
  * @property {string} [topicModel] Pinned Cursor/OpenAI-compatible model for this topic turn.
+ * @property {string} [topicEndpoint] Fingerprint of the OpenAI-compatible endpoint selected for this topic.
  * @property {boolean} [topicSummary] Read-only summary of an existing separate topic.
  * @property {boolean} [codexIntroSummary] Resume only for a read-only structured introduction summary.
  * @property {object} [mcp]
@@ -212,6 +213,7 @@ export async function runClaudeTurn(opts) {
           MSB_CODEX_TOPIC_SESSION: opts.providerId === 'codex' && opts.separateCodexTopic ? '1' : undefined,
           MSB_SEPARATE_TOPIC: opts.separateTopic ? '1' : undefined,
           MSB_TOPIC_SUMMARY: opts.separateTopic && opts.topicSummary ? '1' : undefined,
+          MSB_TOPIC_ENDPOINT: opts.separateTopic ? opts.topicEndpoint : undefined,
           MSB_TOPIC_MODEL: opts.separateTopic && typeof opts.topicModel === 'string' && opts.topicModel.trim() ? opts.topicModel.trim() : undefined,
           MSB_CODEX_INTRO_SUMMARY: opts.codexIntroSummary ? '1' : undefined,
           MSB_CODEX_INTRO_SCHEMA: opts.codexIntroSummary

@@ -115,7 +115,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     cancel: cancelInboxEntry,
     run: (entry) => {
       const turn = { controller: new AbortController(), completed: false, done: null, scheduled: Boolean(entry.scheduled),
-        threadId: messageThread(entry.ctx), primaryThreadId: entry.ctx.privateTopicProfile?.primaryThreadId, steer: null };
+        threadId: entry.transferThreadId || messageThread(entry.ctx), primaryThreadId: entry.ctx.privateTopicProfile?.primaryThreadId, steer: null };
       running.set(entry.ctx.chat.id, turn); unfinished.add(turn);
       let introReleased = false;
       const releaseIntro = () => {
@@ -176,6 +176,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
             return;
           }
           entry.admittedLegacyRuns = [...admitted];
+        }
+        if (entry.prepareTransfer) {
+          await entry.presentation?.catch(() => {});
+          if (entry.status) await cancelInboxEntry(entry,true);
+          if (!cancelled()) await entry.prepareTransfer(turn.controller.signal);
+          return;
         }
         return executeTurn(entry.ctx, entry.text || '', turn, entry.voice, entry);
       })()
@@ -289,7 +295,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   };
 
   bot.use(adminGuard(cfg.adminId));
-  bot.use(privateTopicMenu(bot.api, pending, provider => bot[Symbol.for('msb.topicModel')]?.(provider)));
+  bot.use(privateTopicMenu(bot.api, pending, provider => bot[Symbol.for('msb.topicModel')]?.(provider), {
+    enqueue(ctx,transferThreadId,prepareTransfer) {
+      if (!stopping) inbox.push({ctx,transferThreadId,prepareTransfer});
+    },
+    busy: () => running.size > 0,
+  }));
   bot.use(async (ctx, next) => {
     const updateId = ctx.update?.update_id;
     if (Number.isSafeInteger(updateId)) {
@@ -430,7 +441,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         inProgress: true,
       } : null;
       if (introStop) primaryIntroStop = introStop;
-      const matches = entry => entry.ctx.chat.id === chatId && sameTopic(messageThread(entry.ctx)) && !entry.scheduled;
+      const matches = entry => entry.ctx.chat.id === chatId && sameTopic(entry.transferThreadId || messageThread(entry.ctx)) && !entry.scheduled;
       const queued = inbox.clear(matches);
       const collecting = albums.clear(matches);
       for (const entry of collecting) {

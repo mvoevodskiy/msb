@@ -7,11 +7,14 @@ import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { clearPrivateTopicSession, projectTopicState, topicProviderChoice } from '../sessions/private-topic.mjs';
 import { bindPendingTopic, createTopicManager, creationError, isOwnerPrivate, messageThread, topicLinks, topicName } from './private-topics.mjs';
 
+import { createTopicTransferMenu, topicTransferButtons } from './topic-transfer-menu.mjs';
+
 const FIRST = 'private-topic-primary-name', NEXT = 'private-topic-new-name';
 const names = p => Object.keys(p?.topics || {}).length;
 
-export function privateTopicMenu(api, pending, readModel) {
+export function privateTopicMenu(api, pending, readModel, {enqueue,busy}) {
   const provision = createTopicManager(api);
+  const transfer = createTopicTransferMenu({provision,enqueue,readModel,busy});
   return async (ctx, next) => {
     if (!isOwnerPrivate(ctx)) return next();
     const { state } = await loadState();
@@ -33,8 +36,14 @@ export function privateTopicMenu(api, pending, readModel) {
         ...(thread > 1 ? { message_thread_id: thread } : {}), ...(markup ? { reply_markup: markup } : {}),
       });
       const answer = () => data ? ctx.answerCallbackQuery().catch(() => {}) : Promise.resolve();
-      const screen = (p, text) => reply(text || (names(p) ? 'Выбери тему, чтобы продолжить её беседу.' :
-        'Пока здесь одна сессия. Для нового дела можно создать вторую.'), topicLinks(p, names(p) > 0 && !secondary, { showProvider: true }));
+      const screen = async (p, text) => {
+        const choice = await topicProviderChoice(state, readModel);
+        return reply(text || (names(p) ? 'Выбери тему, чтобы продолжить её беседу.' :
+          'Пока здесь одна сессия. Для нового дела можно создать вторую.'), topicLinks(p, names(p) > 0 && !secondary, {
+          showProvider: true, continuation: id => topicTransferButtons(state,p,id,choice),
+        }));
+      };
+      if (await transfer(ctx,state,reply,answer)) return;
       async function finish(first, title, binding) {
         try { return await screen(await provision(ctx.chat.id, first, title, { binding }), 'Темы готовы. Открой нужную беседу.'); }
         catch (err) {

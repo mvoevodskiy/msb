@@ -50,14 +50,16 @@ export function topicLink(profile, id) {
   return { text: name, url: `https://t.me/${profile.username}/${threadId}` };
 }
 
-export function topicLinks(profile, showArchive = false, { showProvider = false } = {}) {
+export function topicLinks(profile, showArchive = false, { showProvider = false, continuation = () => [] } = {}) {
   const rows = [];
   for (const id of Object.keys(profile?.topics || {})) {
     const link = topicLink(profile, id);
     if (link) {
       const binding = profile.topics[id].binding;
-      const text = showProvider ? link.text + ' · ' + topicProviderLabel(binding?.providerId || 'codex', binding?.model) : link.text;
+      const suffix = ' · ' + topicProviderLabel(binding?.providerId || 'codex', binding?.model);
+      const text = showProvider && !link.text.endsWith(suffix) ? link.text + suffix : link.text;
       rows.push([{ ...link, text }]);
+      rows.push(...continuation(id).map(button => [button]));
     }
   }
   rows.push([{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }]);

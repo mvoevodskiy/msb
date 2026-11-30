@@ -23,8 +23,12 @@ export function canBindTopicProvider(provider, env = process.env) {
 export async function topicProviderChoice(state, readModel, env = process.env) {
   const providerId = state.extAuthBypass;
   if (state.engine === 'oc' || !canBindTopicProvider(providerId, env)) return null;
-  const model = providerId === 'codex' ? undefined : await readModel?.(providerId);
-  return { providerId, project: state.activeProject ?? null, ...(typeof model === 'string' && model.trim() ? { model } : {}) };
+  const preferences = providerId === 'codex' ? null : await readModel?.(providerId);
+  const model = typeof preferences === 'string' ? preferences : preferences?.model;
+  const endpoint = preferences?.endpoint;
+  return { providerId, project: state.activeProject ?? null,
+    ...(typeof model === 'string' && model.trim() ? { model } : {}),
+    ...(endpoint ? {endpoint} : {}) };
 }
 
 function checkedProfile(state, address) {
@@ -164,7 +168,7 @@ export function clearPrivateTopicSession(state, address) {
   const binding = privateTopicBinding(state, entry);
   if (!entry || !binding) return false;
   entry.row.binding = { providerId: binding.providerId, project: binding.project ?? null,
-    ...(binding.model ? { model: binding.model } : {}) };
+    ...(binding.model ? { model: binding.model } : {}), ...(binding.endpoint ? {endpoint:binding.endpoint} : {}) };
   entry.row.revision = (entry.row.revision || 0) + 1;
   entry.row.generation = (entry.row.generation || 0) + 1;
   delete entry.row.recentTurns;

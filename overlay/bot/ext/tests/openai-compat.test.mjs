@@ -184,6 +184,10 @@ test('topic pins model and refuses a noncanonical resume without contacting endp
   const topicEnv = {...env, MSB_SEPARATE_TOPIC:'1', MSB_TOPIC_MODEL:'grok-fixture'};
   const calls=[];
   const fetchImpl=async (_url,init)=>{calls.push(JSON.parse(init.body));return {ok:true, status:200, text:async()=>JSON.stringify({choices:[{message:{content:'ok'}}]})};};
+  const foreignEndpoint = {...topicEnv,MSB_TOPIC_ENDPOINT:'different-endpoint'};
+  const refused=await runOpenaiTurn({parsed:{},env:foreignEndpoint,home,userText:'private data',fetchImpl});
+  assert.equal(refused.ok,false); assert.match(refused.text,/Адрес подключения/);
+  assert.equal(calls.length,0);
   const invalid=await runOpenaiTurn({parsed:{resume:'ext:openai:../invalid'},env:topicEnv,home,userText:'first',fetchImpl});
   assert.equal(invalid.ok,false); assert.equal(calls.length,0);
   const first=await runOpenaiTurn({parsed:{},env:topicEnv,home,userText:'first',fetchImpl});
