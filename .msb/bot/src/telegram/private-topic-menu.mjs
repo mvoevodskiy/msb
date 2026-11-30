@@ -14,8 +14,9 @@ export function privateTopicMenu(api, pending) {
   return async (ctx, next) => {
     if (!isOwnerPrivate(ctx)) return next();
     const { state } = await loadState();
-    if (state.privateTopicPilot !== true || Number(state.chatId) !== ctx.chat.id || Number(state.userId) !== ctx.from.id) return next();
+    if (state.privateTopicPilot !== true || Number(state.userId) !== ctx.from.id) return next();
     const profile = state.privateTopics;
+    if (!profile && Number(state.chatId) !== ctx.chat.id) return next();
     if (profile && profile.chatId !== ctx.chat.id) return ctx.reply('Темы этого чата ещё не настроены.');
     const thread = messageThread(ctx);
     ctx.privateTopicPilot = true;

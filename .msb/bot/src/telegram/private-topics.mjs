@@ -23,9 +23,11 @@ export function isOwnerPrivate(ctx) {
   return ctx.chat?.type === 'private' && Number.isSafeInteger(ctx.chat.id) && ctx.chat.id > 0 && ctx.chat.id === ctx.from?.id;
 }
 function ownerProfile(state, chatId) {
-  if (state.privateTopicPilot !== true || Number(state.chatId) !== chatId || Number(state.userId) !== chatId ||
-      (state.privateTopics && state.privateTopics.chatId !== chatId)) throw new Error('owner');
-  return state.privateTopics;
+  const profile = state.privateTopics;
+  // /start elsewhere can change the bot's default destination independently.
+  const ownerChatId = profile ? profile.chatId : Number(state.chatId);
+  if (state.privateTopicPilot !== true || ownerChatId !== chatId || Number(state.userId) !== chatId) throw new Error('owner');
+  return profile;
 }
 function write(chatId, change) {
   return updateState(state => {

@@ -98,6 +98,36 @@ test('wizard input, provider admission and stop stay in the selected topic', asy
   await f.send('Вход в неизвестной теме',999);assert.match(f.messages.at(-1),/ещё не привязана/);
 });
 
+test('a group /start leaves the owner’s registered private topics isolated', async t => {
+  const f = await pilot(t);
+  await setUp(f);
+  const ownerSession = (await loadState()).state.ccSessionId;
+  await updateState(s => {
+    s.privateTopics.topics[102].codexSession = { sessionId: 'ext:codex:2299a213-81c0-7800-8aa1-bbab2a035a53' };
+    return s;
+  });
+  const groupId = -10042;
+  await f.bot.handleUpdate({ message: { message_id: 3042, text: '/start',
+    chat: { id: groupId, type: 'supergroup' }, from: { id: 42 } } });
+  assert.equal((await loadState()).state.chatId, groupId);
+
+  await f.send('/clear', 102);
+  let { state } = await loadState();
+  assert.equal(state.ccSessionId, ownerSession);
+  assert.equal(state.privateTopics.topics[102].codexSession, undefined);
+  await f.send('/sessions', 102);
+  assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard.slice(0, 2), [
+    [{ text: 'Север', url: 'https://t.me/PilotDemoBot/101' }],
+    [{ text: 'Юг', url: 'https://t.me/PilotDemoBot/102' }],
+  ]);
+  await f.send('/newtask', 102);
+  await f.send('Запад', 102);
+  ({ state } = await loadState());
+  assert.equal(state.privateTopics.topics[103].name, 'Запад');
+  assert.equal(state.chatId, groupId);
+  assert.equal(state.ccSessionId, ownerSession);
+});
+
 test('a pending plan comment in each topic consumes only its own reply', async () => {
   const calls=[];
   const p=createPlanActions({enqueue:(ctx,text)=>calls.push([ctx.message.message_thread_id,text])});
