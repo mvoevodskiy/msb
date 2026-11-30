@@ -269,6 +269,7 @@ class TwoBotTransactionTests(unittest.TestCase):
             }).encode())
         before = self.host.protected()
         self.assertFalse(self.release.apply()['enabled_topics'])
+        self.assertTrue((self.roots['bot'] / self.added).is_file())
         self.assertEqual(self.host.protected(), before)
         self.assertTrue(all(bot['enabled'] and bot['has_topic_state']
                             for bot in self.release.readback()['profiles'].values()))

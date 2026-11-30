@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the code-only fixes on the accepted JAR1 private-topic pilot."""
+"""Build the private-topic provider handoff on the accepted JAR1 release."""
 import argparse
 import gzip
 import hashlib
@@ -10,41 +10,54 @@ import subprocess
 import tarfile
 import tempfile
 
-SCOPE = 'jar1-private-telegram-topics-fixes-2026-11-30-v1'
-BASE_SCOPE = 'jar1-private-telegram-topics-2026-11-30-v1'
-BASE_COMMIT = '7b23411739570263e5afb23862171effd21ccdf8'
-BASE_MANIFEST = 'cd3ea99e4cd5ea6af248e0a309e795be51044fd1ad8b67ad51fe87475e0f6788'
-BASE_PROOF = '91a7bcdc2bdfc1564210fc05d113c5660a4884c53297edc0f87bbdf06d017391'
-BASE_INVENTORY = '645e17d187bb0ae5016d1ba2bf9fb0f74b09112ac0e197fd2f6689d0b822b047'
+SCOPE = 'jar1-private-topic-provider-handoff-2026-11-30-v1'
+BASE_SCOPE = 'jar1-private-telegram-topics-fixes-2026-11-30-v1'
+BASE_COMMIT = 'e8fecfdb6149c8fd071522362460a610f20b5539'
+BASE_MANIFEST = '4802a8f09bb578e7d4b0c05d5dbeb98833f14c971a854fd715c46d481481f342'
+BASE_PROOF = '1750c5327884e865eddfd00c749fab202b2869f6dd9922d4b7ca5b13a2751dc6'
+BASE_INVENTORY = '9cbf63f7d8d6ecd0e384de4f957770f24ea69d2b43c9399e5421dd0ee3c4d05f'
 ROOT = 'tools/release/jar1-parity-2026-11-28/'
 UX = 'tools/release/jar1-ux/'
 ATTACHMENT = 'tools/release/jar1-attachment-delivery/'
 AUDIT = 'tools/release/jar1-audit-2026-11-20/'
-ADDED = ()
+ADDED = ('src/agent/topic-summary.mjs', 'src/sessions/topic-transfer.mjs',
+         'src/telegram/topic-transfer-menu.mjs')
 FILES = (
-    'shared/callback-renders.mjs',
+    'shared/session-starts.mjs',
+    'src/agent/claude.mjs',
     'src/agent/codex-bootstrap.mjs',
-    'src/telegram/bootstrap-services.mjs',
+    'src/agent/turn.mjs',
+    'src/agent/topic-summary.mjs',
+    'src/engines/codex-sleep.mjs',
+    'src/engines/sleep-gate.mjs',
+    'src/sessions/private-topic.mjs',
+    'src/sessions/selection.mjs',
+    'src/sessions/topic-transfer.mjs',
     'src/telegram/bot.mjs',
+    'src/telegram/inbox.mjs',
     'src/telegram/private-topic-menu.mjs',
     'src/telegram/private-topics.mjs',
-    'src/telegram/response.mjs',
-    'src/telegram/router.mjs',
-    'ext/auth.mjs',
-    'ext/integration/callbacks.mjs',
-    'ext/integration/shared.mjs',
-    'ext/integration/text-input.mjs',
+    'src/telegram/topic-transfer-menu.mjs',
+    'src/telegram/routes/sessions.mjs',
+    'ext/adapters/codex.mjs',
+    'ext/adapters/cursor.mjs',
+    'ext/adapters/openai.mjs',
     'ext/integration/update-hook.mjs',
-    'ext/local-ssh.mjs',
+    'ext/shim/run-turn.mjs',
 )
 CHANGED_TESTS = (
-    '.msb/bot/tests/callback-refresh.test.mjs',
-    '.msb/bot/tests/codex-bootstrap.test.mjs',
     '.msb/bot/tests/private-topic-menu.test.mjs',
-    'overlay/bot/ext/tests/input-boundary.test.mjs',
+    '.msb/bot/tests/private-topic-sessions.test.mjs',
+    '.msb/bot/tests/private-topic-transfer.test.mjs',
+    '.msb/bot/tests/session-starts.test.mjs',
+    '.msb/bot/tests/steer-envelope.test.mjs',
+    '.msb/bot/tests/steer-telegram.test.mjs',
+    'overlay/bot/ext/tests/cursor-adapter.test.mjs',
+    'overlay/bot/ext/tests/intro-summary-policy.test.mjs',
+    'overlay/bot/ext/tests/openai-compat.test.mjs',
 )
-REGRESSIONS = CHANGED_TESTS + ('.msb/bot/tests/private-topic-sessions.test.mjs',)
-SUPPORTING_SOURCES = ('.msb/bot/tests/reference/private-topic-sessions-contract.txt',)
+REGRESSIONS = CHANGED_TESTS
+SUPPORTING_SOURCES = ('.msb/bot/tests/fixtures/private-topic-codex.mjs',)
 PILOT_ACCEPTANCE = 'deployment/ops/jar1/parity-audit-2026-11-07/2026-11-30-private-topics.md'
 TOOLS = {
     'build.py': ROOT + 'build.py',
