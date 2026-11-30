@@ -145,3 +145,34 @@ test('a foreground tool child receives shared services, an isolated child does n
     assert.ok(result.stdout.includes('"'+outcome+'"'),mode+' credential availability');
   }
 });
+
+test('an in-flight turn keeps the original endpoint and credential when its environment changes during lookup', async t => {
+  const f = await box(t);
+  await f.setPrimary('SERPER_API_KEY=synthetic-search\n');
+  const cli = path.join(f.home, 'claude');
+  await fs.writeFile(cli, '#!' + process.execPath + '\n' +
+    "process.stdin.resume();process.stdin.once('data',()=>{const matched=process.env.ANTHROPIC_BASE_URL==='https://old.invalid' && process.env.ANTHROPIC_API_KEY==='old-synthetic';console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:matched?'consistent':'mismatch',session_id:'00000000-0000-4000-8000-000000000099'}));process.exit(0)});\n", {mode:0o700});
+  const {execFile} = await import('node:child_process');
+  const {promisify} = await import('node:util');
+  const entry = new URL('../src/agent/claude.mjs', import.meta.url).href;
+  const script = `
+    import fs from 'node:fs/promises';
+    import {runClaudeTurn} from ${JSON.stringify(entry)};
+    const open = fs.open.bind(fs);
+    let changed = false;
+    fs.open = async (...args) => {
+      if (!changed && String(args[0]).endsWith('/bots/second/.env')) {
+        changed = true;
+        delete process.env.ANTHROPIC_API_KEY;
+        process.env.ANTHROPIC_BASE_URL = 'https://new.invalid';
+      }
+      return open(...args);
+    };
+    const result = await runClaudeTurn({providerId:'claude', prompt:'fixture', cwd:process.env.HOME});
+    console.log(JSON.stringify({changed,result}));
+  `;
+  const env = {...f.env, PATH:f.home+path.delimiter+path.dirname(process.execPath),
+    ANTHROPIC_API_KEY:'old-synthetic', ANTHROPIC_BASE_URL:'https://old.invalid'};
+  const {stdout} = await promisify(execFile)(process.execPath,['--input-type=module','-e',script],{env,timeout:7000});
+  assert.ok(stdout.includes('"changed":true') && stdout.includes('"consistent"'));
+});
