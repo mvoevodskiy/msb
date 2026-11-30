@@ -99,6 +99,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   // Records already owned by the current in-process turn or queued recovery.
   const introOwned = new Set();
   let introRecovery;
+  // A scoped stop also fences an introduction request already being recovered.
+  let primaryIntroStop;
   // Includes completed deliveries whose journal is still flushing after chat unlock.
   const unfinished = new Set();
   /** @type {Map<number, string>} */
@@ -401,18 +403,41 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     return turns.length > 0;
   }
 
+  async function cancelIntroRequests(matches = () => true) {
+    let cancelled = 0;
+    try {
+      const records = await introJournal.list();
+      const activeIds = new Set([...running.values()].filter(turn => turn.interruptedByUser)
+        .map(turn => turn.pendingId).filter(Boolean));
+      for (const record of records) {
+        if (matches(record) && (record.status === 'prepared' || activeIds.has(record.id)) &&
+            await introJournal.cancelId(record.id)) cancelled++;
+      }
+    } catch { console.error('[msb/bot] introduction cancellation unavailable'); }
+    return cancelled;
+  }
+
   bot.command('stop', async (ctx) => {
     if (ctx.privateTopicProfile?.primaryThreadId) {
+      const chatId = ctx.chat.id;
       const sameTopic = topicMatcher(ctx);
-      const matches = entry => entry.ctx.chat.id === ctx.chat.id && sameTopic(messageThread(entry.ctx)) && !entry.scheduled;
+      const introStop = sameTopic(1) ? {
+        matches: record => record.chatId === chatId && sameTopic(record.threadId),
+        inProgress: true,
+      } : null;
+      if (introStop) primaryIntroStop = introStop;
+      const matches = entry => entry.ctx.chat.id === chatId && sameTopic(messageThread(entry.ctx)) && !entry.scheduled;
       const queued = inbox.clear(matches);
       const collecting = albums.clear(matches);
       for (const entry of collecting) {
         entry.cancelled = true;
         cancelInboxEntry(entry).catch(() => {});
       }
-      const stopped = interruptActiveTurns(turn => turn === running.get(ctx.chat.id) && !turn.scheduled && sameTopic(turn.threadId));
-      await ctx.reply(stopped || queued || collecting.length ? 'Моя остановочка ✋🏽⛔️' : 'В этой теме сейчас нечего останавливать.');
+      const stopped = interruptActiveTurns(turn => turn === running.get(chatId) && !turn.scheduled && sameTopic(turn.threadId));
+      const cancelledIntro = introStop ? await cancelIntroRequests(introStop.matches) : 0;
+      if (introStop) introStop.inProgress = false;
+      await ctx.reply(stopped || queued || collecting.length || cancelledIntro
+        ? 'Моя остановочка ✋🏽⛔️' : 'В этой теме сейчас нечего останавливать.');
       return;
     }
     const epoch = ++stopEpoch;
@@ -436,14 +461,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       console.error('[msb/bot] legacy timer cancellation unavailable');
     }
     finally { legacyCancellations--; }
-    try {
-      const records = await introJournal.list();
-      const activeIds = new Set([...running.values()].filter(turn => turn.interruptedByUser)
-        .map(turn => turn.pendingId).filter(Boolean));
-      for (const record of records) {
-        if (record.status === 'prepared' || activeIds.has(record.id)) await introJournal.cancelId(record.id);
-      }
-    } catch { console.error('[msb/bot] introduction cancellation unavailable'); }
+    await cancelIntroRequests();
     if (interrupted || queued || collecting.length || cancelledLegacy) {
       await ctx.reply('Моя остановочка ✋🏽⛔️' + legacyWarning);
     } else {
@@ -1023,6 +1041,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     // the conversation. Reconcile without recursively starting recovery.
     if (await engineSleep.sleeping({ resumeOnWake: false })) return new Set();
     const observedStop = stopEpoch;
+    const observedIntroStop = primaryIntroStop;
     const records = await introJournal.list();
     const { state } = await loadState();
     const accepted = new Set();
@@ -1049,6 +1068,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         continue;
       }
       if (observedStop !== stopEpoch || stopping || introOwned.has(record.id)) continue;
+      if (primaryIntroStop?.matches(record) &&
+          (primaryIntroStop !== observedIntroStop || primaryIntroStop.inProgress)) continue;
       introOwned.add(record.id);
       accepted.add(record.id);
       inbox.push({ ctx: recoveredContext(record), text: record.prompt, prompt: record.prompt,

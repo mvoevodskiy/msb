@@ -841,6 +841,45 @@ test('/stop cancels a prepared handoff during summary and never resumes the orig
   assert.ok(!calls[0].prompt.includes('prepared owner request'));
 });
 
+test('primary topic /stop cancels a durable General handoff before restart', async t => {
+  const f = await nativeFixture(t);
+  await enablePrivateTopicAliases();
+  const {journal} = await stagedRecovery(f);
+  await sendPrivateText(f, '/stop', 102);
+  assert.equal((await journal.list())[0].status, 'prepared', 'the other topic does not own the handoff');
+  await sendPrivateText(f, '/stop', 101);
+  const [cancelled] = await journal.list();
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(Object.hasOwn(cancelled, 'prompt'), false);
+  assert.match(f.messages.at(-1), /Моя остановочка/);
+  await f.bot.start();
+  await assert.rejects(f.calls, {code:'ENOENT'});
+});
+
+test('General /stop fences a named-primary handoff already being recovered', async t => {
+  const f = await nativeFixture(t);
+  await enablePrivateTopicAliases();
+  const {journal} = await stagedRecovery(f, {threadId: 101});
+  const realpath = fs.realpath;
+  const {promise: resume, resolve: release} = Promise.withResolvers();
+  let validating = false;
+  t.mock.method(fs, 'realpath', async (file, ...args) => {
+    if (file === f.project && !validating) {
+      validating = true;
+      await resume;
+    }
+    return realpath(file, ...args);
+  });
+  const recovery = f.bot[Symbol.for('msb.recoverIntroPending')]();
+  try {
+    await waitFor(() => validating);
+    await sendPrivateText(f, '/stop');
+  } finally { release(); }
+  assert.equal((await recovery).size, 0);
+  assert.equal((await journal.list())[0].status, 'cancelled');
+  await assert.rejects(f.calls, {code:'ENOENT'});
+});
+
 test('service shutdown preserves an unstarted handoff and restart processes it once', async t => {
   const f=await nativeFixture(t);
   const {journal}=await stagedRecovery(f);
