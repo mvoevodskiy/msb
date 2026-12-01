@@ -1,0 +1,8 @@
+# Подключение модуля Портала к этой установке ClientDesk.
+# Файл не входит в мастер ClientDesk: выпуск его не копирует.
+services:
+  app:
+    ports:
+      - "192.168.33.202:${CRM_HTTP_PORT:-8794}:3000"
+    volumes:
+      - /home/mvoevodskiy/msb-updates/crm-portal:/home/mvoevodskiy/msb-updates/crm-portal:ro

@@ -1,0 +1,34 @@
+/** Таблицы установок Портала. Не хранят номер карты и токен бота.
+ * Вызывает register этого расширения. В обычную установку CRM не входит.
+ * Проверка: tests/portal-desk.test.mjs. */
+export function migratePortal(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS portal_customers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS portal_installations (
+    id TEXT PRIMARY KEY,
+    customer_id INTEGER NOT NULL REFERENCES portal_customers(id),
+    tariff_id TEXT NOT NULL DEFAULT '',
+    period_end TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS portal_journal (
+    id INTEGER PRIMARY KEY,
+    installation_id TEXT,
+    job_type TEXT NOT NULL,
+    job_id TEXT NOT NULL DEFAULT '',
+    actor TEXT NOT NULL,
+    card_payment INTEGER NOT NULL DEFAULT 0 CHECK(card_payment IN (0,1)),
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS portal_payment_requests (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    body TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );`);
+}

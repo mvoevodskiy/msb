@@ -9,7 +9,7 @@ if [[ -n "${SSH_PROXY_JUMP:-}" ]]; then
   SSH+=(-J "$SSH_PROXY_JUMP")
 fi
 
-"${SSH[@]}" "$HOST" "mkdir -p '$REMOTE_ROOT'/{app,data,deploy}"
+"${SSH[@]}" "$HOST" "mkdir -p '$REMOTE_ROOT'/{app,data,deploy,pgdata}"
 
 REPO="$(cd "$ROOT/../.." && pwd)"
 snap="$(mktemp)"
@@ -21,6 +21,7 @@ tar -C "$REPO" -czf "$snap" \
   --exclude '.msb/bots' \
   --exclude '.env' \
   --exclude 'overlay/msb-updates' \
+  --exclude 'overlay/crm-portal' \
   bootstrap .msb systemd usr-local-bin usr-local-sbin usr-local-lib etc overlay
 "${SSH[@]}" "$HOST" "cat > '$REMOTE_ROOT/data/bootstrap-snapshot.tar.gz'" < "$snap"
 rm -f "$snap"
@@ -32,6 +33,9 @@ if [[ -d /tmp/msb-updates-data ]]; then
   tar -C /tmp/msb-updates-data -czf - . \
     | "${SSH[@]}" "$HOST" "mkdir -p '$REMOTE_ROOT/data' && tar -C '$REMOTE_ROOT/data' -xzf -"
 fi
+
+tar -C "$REPO/overlay/crm-portal" --exclude tests -czf - . \
+  | "${SSH[@]}" "$HOST" "rm -rf '$REMOTE_ROOT/crm-portal' && mkdir -p '$REMOTE_ROOT/crm-portal' && tar -C '$REMOTE_ROOT/crm-portal' -xzf -"
 
 "${SSH[@]}" "$HOST" \
   "REMOTE_ROOT=$(printf %q "$REMOTE_ROOT") PUBLIC_BASE_URL=$(printf %q "${PUBLIC_BASE_URL:-}") PORT_OVERRIDE=$(printf %q "${PORT:-}") bash -s" <<'EOF'
@@ -84,9 +88,16 @@ fi
 export HOST_UID="$(id -u)" HOST_GID="$(id -g)"
 export ENV_FILE="$REMOTE_ROOT/env"
 export DATA_DIR="$REMOTE_ROOT/data"
+export PGDATA_DIR="$REMOTE_ROOT/pgdata"
+mkdir -p "$PGDATA_DIR"
+if [[ -f "$REMOTE_ROOT/crm-portal/register.mjs" ]]; then
+  printf 'CRM_EXTENSIONS=%s\n' "$REMOTE_ROOT/crm-portal/register.mjs" > "$REMOTE_ROOT/crm-extension.env"
+  chmod 600 "$REMOTE_ROOT/crm-extension.env"
+fi
 PORT="$(awk -F= '$1=="PORT"{print $2}' "$REMOTE_ROOT/env" | tail -1)"
 export PORT="${PORT:-8788}"
 "${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml build
+docker rm -f msb-updates >/dev/null 2>&1 || true
 systemctl --user disable --now msb-updates.service || true
 rm -f "$HOME/.config/systemd/user/msb-updates.service"
 systemctl --user daemon-reload || true
