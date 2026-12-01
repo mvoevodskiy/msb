@@ -72,8 +72,8 @@ python3 tools/release/pack.py --stage /tmp/jar1-release --output /tmp/jar1-relea
 `checks/source/.msb/bot/node_modules` на `/home/client/.iia/bot/node_modules`.
 Только `checks/results` и `checks/test-home`
 создать writable для client. На JAR1 с одним доступным CPU полный core suite
-может выйти за три минуты. Для него предел пять минут. Остальные suites
-сохраняют трёхминутный предел. Проверку запускать под client:
+может выйти за три минуты. Для ядра предел десять минут, для остальных
+проверок — четыре. Проверку запускать под client:
 
 ```sh
 python3 STAGE/ops/verify.py --stage STAGE --dependencies /home/client/.iia/bot/node_modules
@@ -132,6 +132,11 @@ Telegram-команды и состояние профилей.
 `python3 -E -B BACKUP/ops/deploy_fleet.py --rollback BACKUP`. Возвращаются
 изменённые файлы кода и прежняя точка входа. Данные профилей, нативные
 сессии, настройки Пульта и engine используются на прежних путях.
+
+С отдельного разрешения владельца для этого маршрута можно проверить темы,
+Codex, удаление ключа и инструменты отката через `verify.py --scope fleet-topics`.
+Приём этого отчёта требует `--accept-targeted` в плане и установке.
+Процедура по умолчанию требует полный отчёт из того же артефакта.
 
 ## Локальные Linux-проверки в Docker
 

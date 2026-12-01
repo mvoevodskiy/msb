@@ -191,7 +191,7 @@ def start_all(expected, new):
         raise RuntimeError('Polling startup failed: ' + ', '.join(sorted(set(errors) | waiting)))
 
 
-def release_check(stage, release_sha):
+def release_check(stage, release_sha, scope):
     if stage.is_symlink() or stage.resolve().parent != Path('/var/tmp') or not stage.name.startswith('jar1-open-core-'):
         raise RuntimeError('Unexpected fleet stage path')
     if stage.stat().st_uid != 0 or stat.S_IMODE(stage.stat().st_mode) & 0o022:
@@ -202,7 +202,7 @@ def release_check(stage, release_sha):
     runtime = release['external_runtime']
     if release['profile'] != 'msb' or runtime['root'] != str(LIVE) or runtime['services'] != list(UNITS):
         raise RuntimeError('Unexpected fleet release contract')
-    checks = verify_checks(stage, release)
+    checks = verify_checks(stage, release, scope)
     versions = check_external_runtime(stage, release, checks, live=LIVE)
     node = command(['runuser', '-u', 'client', '--', 'node', '--version'])
     if node != checks['environment']['node']:
@@ -234,8 +234,8 @@ def restore_drop(backup):
     drop_ok()
 
 
-def apply(stage, release_sha):
-    release, expected, versions = release_check(stage, release_sha)
+def apply(stage, release_sha, scope):
+    release, expected, versions = release_check(stage, release_sha, scope)
     value = json.loads((stage / 'install-plan.json').read_text())
     verify_plan(stage, LIVE, value)
     drop_ok()
@@ -280,7 +280,7 @@ def apply(stage, release_sha):
         except BaseException as recovery:
             raise RuntimeError(f'Installation failed ({error}); recovery incomplete ({recovery}); backup {backup}') from error
         raise RuntimeError(f'Installation failed and previous code was restored: {error}; backup {backup}') from error
-    result = {'source_commit': release['source_commit'], 'backup': str(backup), 'units': list(UNITS),
+    result = {'source_commit': release['source_commit'], 'verification_scope': scope, 'backup': str(backup), 'units': list(UNITS),
               'runtime': versions, 'runtime_files': len(expected), 'polling_ready': True,
               'protected_unchanged': protected() == snapshot}
     (backup / 'applied.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -327,6 +327,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--stage', type=Path)
     parser.add_argument('--release-sha')
+    parser.add_argument('--accept-targeted', action='store_true', help='accept the fleet-topics report with explicit owner authorization')
     actions = parser.add_mutually_exclusive_group(required=True)
     actions.add_argument('--plan', action='store_true')
     actions.add_argument('--apply', action='store_true')
@@ -334,12 +335,13 @@ def main():
     args = parser.parse_args()
     if not args.rollback and (not args.stage or not args.release_sha):
         parser.error('--stage and --release-sha are required')
+    scope = 'fleet-topics' if args.accept_targeted else 'full'
     host()
     with lock():
         if args.rollback:
             rollback(args.rollback)
         elif args.plan:
-            release, _, versions = release_check(args.stage, args.release_sha)
+            release, _, versions = release_check(args.stage, args.release_sha, scope)
             drop_ok()
             require_unmasked()
             value = plan(args.stage, LIVE)
@@ -347,7 +349,7 @@ def main():
             print(json.dumps({'source_commit': release['source_commit'], 'changes': len(value['changes']),
                               'removals': len(value['removals']), 'drop_in_removed': str(DROPIN), 'runtime': versions}))
         else:
-            apply(args.stage, args.release_sha)
+            apply(args.stage, args.release_sha, scope)
 
 
 if __name__ == '__main__':

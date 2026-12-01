@@ -11,6 +11,14 @@ import subprocess
 import sys
 from manifest import digest, validate_release, validate_test_snapshot
 
+FLEET_TOPIC_CHECKS = {
+    'core': ['.msb/bot/tests/' + name + '.test.mjs' for name in (
+        'topic-sessions', 'compact-routing', 'mcp-marker', 'env-description', 'env-value', 'turn-lifecycle')],
+    'providers': ['.msb/bot/src/providers/tests/' + name + '.test.mjs' for name in (
+        'codex-native', 'compact-codex', 'codex-app-server', 'codex-session', 'saved-codex-quota')],
+    'reference': ['.msb/bot/src/providers/tests/reference/provider-switch.test.mjs'],
+}
+
 
 def dependency_check(stage, dependencies):
     lock = json.loads((stage / 'runtime/bot/package-lock.json').read_text())
@@ -32,9 +40,11 @@ def dependency_check(stage, dependencies):
     return {'packages': len(versions), 'versions_sha256': hashlib.sha256(json.dumps(versions, sort_keys=True).encode()).hexdigest()}
 
 
-def verify(stage, dependencies, node='node', jobs=None):
+def verify(stage, dependencies, node='node', jobs=None, scope='full'):
     stage, dependencies = Path(stage).resolve(), Path(dependencies).resolve()
     release, expected = validate_release(stage)
+    if scope not in ('full', 'fleet-topics') or (scope == 'fleet-topics' and release['profile'] != 'msb'):
+        raise ValueError('Verification scope does not match this release profile')
     validate_test_snapshot(stage, release)
     source = stage / 'checks/source'
     for item in release['files']:
@@ -81,9 +91,10 @@ def verify(stage, dependencies, node='node', jobs=None):
     for name, patterns in [('core', ['.msb/bot/tests/*.test.mjs']),
                            ('providers', ['.msb/bot/src/providers/tests/*.test.mjs']),
                            ('reference', ['.msb/bot/tests/reference/*.test.mjs', '.msb/bot/src/providers/tests/reference/*.test.mjs'])]:
-        files = [str(p.relative_to(source)) for pattern in patterns for p in sorted(source.glob(pattern))]
-        if not files:
-            raise ValueError('Empty required test suite: ' + name)
+        files = ([str(p.relative_to(source)) for pattern in patterns for p in sorted(source.glob(pattern))]
+                 if scope == 'full' else FLEET_TOPIC_CHECKS[name])
+        if not files or any(not (source / file).is_file() for file in files):
+            raise ValueError('Missing required test input: ' + name)
         concurrency = [f'--test-concurrency={jobs}'] if jobs else []
         run(name, [node, '--test', '--test-reporter=spec', '--test-timeout=120000', *concurrency, *files], source, env)
     run('release-tools', [sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/release/tests', '-v'], source, env)
@@ -91,7 +102,7 @@ def verify(stage, dependencies, node='node', jobs=None):
         {'HOME': str(clean_home), 'PATH': env['PATH'], 'LANG': 'C.UTF-8'})
     count = validate_test_snapshot(stage, release)
     checks.append({'suite': 'test-snapshot', 'exit_code': 0, 'files': count})
-    result = {'environment': {'platform': sys.platform, 'node': subprocess.check_output([node, '--version'], text=True).strip(), 'dependencies': dependency_identity}, 'source_commit': release['source_commit'], 'release_sha256': digest(stage / 'release.json'),
+    result = {'scope': scope, 'environment': {'platform': sys.platform, 'node': subprocess.check_output([node, '--version'], text=True).strip(), 'dependencies': dependency_identity}, 'source_commit': release['source_commit'], 'release_sha256': digest(stage / 'release.json'),
               'checks': checks, 'passed': all(c['exit_code'] == 0 for c in checks)}
     (results / 'verification.json').write_text(json.dumps(result, indent=2) + '\n')
     return result
@@ -103,8 +114,9 @@ def main():
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--node', default='node')
     parser.add_argument('--jobs', type=int, choices=range(1, 9))
+    parser.add_argument('--scope', choices=('full', 'fleet-topics'), default='full')
     args = parser.parse_args()
-    result = verify(args.stage, args.dependencies, args.node, args.jobs)
+    result = verify(args.stage, args.dependencies, args.node, args.jobs, args.scope)
     raise SystemExit(0 if result['passed'] else 1)
 
 if __name__ == '__main__':

@@ -87,6 +87,20 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'requires an IIA artifact'):
             deploy.require_iia_profile(release)
 
+    def test_targeted_report_is_not_full_release_verification(self):
+        import deploy
+        stage = self.root / 'fleet'
+        build.build(self.repo, 'HEAD', stage, 'msb')
+        release, _ = validate_release(stage)
+        results = stage / 'checks/results'
+        results.mkdir()
+        (results / 'verification.json').write_text(json.dumps({
+            'source_commit': release['source_commit'], 'release_sha256': digest(stage / 'release.json'),
+            'scope': 'fleet-topics', 'passed': True,
+        }))
+        with self.assertRaisesRegex(RuntimeError, 'different scope'):
+            deploy.verify_checks(stage, release)
+
     def test_same_commit_reproduces_identical_runtime_and_source_bytes(self):
         a, b = self.export('a'), self.export('b')
         self.assertEqual((a / 'release.json').read_bytes(), (b / 'release.json').read_bytes())

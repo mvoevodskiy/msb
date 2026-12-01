@@ -51,11 +51,13 @@ def idle_service():
     return pid
 
 
-def verify_checks(stage, release):
+def verify_checks(stage, release, scope='full'):
     checks = json.loads((stage / 'checks/results/verification.json').read_text())
     required = {'core', 'providers', 'reference', 'syntax', 'dependencies', 'profile-smoke', 'test-snapshot', 'release-tools'}
     if checks.get('source_commit') != release['source_commit'] or checks.get('release_sha256') != digest(stage / 'release.json'):
         raise RuntimeError('Verification does not belong to this release')
+    if checks.get('scope', 'full') != scope:
+        raise RuntimeError('Verification has a different scope')
     if checks.get('environment', {}).get('platform') != 'linux':
         raise RuntimeError('This release requires verification on Linux')
     validate_test_snapshot(stage, release)
