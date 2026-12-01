@@ -193,15 +193,17 @@ export function bindTopicPending(state, threadId, name) {
 export function openTopicRows(profile) {
   return Object.entries(profile?.topics || {})
     .map(([id, row]) => ({ threadId: Number(id), name: row?.name || '' }))
-    .filter(row => row.threadId > 1 && row.name)
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    .filter(row => Number.isSafeInteger(row.threadId) && row.threadId > 1 && typeof row.name === 'string' && row.name)
+    .sort((a, b) => a.threadId - b.threadId);
 }
 
-export function openTopicsPage(profile, page = 0) {
+export function openTopicsPage(profile, page = 0, focusThreadId) {
   const rows = openTopicRows(profile);
   const size = 8;
-  const pages = Math.max(1, Math.ceil(rows.length / size) || 1);
-  const current = Math.max(0, Math.min(Number.isFinite(page) ? page : 0, pages - 1));
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const focus = rows.findIndex(row => row.threadId === focusThreadId);
+  const requested = focus < 0 ? page : Math.floor(focus / size);
+  const current = Math.max(0, Math.min(Number.isFinite(requested) ? Math.trunc(requested) : 0, pages - 1));
   return { rows: rows.slice(current * size, current * size + size), page: current, pages, total: rows.length };
 }
 

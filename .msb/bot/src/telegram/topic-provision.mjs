@@ -5,7 +5,7 @@
  * [Checks](../../tests/topic-sessions.test.mjs).
  */
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
-import { bindTopicPending, dropTopicPending, isPrivateTopicChat, reserveTopicCreate, topicsActive } from '../sessions/topic.mjs';
+import { bindTopicPending, dropTopicPending, isPrivateTopicChat, openTopicRows, reserveTopicCreate, topicsActive } from '../sessions/topic.mjs';
 import { writeTopicHandoff } from './topic-native.mjs';
 
 let setupFailedAt = 0;
@@ -33,12 +33,19 @@ export function topicCreateError(error) {
   return 'Не удалось создать тему' + (status ? ` (код ${status})` : '') + '.';
 }
 
-export async function createDialogueTopic(api, chatId, fields) {
+export async function createDialogueTopic(api, chatId, fields, { reuseName = false } = {}) {
   let reservation = 'inactive';
+  let existing;
   await updateState(state => {
+    if (reuseName && isPrivateTopicChat(state, chatId)) {
+      const name = fields.name.toLowerCase();
+      existing = openTopicRows(state.privateTopics).find(row => row.name.normalize('NFC').toLowerCase() === name);
+      if (existing) return NO_STATE_WRITE;
+    }
     reservation = reserveTopicCreate(state, chatId, fields);
     return reservation === 'reserved' ? state : NO_STATE_WRITE;
   });
+  if (existing) return existing.threadId;
   if (reservation === 'pending') throw new Error('pending');
   if (reservation !== 'reserved') throw new Error('topic_id');
   let topic;

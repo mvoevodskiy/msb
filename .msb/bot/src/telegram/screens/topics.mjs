@@ -3,6 +3,8 @@
  * [Registry](../../sessions/topic.mjs) supplies rows and pagination.
  * [Checks](../../../tests/topic-sessions.test.mjs).
  */
+import { selectedSessionProvider } from '../../../shared/session-starts.mjs';
+import { getProvider } from '../../providers/providers.mjs';
 import { openTopicsPage } from '../../sessions/topic.mjs';
 
 export function topicLink(profile, threadId) {
@@ -11,16 +13,19 @@ export function topicLink(profile, threadId) {
   return { text: name, url: `https://t.me/${profile.username}/${threadId}` };
 }
 
-export function openTopicsScreen(profile, page) {
-  const view = openTopicsPage(profile, page);
+export function openTopicsScreen(state, { page = 0, focusThreadId, showTransfers = true } = {}) {
+  const profile = state.privateTopics;
+  const view = openTopicsPage(profile, page, focusThreadId);
   if (!view.total) return null;
   const keyboard = [];
+  const selected = selectedSessionProvider(state);
   for (const row of view.rows) {
     const link = topicLink(profile, row.threadId);
-    const open = link
-      ? { text: link.text, url: link.url }
-      : { text: row.name, callback_data: 'topicopen:' + row.threadId };
-    keyboard.push([open, { text: 'Перенести', callback_data: 'topicmove:' + row.threadId }]);
+    const provider = getProvider(profile.topics[row.threadId]?.providerId || selected);
+    const suffix = provider ? ' · ' + provider.title : '';
+    const title = suffix && !row.name.endsWith(suffix) ? row.name + suffix : row.name;
+    const open = link ? { text: title, url: link.url } : { text: title, callback_data: 'topicopen:' + row.threadId };
+    keyboard.push(showTransfers ? [open, { text: 'Перенести', callback_data: 'topicmove:' + row.threadId }] : [open]);
   }
   if (view.pages > 1) {
     const nav = [];
@@ -28,6 +33,8 @@ export function openTopicsScreen(profile, page) {
     if (view.page < view.pages - 1) nav.push({ text: '»', callback_data: 'topicpage:' + (view.page + 1) });
     if (nav.length) keyboard.push(nav);
   }
+  keyboard.push([{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }]);
+  keyboard.push([{ text: 'Архив сессий', callback_data: 'topics:archive' }]);
   return {
     text: 'Открытые темы. Пустая тема тоже здесь, пока в неё не написали.',
     keyboard: { inline_keyboard: keyboard },
