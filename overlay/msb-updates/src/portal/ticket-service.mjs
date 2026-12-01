@@ -1,8 +1,8 @@
 // Правила тикета поверх хранилища.
-// Вход: человек, текст, источник bot|web|max, установка если есть.
+// Вход: человек, текст, источник bot|web, установка если есть.
 // Выход: открытый тикет, сообщение, очередь отправки.
 // Закрытие не меняет статус установки. Неизвестный исход отправки не ставится в повтор.
-// Проверка: tests/tickets.test.mjs. Бот: src/bot/support.mjs. Страница: src/crm/http.mjs.
+// Проверка: tests/tickets.test.mjs. Бот: src/bot/support.mjs.
 
 function coded(code) {
   return Object.assign(new Error(code), { code });
@@ -15,14 +15,10 @@ function checkText(text) {
   return body;
 }
 
-function channelOf(source) {
-  return source === 'max' ? 'max' : 'telegram';
-}
-
 async function acceptOnce(store, input) {
   const body = checkText(input.text);
-  if (input.source !== 'bot' && input.source !== 'web' && input.source !== 'max') throw coded('bad_source');
-  const channel = channelOf(input.source);
+  if (input.source !== 'bot' && input.source !== 'web') throw coded('bad_source');
+  const channel = 'telegram';
   return store.transaction(async (tx) => {
     const client = await tx.ensureClient({
       tgUserId: input.tgUserId,

@@ -33,8 +33,6 @@ test('backup report keeps the object location and refuses the archive', async ()
   const access = createAccess({ policy: 'open', findGrant: async () => null });
   const config = loadConfig({
     MSB_UPDATES_DATA: dir,
-    CRM_LOGIN: 'operator',
-    CRM_PASSWORD: 'crm-secret-value',
     PUBLIC_BASE_URL: 'http://127.0.0.1',
   });
   const server = createServer({
@@ -82,29 +80,8 @@ test('backup report keeps the object location and refuses the archive', async ()
     assert.equal(body.backup.schedule, 'daily');
     assert.equal(Object.hasOwn(body.backup, 'archive'), false);
     assert.equal((await clients.getInstallation(installation.id)).status, 'ready');
-
-    const logged = await fetch(`${base}/crm/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'login=operator&password=crm-secret-value',
-      redirect: 'manual',
-    });
-    const cookie = (logged.headers.get('set-cookie') || '').split(';')[0];
-    const card = await fetch(`${base}/crm/installations/${installation.id}`, { headers: { cookie } });
-    const html = await card.text();
-    assert.match(html, /s3:\/\/bucket\/client\/a/);
-    const csrf = html.match(/name="csrf" value="([^"]+)"/)[1];
-    const restored = await fetch(`${base}/crm/installations/${installation.id}/restore`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ csrf }),
-      redirect: 'manual',
-    });
-    assert.equal(restored.status, 303);
-    const row = await backups.get(installation.id);
-    assert.ok(row.restore_requested_at);
-    assert.equal(row.object_ref, 's3://bucket/client/a');
-    assert.equal((await clients.getInstallation(installation.id)).status, 'ready');
+    const gone = await fetch(`${base}/crm/installations/${installation.id}`);
+    assert.equal(gone.status, 404);
   } finally {
     server.close();
   }

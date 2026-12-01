@@ -1,8 +1,8 @@
-// Кому какой канал. VK — клиентским ботам. Max — только нашему разговору с клиентом.
+// Кому какой канал. VK — клиентским ботам. Установщик с клиентом говорит через Telegram.
 // Проверка: tests/channels.test.mjs.
 
 const CLIENT = Object.freeze(['telegram', 'vk']);
-const PORTAL = Object.freeze(['telegram', 'max']);
+const PORTAL = Object.freeze(['telegram']);
 
 export function channelsFor(audience) {
   return audience === 'portal' ? PORTAL : CLIENT;
