@@ -1,6 +1,6 @@
 /**
  * Owner-only topic provisioning. Settings commands issued inside a dialogue
- * are delivered in General («Управление»). A saved session becomes a topic
+ * are delivered in the General control view. A saved session becomes a topic
  * only when it is chosen there. [Registry](../sessions/topic.mjs),
  * [native file](./topic-native.mjs). [Checks](../../tests/topic-sessions.test.mjs).
  */
@@ -8,7 +8,7 @@ import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { cliSessionEntries } from '../sessions/scope.mjs';
 import { resolveSessionReference } from '../sessions/callback-key.mjs';
 import {
-  CONTROL_TOPIC_NAME, bindTopicPending, clearTopicSession, commandOf, detachToGeneral,
+  bindTopicPending, clearTopicSession, commandOf, detachToGeneral,
   dropTopicPending, isManagementCommand, isOwnerPrivate, isPrivateTopicChat, messageThread, openTopicsPage,
   reserveTopicCreate, sessionTopicName, topicForSession, topicRow, topicsActive,
 } from '../sessions/topic.mjs';
@@ -92,7 +92,6 @@ export async function ensureControlTopic(api, chatId) {
       allows_users_to_create_topics: false,
       has_topic_sidebar: true,
     });
-    await api.raw.editGeneralForumTopic({ chat_id: chatId, name: CONTROL_TOPIC_NAME });
     const saved = await updateState(current => {
       if (!topicsActive(current)) return NO_STATE_WRITE;
       if (current.privateTopics?.chatId != null && !isPrivateTopicChat(current, chatId)) return NO_STATE_WRITE;

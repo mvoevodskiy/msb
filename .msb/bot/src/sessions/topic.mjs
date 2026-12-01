@@ -10,7 +10,6 @@ import { clipUtf16 } from '../history/clip.mjs';
 import { isProviderSession } from '../../shared/session-starts.mjs';
 
 export const COMPACT_OFFER_PERCENT = 70;
-export const CONTROL_TOPIC_NAME = 'Управление';
 export const MANAGEMENT_COMMANDS = new Set([
   'start', 'newtask', 'sessions', 'projects', 'settings', 'pult', 'status', 'cost',
   'monitor', 'digest', 'sources', 'skills', 'feedback', 'connect', 'recovery', 'help',

@@ -35,17 +35,26 @@ async function until(check) {
   }
 }
 
-for (const input of ['command', 'button']) test(`private topic: /newtask via ${input} opens a new topic`, async t => {
+const newTaskCases = [
+  { input: 'command', ready: true, label: 'opens a new topic via command' },
+  { input: 'button', ready: true, label: 'opens a new topic via button' },
+  { input: 'command', ready: false, label: 'opens a new topic in a fresh profile' },
+];
+for (const { input, ready, label } of newTaskCases) test(`private topic: /newtask ${label}`, async t => {
   const { workspace } = await fixture(t);
   const existing = { name: 'Existing dialogue', providerId: 'codex', sessionId: codex };
+  const existingTopics = ready ? { 17: existing } : {};
   await saveState({ engine: 'cc', extAuthBypass: 'codex', privateTopicPilot: true, ccSessionId: codex,
-    privateTopics: { ready: true, chatId: 42, username: 'fixture_bot', topics: { 17: existing } },
+    ...(ready ? { privateTopics: { ready: true, chatId: 42, username: 'fixture_bot', topics: existingTopics } } : {}),
   });
-  const bot = new Bot('42:fixture', { botInfo: { id: 99, is_bot: true, first_name: 'Fixture', username: 'fixture_bot' } });
+  const botInfo = { id: 99, is_bot: true, first_name: 'Fixture', username: 'fixture_bot' };
+  const bot = new Bot('42:fixture', { botInfo });
   const calls = [];
   bot.api.config.use(async (_previous, method, payload) => {
     if (method === 'setMyCommands') return { ok: true, result: true };
     calls.push([method, JSON.parse(JSON.stringify(payload))]);
+    if (method === 'getMe') return { ok: true, result: botInfo };
+    if (method === 'editGeneralForumTopic') return { ok: false, error_code: 400, description: 'Bad Request: TOPIC_ID_INVALID' };
     return { ok: true, result: method === 'createForumTopic' ? { message_thread_id: 18 } : true };
   });
   createBot({ botToken: '42:fixture', botId: 'default', adminId: 42, workspace }, { bot });
@@ -61,12 +70,17 @@ for (const input of ['command', 'button']) test(`private topic: /newtask via ${i
 
   assert.deepEqual(calls, [
     ...(input === 'button' ? [['answerCallbackQuery', { callback_query_id: 'new-task' }]] : []),
+    ...(ready ? [] : [
+      ['getMe', {}],
+      ['setMySettings', { has_topics_enabled: true, allows_users_to_create_topics: false, has_topic_sidebar: true }],
+    ]),
     ['createForumTopic', { chat_id: 42, name: 'Новая сессия' }],
     ['sendMessage', { chat_id: 42, text: 'Новая сессия: https://t.me/fixture_bot/18' }],
   ]);
   const { state } = await loadState();
-  assert.deepEqual(state.privateTopics.topics, { 17: existing, 18: { name: 'Новая сессия', placeholder: true } });
-  assert.equal(state.privateTopics.pending, undefined);
+  assert.deepEqual(state.privateTopics, { ready: true, chatId: 42, username: 'fixture_bot',
+    topics: { ...existingTopics, 18: { name: 'Новая сессия', placeholder: true } },
+  });
   assert.equal(state.ccSessionId, codex);
 });
 
