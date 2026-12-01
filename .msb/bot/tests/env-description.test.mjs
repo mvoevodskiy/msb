@@ -26,25 +26,63 @@ for(const overlay of [false,true]) for(const origin of ['name','quick']) {
   await f.callback(origin === 'name' ? 'settings:env:add' : 'settings:env:quick:CUSTOM_API');
   assert.deepEqual(f.editOptions.at(-1).reply_markup.inline_keyboard, [[cancelButton]]);
   if (origin === 'name') {
-   await f.message('CUSTOM_API');
+   await f.bot.handleUpdate({message:{message_id:97,text:'CUSTOM_API',from:{id:42},chat:{id:42}}});
    assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard, [[cancelButton]]);
+   assert.deepEqual(f.deleted,[],'keep the key name message');
   }
   await f.message(SECRET);
+  assert.deepEqual(f.deleted,[99],'remove the value before saving or receiving a description');
   assert.equal((await readEnvMap()).map.has('CUSTOM_API'),false,'value must remain transient until completion');
   assert.equal(process.env.CUSTOM_API,undefined);
   assert.equal(f.messages.at(-1),'Описание для <code>CUSTOM_API</code> (необязательно, видно тебе и агенту):');
   assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard, [[skipButton], [cancelButton]]);
-  const promptId=f.messages.length;await f.message(DESC);
+  const promptId=f.messages.length;
+  await f.bot.handleUpdate({message:{message_id:98,text:DESC,from:{id:42},chat:{id:42}}});
   assert.equal((await readEnvMap()).map.get('CUSTOM_API'),SECRET);
   assert.equal((await entry()).comment,DESC);
   assert.match(await fs.readFile(envFilePath(),'utf8'),/# Описание <личного> сервиса\nCUSTOM_API=/);
   assert.match(f.messages.at(-1),/📝 Описание &lt;личного&gt; сервиса/);
   assert.doesNotMatch(f.messages.at(-1),new RegExp(SECRET));
-  assert.deepEqual(f.deleted,[promptId],'only the bot description prompt is removed');
+  assert.deepEqual(f.deleted,[99,promptId],'keep the user description and remove only the bot prompt on save');
   assert.deepEqual((await loadState()).state,state);assert.equal(await fs.readFile(f.storeFile,'utf8'),store);
   assert.deepEqual(f.restartRequests,[]);
  });
 }
+
+test('env description: Telegram refusing to delete the value does not block saving',async t=>{
+ const f=await fixture(t,undefined,{overlay:false});
+ const remove=f.bot.api.deleteMessage.bind(f.bot.api),attempted=[];
+ t.mock.method(f.bot.api,'deleteMessage',async(chatId,id,...rest)=>{
+  attempted.push(id);
+  if(id===99)throw Error('fixture delete rejected');
+  return remove(chatId,id,...rest);
+ });
+ const promptId=await stage(f);
+ assert.deepEqual(attempted,[99]);
+ await skip(f,promptId);
+ assert.equal((await readEnvMap()).map.get('CUSTOM_API'),SECRET);
+ assert.deepEqual(f.deleted,[promptId]);
+});
+
+test('env description: cancellation during value deletion discards the draft and description prompt',async t=>{
+ const f=await fixture(t,undefined,{overlay:false});
+ const remove=f.bot.api.deleteMessage.bind(f.bot.api);
+ const started=Promise.withResolvers(),release=Promise.withResolvers();
+ t.mock.method(f.bot.api,'deleteMessage',async(chatId,id,...rest)=>{
+  started.resolve();await release.promise;
+  return remove(chatId,id,...rest);
+ });
+ await f.callback('settings:env:quick:CUSTOM_API');
+ const held=f.message(SECRET);
+ t.after(async()=>{release.resolve();await held;});
+ assert.equal(await Promise.race([started.promise.then(()=>true),held.then(()=>false)]),true);
+ await f.callback('settings:env:cancel');
+ release.resolve();
+ await held;
+ assert.deepEqual(f.deleted,[99]);
+ assert.equal(f.messages.some(text=>text.startsWith('Описание для ')),false);
+ assert.equal(await entry(),undefined);
+});
 
 for(const completion of ['skip','blank']) test(`env description: ${completion} preserves existing metadata and adds none for a new key`,async t=>{
  const f=await fixture(t,undefined,{overlay:false});
