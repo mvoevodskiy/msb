@@ -9,14 +9,112 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { applySessionResult } from '../src/agent/session-result.mjs';
+import { loadState, saveState, updateState } from '../src/state.mjs';
 import {
   bindTopicPending, clearTopicSession, compactDecision, commandOf, isManagementCommand,
-  openTopicsPage, reserveTopicCreate, sessionTopicName,
+  openTopicsPage, reserveTopicCreate, sessionTopicName, topicForSession, withTopicSession,
 } from '../src/sessions/topic.mjs';
+import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript } from '../src/telegram/topic-native.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
 
 const codex = 'ext:codex:01234567-89ab-cdef-0123-456789abcdef';
+const otherCodex = 'ext:codex:11111111-1111-4111-8111-111111111111';
+const thirdCodex = 'ext:codex:22222222-2222-4222-8222-222222222222';
+
+async function legacyProfile(t, { flag = true } = {}) {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-legacy-topics-'));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const env = { HOME: home, MSB_BOT_ID: 'default', MSB_RUNTIME_PROFILE: 'jar1' };
+  const state = {
+    engine: 'cc', extAuthBypass: 'cursor', privateTopicPilot: flag, activeProject: 'other',
+    ccSessionId: 'ext:cursor:33333333-3333-4333-8333-333333333333',
+    parkedCcSessions: { codex }, note: 'retain unrelated state',
+    privateTopics: { chatId: 42, primaryThreadId: 11, topics: {
+      11: { name: 'Primary', primary: true },
+      22: { name: 'Current pilot', binding: { providerId: 'codex', sessionId: otherCodex, project: null } },
+      33: { name: 'Early pilot', codexSession: { sessionId: thirdCodex } },
+      44: { name: 'Cleared in pilot', binding: { providerId: 'codex', project: null }, codexSession: { sessionId: thirdCodex } },
+      55: { name: 'Already converted', providerId: 'codex', binding: { providerId: 'codex', sessionId: otherCodex } },
+    } },
+  };
+  const file = await saveState(state, env);
+  return { env, state, file };
+}
+
+test('legacy .iia topics expose their own IDs when the currently selected provider is different', async t => {
+  const f = await legacyProfile(t);
+  const before = await fs.readFile(f.file, 'utf8');
+  const { state } = await loadState(f.env);
+  const topics = state.privateTopics.topics;
+  assert.equal(topics[11].sessionId, codex);
+  assert.equal(topics[22].providerId, 'codex');
+  assert.equal(topics[22].project, null);
+  assert.equal(topics[22].sessionId, otherCodex);
+  assert.equal(topics[33].sessionId, thirdCodex);
+  assert.equal(topics[44].sessionId, undefined);
+  assert.equal(topics[55].sessionId, undefined);
+  assert.equal(topicForSession(state, otherCodex)?.threadId, 22);
+  assert.equal(state.ccSessionId, f.state.ccSessionId);
+  assert.equal(state.note, f.state.note);
+  assert.equal(await fs.readFile(f.file, 'utf8'), before);
+});
+
+test('clearing a converted topic and restarting does not restore a legacy ID', async t => {
+  const f = await legacyProfile(t);
+  const initial = (await loadState(f.env)).state;
+  assert.equal(initial.privateTopics.topics[22].sessionId, otherCodex);
+  await updateState(state => {
+    assert.equal(clearTopicSession(state, 22), true);
+    return state;
+  }, f.env);
+  const { state } = await loadState(f.env);
+  assert.equal(topicForSession(state, otherCodex), null);
+  assert.equal(state.privateTopics.topics[22].binding.sessionId, otherCodex);
+  assert.equal(state.privateTopics.topics[22].providerId, 'codex');
+  assert.equal(state.privateTopics.topics[33].sessionId, thirdCodex);
+});
+
+test('an opted-out profile keeps its legacy topic rows as stored', async t => {
+  const f = await legacyProfile(t, { flag: false });
+  const { state } = await loadState(f.env);
+  assert.deepEqual(state.privateTopics, f.state.privateTopics);
+});
+
+test('a pilot resume uses the saved workspace and rejects duplicate IDs or changed physical scope', async t => {
+  const f = await legacyProfile(t);
+  const cwd = await fs.realpath(f.env.HOME);
+  const native = path.join(cwd, 'codex');
+  await fs.mkdir(native);
+  const env = { ...f.env, CODEX_HOME: native };
+  const { state } = await loadState(env);
+  const row = state.privateTopics.topics[22];
+  Object.assign(row.binding, { cwd, profileDir: native });
+  const selected = withTopicSession(state, row);
+  assert.equal(selected.ccSessionId, otherCodex);
+  assert.equal(selected.extAuthBypass, 'codex');
+  assert.equal(selected.activeProject, undefined, 'explicit null means workspace');
+  assert.equal(await canResumeTopic(selected, row, 22, cwd, env), true);
+  assert.equal(await canResumeTopic(selected, row, 22, native, env), false);
+  assert.equal(await canResumeTopic(selected, row, 22, cwd, { ...env, CODEX_HOME: cwd }), false);
+  state.privateTopics.topics[33].sessionId = row.sessionId;
+  assert.equal(await canResumeTopic(selected, row, 22, cwd, env), false);
+});
+
+test('a result from another native ID cannot replace a pinned topic session', () => {
+  const state = {
+    engine: 'cc', extAuthBypass: 'codex', ccSessionId: codex,
+    privateTopics: { topics: { 7: { name: 'fixture', providerId: 'codex', sessionId: codex } } },
+  };
+  applySessionResult(state, {
+    snapshot: state,
+    result: { sessionId: otherCodex, providerId: 'codex', spawned: true, sessionIdObserved: true },
+    prompt: 'fixture',
+    topic: { threadId: 7, sessionId: codex, providerId: 'codex' },
+  });
+  assert.equal(state.privateTopics.topics[7].sessionId, codex);
+  assert.equal(state.ccSessionId, codex);
+});
 
 test('a saved session gets a short unique topic name', () => {
   const first = sessionTopicName({ firstPrompt: '  Починить\nоплату  ' }, []);

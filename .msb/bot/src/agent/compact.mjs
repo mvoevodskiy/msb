@@ -4,6 +4,7 @@ import { resolveEffort, resolveModel, resolvePermMode } from '../state.mjs';
 import {workspaceDir} from '../paths.mjs';
 import {resolveProjectCwd} from '../projects/paths.mjs';
 import {claudeNativeScope} from '../mcp/native-removal.mjs';
+import {canResumeTopic,TOPIC_RESUME_ERROR} from '../sessions/topic-scope.mjs';
 
 /**
  * Route the [Telegram action](../telegram/bot.mjs) to a verified provider.
@@ -11,7 +12,7 @@ import {claudeNativeScope} from '../mcp/native-removal.mjs';
  * native thread and its MCP configuration. [Checks](../../tests/compact-routing.test.mjs).
  */
 export async function compactSession(state, { signal, isCurrent = async () => true,
-  compactProvider, runClaude = runClaudeTurn, readVersion = readClaudeVersion, env = process.env } = {}) {
+  compactProvider, topic, runClaude = runClaudeTurn, readVersion = readClaudeVersion, env = process.env } = {}) {
   if (state.engine === 'oc') return { ok: false, error: 'Сжатие OpenClaw в этом ядре пока не подключено.' };
   if (typeof state.ccSessionId !== 'string' || !state.ccSessionId.trim()) {
     return { ok: false, error: 'Нет активной CC-сессии. Напиши что-нибудь сначала.' };
@@ -22,6 +23,9 @@ export async function compactSession(state, { signal, isCurrent = async () => tr
     if (signal?.aborted) return { ok: false, aborted: true };
     try {
       const cwd = await resolveProjectCwd(state, env);
+      if (topic && !await canResumeTopic(state, topic.row, topic.threadId, cwd, env)) {
+        return { ok: false, error: TOPIC_RESUME_ERROR };
+      }
       if (signal?.aborted || !await isCurrent()) return { ok: false, aborted: true };
       return compactProvider(state, { signal, isCurrent, cwd });
     } catch (error) {

@@ -3,9 +3,11 @@
  * General (thread 1) is the control topic and is not a dialogue.
  * [Turn save](../agent/session-result.mjs) writes the native id back here.
  * [Telegram menu](../telegram/topic-menu.mjs) creates topics and moves settings.
+ * [State](../state.mjs) reads older bindings into this registry's row format.
  * [Checks](../../tests/topic-sessions.test.mjs).
  */
 import { clipUtf16 } from '../history/clip.mjs';
+import { isProviderSession } from '../../shared/session-starts.mjs';
 
 export const COMPACT_OFFER_PERCENT = 70;
 export const CONTROL_TOPIC_NAME = 'Управление';
@@ -49,6 +51,48 @@ export function detachToGeneral(ctx) {
 export function topicRow(state, threadId) {
   const row = state?.privateTopics?.topics?.[threadId];
   return row && typeof row === 'object' && !Array.isArray(row) ? row : null;
+}
+
+export function normalizeLegacyTopicSessions(state) {
+  const profile = state.privateTopics;
+  const primary = profile?.primaryThreadId;
+  if (!topicsActive(state) || !Number.isSafeInteger(primary) || primary <= 1 || !topicRow(state, primary)) return;
+  for (const key of Object.keys(profile.topics)) {
+    const threadId = Number(key);
+    if (!Number.isSafeInteger(threadId) || threadId <= 1 || String(threadId) !== key) continue;
+    const row = topicRow(state, threadId);
+    // A flat provider field survives /clear and marks the new empty session.
+    if (!row || Object.hasOwn(row, 'providerId') || Object.hasOwn(row, 'sessionId')) continue;
+    let binding = row.binding;
+    if (!binding && threadId === primary) {
+      const active = state.extAuthBypass === 'codex' ? state.ccSessionId : undefined;
+      const sessionId = isProviderSession(active, 'codex') ? active : state.parkedCcSessions?.codex;
+      binding = { providerId: 'codex', sessionId: isProviderSession(sessionId, 'codex') ? sessionId : undefined };
+    } else if (!binding && row.codexSession) {
+      binding = { ...row.codexSession, providerId: 'codex' };
+    }
+    if (!binding?.providerId) continue;
+    row.providerId = binding.providerId;
+    row.project = Object.hasOwn(binding, 'project') ? binding.project ?? null : state.activeProject ?? null;
+    if (binding.sessionId) row.sessionId = binding.sessionId;
+  }
+}
+
+/** The retained pilot metadata applies only to its original, still-bound ID. */
+export function legacyTopicBinding(row) {
+  const binding = row?.binding || row?.codexSession;
+  if (binding && (binding.providerId || 'codex') === row.providerId &&
+      (binding.sessionId || undefined) === (row.sessionId || undefined)) return binding;
+  return null;
+}
+
+export function withTopicSession(state, row) {
+  if (!row) return state;
+  return {
+    ...state, ccSessionId: row.sessionId || undefined,
+    ...(row.providerId ? { extAuthBypass: row.providerId === 'claude' ? undefined : row.providerId } : {}),
+    ...(Object.hasOwn(row, 'project') ? { activeProject: row.project ?? undefined } : {}),
+  };
 }
 
 export function topicForSession(state, sessionId) {

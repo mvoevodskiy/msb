@@ -72,7 +72,7 @@ export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, si
     };
   }
 
-  const preferred = await getSelectedModel('cursor', env);
+  const preferred = env.MSB_TOPIC_MODEL?.trim() || await getSelectedModel('cursor', env);
   const fromParsed =
     parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
   const model = preferred || fromParsed || null;
@@ -81,6 +81,8 @@ export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, si
     decoded?.providerId === 'cursor' && isCursorSessionId(decoded.nativeId)
       ? decoded.nativeId.trim()
       : null;
+  const pinnedResume = env.MSB_PINNED_TOPIC_RESUME === '1';
+  if (pinnedResume && !resumeId) return { ok: false, text: 'Некорректный идентификатор сессии темы.', model };
   if (parsed?.resume && decoded?.providerId === 'cursor' && !resumeId) {
     console.error(`[msb/ext/cursor] drop bad resume id → new chat`);
   }
@@ -88,10 +90,10 @@ export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, si
   // CLI предпочитает CURSOR_API_KEY над native login — неверный ключ в .env ломает рабочий вход.
   const childEnv = applyCursorAuthEnv({ ...envPath }, { key, native });
 
-  // Foreground steer uses ACP (second prompt = Cursor send-now). Headless `-p` otherwise.
-  if (typeof onSteerReady === 'function') {
+  // ACP checks a pinned session before sending the prompt and supports foreground steer.
+  if (pinnedResume || typeof onSteerReady === 'function') {
     const raw = await runCursorAcpTurn({
-      bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal,
+      bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, requireSameSession: pinnedResume,
     });
     const text = String(raw.parsedOut?.text || '').trim();
     const sessionId = isCursorSessionId(raw.parsedOut?.sessionId) ? raw.parsedOut.sessionId : null;

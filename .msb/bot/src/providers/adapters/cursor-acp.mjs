@@ -4,6 +4,7 @@
  * in-flight turn and starts the correction (send-now). Ack is optimistic on
  * successful write so Telegram steer stays non-blocking like Codex.
  * Ordinary non-steer turns keep [cursor.mjs](./cursor.mjs) `-p` path.
+ * A pinned topic must resolve its own ID before session/prompt.
  * RPC framing → [acp-rpc](./acp-rpc.mjs).
  */
 import { spawn } from 'node:child_process';
@@ -11,10 +12,11 @@ import { isCursorSessionId } from './cursor.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runCursorAcpTurn({
-  bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, timeoutMs = 1_800_000,
+  bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, requireSameSession = false, timeoutMs = 1_800_000,
 }) {
   const parsedOut = {
-    text: '', sessionId: resumeId || null, usage: null, turnCompleted: false, turnFailed: null,
+    text: '', sessionId: requireSameSession ? null : resumeId || null,
+    usage: null, turnCompleted: false, turnFailed: null,
   };
   let child;
   let rpc;
@@ -98,6 +100,7 @@ export async function runCursorAcpTurn({
         const loaded = await rpc.request('session/load', { sessionId: resumeId, cwd, mcpServers: [] });
         sessionId = loaded?.sessionId || resumeId;
       } catch {
+        if (requireSameSession) throw Error('Не удалось продолжить сессию темы Cursor.');
         const created = await rpc.request('session/new', { cwd, mcpServers: [] });
         sessionId = created?.sessionId;
       }
@@ -106,6 +109,9 @@ export async function runCursorAcpTurn({
       sessionId = created?.sessionId;
     }
     if (!isCursorSessionId(sessionId)) throw Error('Cursor session ID missing');
+    if (requireSameSession && resumeId && sessionId.trim().toLowerCase() !== resumeId.toLowerCase()) {
+      throw Error('Cursor вернул другую сессию. Исходная беседа сохранена.');
+    }
     parsedOut.sessionId = sessionId;
 
     const promptParams = {

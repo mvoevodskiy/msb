@@ -5,7 +5,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { botDir } from '../paths.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import {
@@ -86,7 +86,11 @@ export async function runOpenaiTurn({
       text: 'Нет настроек OpenAI-compatible. Укажи ключ и URL в «🔌 Подключение».',
     };
   }
-  const preferred = await getSelectedModel('openai', env, home);
+  if (env.MSB_TOPIC_ENDPOINT &&
+      env.MSB_TOPIC_ENDPOINT !== createHash('sha256').update(chatCompletionsEndpoint(cfg.baseUrl)).digest('hex')) {
+    return { ok: false, text: 'Адрес подключения для этой темы изменился. Проверь настройки провайдера.' };
+  }
+  const preferred = env.MSB_TOPIC_MODEL?.trim() || await getSelectedModel('openai', env, home);
   const fromParsed = parsed?.model && String(parsed.model).trim() ? String(parsed.model).trim() : '';
   const model = preferred || fromParsed || cfg.model;
   if (!model) {

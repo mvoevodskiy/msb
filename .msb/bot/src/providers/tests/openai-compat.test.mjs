@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -100,19 +101,30 @@ test('runOpenaiTurn posts chat completions and keeps session', async () => {
   assert.equal(calls[0].body.model, 'demo-model');
   assert.equal(calls[0].body.messages.at(-1).content, 'привет');
 
+  const pinned = {
+    ...env, MSB_TOPIC_MODEL: 'old-topic-model',
+    MSB_TOPIC_ENDPOINT: createHash('sha256').update(calls[0].url).digest('hex'),
+  };
   const second = await runOpenaiTurn({
     prompt: 'ещё',
     parsed: { resume: `ext:openai:${first.nativeSessionId}` },
-    env,
+    env: pinned,
     home,
     userText: 'ещё',
     fetchImpl,
   });
   assert.equal(second.ok, true);
   assert.equal(second.nativeSessionId, first.nativeSessionId);
+  assert.equal(calls[1].body.model, 'old-topic-model');
   const roles = calls[1].body.messages.map((m) => m.role);
   assert.ok(roles.includes('assistant'));
   assert.equal(calls[1].body.messages.at(-1).content, 'ещё');
+  const changed = await runOpenaiTurn({
+    prompt: 'fixture', parsed: { resume: 'ext:openai:' + first.nativeSessionId },
+    env: { ...pinned, MSB_TOPIC_ENDPOINT: 'different-endpoint' }, home,
+    fetchImpl: () => assert.fail('a pinned legacy topic must not send its history to another endpoint'),
+  });
+  assert.equal(changed.ok, false);
 });
 
 test('runOpenaiTurn surfaces HTTP errors', async () => {
