@@ -36,7 +36,8 @@ import { randomUUID } from 'node:crypto';
  */
 import { Bot } from 'grammy';
 import { contextUsagePercent } from '../agent/context.mjs';
-import { compactDecision, messageThread, sessionTopicName, topicRow, topicsActive, withTopicSession } from '../sessions/topic.mjs';
+import { compactDecision, messageThread, privateDialogueAddress, sessionTopicName,
+  sharedSessionBelongsToTopic, topicRowForAddress, withTopicSession } from '../sessions/topic.mjs';
 import { topicMiddleware } from './topic-menu.mjs';
 import { appendTopicTranscript, readTopicTranscriptTail } from './topic-native.mjs';
 import { autoRetry } from '@grammyjs/auto-retry';
@@ -134,7 +135,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
             await showInboxStatus(entry, '⏳ Сейчас идёт фоновый ход — повтори /compact, когда освобожусь.').catch(() => {});
             return;
           }
-          await executeCompact(entry.ctx, turn, release, entry);
+          await executeCompact(entry.ctx, turn, release, { entry, telegramTopic: entry.telegramTopic });
           return;
         }
         let blockedByCodexSleep = false;
@@ -466,9 +467,9 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     const chatId = ctx.chat.id;
     if (stopping) return;
     const { state } = await loadState();
-    const thread = messageThread(ctx);
-    if (topicsActive(state) && thread > 1 && (running.size || inbox.size)) {
-      inbox.push({ ctx, compact: true, text: '', voice: false });
+    const telegramTopic = privateDialogueAddress(state, ctx);
+    if (telegramTopic && (running.size || inbox.size)) {
+      inbox.push({ ctx, telegramTopic, compact: true, text: '', voice: false });
       return;
     }
     if (running.size || inbox.size) {
@@ -483,7 +484,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     const turn = { controller: new AbortController(), completed: false, done: null, compacting: true };
     running.set(chatId, turn);
     unfinished.add(turn);
-    turn.done = executeCompact(ctx, turn, release).catch((err) => {
+    turn.done = executeCompact(ctx, turn, release, { telegramTopic }).catch((err) => {
       console.error('[msb/bot] compact delivery failed:', err.message);
     }).finally(() => unfinished.delete(turn));
   });
@@ -581,7 +582,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     const text = ctx.message.text || '';
     const chatId = ctx.chat.id;
     let dialogueTopic = false;
-    try { dialogueTopic = topicsActive((await loadState()).state) && messageThread(ctx) > 1; }
+    try { dialogueTopic = Boolean(privateDialogueAddress((await loadState()).state, ctx)); }
     catch { /* ordinary forms stay available when the profile cannot be read */ }
     const entry = dialogueTopic ? { kind: undefined, expired: false } : pending.read(chatId);
     if (entry.kind === BOOTSTRAP_SERVICE_INPUT && !bootstrapServiceOwnsInput(ctx, pending.payload(chatId))) {
@@ -663,14 +664,13 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     inbox.push({ ctx, text, voice: false });
   });
 
-  async function rememberTopicExchange(ctx, thread, userText, assistantText, context) {
-    if (!thread || thread <= 1) return;
+  async function rememberTopicExchange(ctx, address, userText, assistantText, context) {
+    const { threadId: thread } = address;
     const percent = contextUsagePercent(context);
     let decision = 'keep';
     let renamed = '';
-    await updateState(current => {
-      if (!topicsActive(current)) return NO_STATE_WRITE;
-      const row = topicRow(current, thread);
+    const { state: latest } = await updateState(current => {
+      const row = topicRowForAddress(current, address);
       if (!row) return NO_STATE_WRITE;
       decision = compactDecision(Boolean(row.compactOffered), percent);
       if (decision === 'clear') delete row.compactOffered;
@@ -684,6 +684,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (decision === 'keep' && !renamed) return NO_STATE_WRITE;
       return current;
     });
+    if (!topicRowForAddress(latest, address)) return;
     await appendTopicTranscript(thread, userText, assistantText).catch(error => {
       console.error('[msb/bot] topic transcript failed:', error.message);
     });
@@ -695,7 +696,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
   }
 
-  async function executeCompact(ctx, turn, release, entry) {
+  async function executeCompact(ctx, turn, release, { entry, telegramTopic }) {
     const chatId = ctx.chat.id;
     const thread = messageThread(ctx);
     const options = thread > 1 ? { message_thread_id: thread } : {};
@@ -724,12 +725,13 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         if (status) await edit('Моя остановочка ✋🏽⛔️');
         return;
       }
-      const bound = topicsActive(state) && thread > 1 ? topicRow(state, thread) : null;
-      if (topicsActive(state) && thread > 1 && !bound?.sessionId) {
+      const bound = topicRowForAddress(state, telegramTopic);
+      if (telegramTopic && !bound?.sessionId) {
         await edit('Нет активной сессии темы. Напиши что-нибудь сначала.');
         return;
       }
-      const compactState = withTopicSession(state, bound);
+      const compactState = !bound && sharedSessionBelongsToTopic(state)
+        ? { ...state, ccSessionId: undefined } : withTopicSession(state, bound);
       if (!compactState.ccSessionId && compactState.engine !== 'oc') {
         await edit(bound ? 'Нет активной сессии темы. Напиши что-нибудь сначала.' : 'Нет активной CC-сессии. Напиши что-нибудь сначала.');
         return;
@@ -751,16 +753,16 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       const isCurrent = async () => {
         const current = (await loadState()).state;
         if (bound) {
-          const row = topicRow(current, thread);
-          return topicsActive(current) && row?.sessionId === compactState.ccSessionId &&
+          const row = topicRowForAddress(current, telegramTopic);
+          return row?.sessionId === compactState.ccSessionId &&
             row.providerId === bound.providerId && row.project === bound.project && (row.generation || 0) === generation;
         }
-        return current.ccSessionId === state.ccSessionId && current.engine === state.engine &&
+        return !sharedSessionBelongsToTopic(current) && current.ccSessionId === state.ccSessionId && current.engine === state.engine &&
           current.extAuthBypass === state.extAuthBypass && (current.sessionEpoch || 0) === (state.sessionEpoch || 0);
       };
       const result = await compactSession(compactState, {
         signal, isCurrent, compactProvider: bot[Symbol.for('msb.compactProvider')],
-        topic: bound ? { threadId: thread, row: bound } : undefined,
+        topic: bound ? { threadId: telegramTopic.threadId, row: bound } : undefined,
       });
       stopTyping();
       if (!signal.aborted) turn.completed = true;
@@ -769,8 +771,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       else if (result.ok && result.compacted === false) await edit(result.text);
       else if (result.ok) {
         if (bound) await updateState(current => {
-          const row = topicRow(current, thread);
-          if (!row?.compactOffered) return NO_STATE_WRITE;
+          const row = topicRowForAddress(current, telegramTopic);
+          if (!row?.compactOffered || row.sessionId !== compactState.ccSessionId || (row.generation || 0) !== generation) return NO_STATE_WRITE;
           delete row.compactOffered;
           return current;
         });
@@ -909,23 +911,22 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         ({ state } = await loadState());
         signal.throwIfAborted();
       }
-      let topicThreadId;
-      if (topicsActive(state) && thread > 1) {
-        const row = topicRow(state, thread);
+      const telegramTopic = privateDialogueAddress(state, ctx);
+      const row = topicRowForAddress(state, telegramTopic);
+      if (telegramTopic) {
         if (!row) {
           outcome = 'error';
           await ctx.reply('Тема не привязана к сессии. Открой /sessions в Управлении.',
             { message_thread_id: thread });
           return;
         }
-        topicThreadId = thread;
         if (!row.sessionId && row.transcriptPending) {
           const tail = await readTopicTranscriptTail(thread).catch(() => '');
           if (tail) {
             turnPrompt = `Продолжаем прежний диалог. Нативная сессия уже недоступна, ниже сохранённый текст.\n\n${tail}\n\nНовое сообщение:\n${turnPrompt}`;
           }
           await updateState(current => {
-            const saved = topicRow(current, thread);
+            const saved = topicRowForAddress(current, telegramTopic);
             if (!saved?.transcriptPending) return NO_STATE_WRITE;
             delete saved.transcriptPending;
             return current;
@@ -938,7 +939,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         legacyDeferred = true;
       }
       const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex' &&
-        (!topicThreadId || !topicRow(state, topicThreadId)?.sessionId)
+        !row?.sessionId
         ? codexBootstrapScope(chatId, reminderOwner, thread) : undefined;
       const introPending = bootstrapScope ? entry.recovery || {
         id: randomUUID(), chatId, userId: reminderOwner, threadId: thread > 1 ? thread : null,
@@ -952,7 +953,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (!paused) providerStarted = true;
       turn.history = history;
       let out = paused ? { ok: false, text: SPEND_PAUSED } : await runTurn({ prompt: turnPrompt, signal,
-        ...(topicThreadId ? { topicThreadId } : {}),
+        ...(telegramTopic ? { telegramTopic } : {}),
         ...(!entry.isAutoTurn && !entry.scheduled ? { onSteerReady: handle => {
           if (running.get(chatId) !== turn || (handle && (turn.completed || signal.aborted))) return;
           turn.steer = handle;
@@ -1049,7 +1050,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
           await sendMediaQueue(ctx.api, chatId, media.items, { threadId: thread, cwd: out.cwd });
         }
       }
-      if (delivered && thread > 1) await rememberTopicExchange(ctx, thread, text, deliveredText, telemetry.context);
+      if (delivered && telegramTopic) await rememberTopicExchange(ctx, telegramTopic, text, deliveredText, telemetry.context);
       if (out.bootstrapComplete) await deliverBootstrapServices(ctx);
     } catch (err) {
       await progress?.stop();
@@ -1101,7 +1102,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   // never injects a Telegram update, repeats STT or downloads an attachment.
   function recoveredContext(record) {
     const options = record.threadId > 1 ? { message_thread_id: record.threadId } : {};
-    return { chat: { id: record.chatId }, from: { id: record.userId },
+    const type = record.chatId > 0 && record.chatId === record.userId ? 'private' : undefined;
+    return { chat: { id: record.chatId, type }, from: { id: record.userId },
       message: { message_id: record.incomingMessageId, ...(record.threadId > 1 ? options : {}) }, api: bot.api,
       reply: (text, extra = {}, signal) => bot.api.sendMessage(record.chatId, text, { ...options, ...extra }, signal) };
   }

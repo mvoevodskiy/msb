@@ -9,25 +9,96 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { applySessionResult } from '../src/agent/session-result.mjs';
-import { loadState, saveState, updateState } from '../src/state.mjs';
+import { loadState, NO_STATE_WRITE, saveState, updateState } from '../src/state.mjs';
 import {
   bindTopicPending, clearTopicSession, compactDecision, commandOf, isManagementCommand,
   openTopicsPage, reserveTopicCreate, sessionTopicName, topicForSession, withTopicSession,
 } from '../src/sessions/topic.mjs';
 import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
-import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript } from '../src/telegram/topic-native.mjs';
+import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript, transcriptPath } from '../src/telegram/topic-native.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
 import { fixture } from './helpers/menu-fixture.mjs';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
+import { runAgentTurn } from '../src/agent/turn.mjs';
 
 const codex = 'ext:codex:01234567-89ab-cdef-0123-456789abcdef';
 const otherCodex = 'ext:codex:11111111-1111-4111-8111-111111111111';
 const thirdCodex = 'ext:codex:22222222-2222-4222-8222-222222222222';
 
+async function until(check) {
+  const deadline = Date.now() + 5000;
+  while (!check()) {
+    if (Date.now() >= deadline) assert.fail('Telegram fixture did not finish');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
+test('messages and compact in a group cannot use the private topic registry', async t => {
+  const turns = [];
+  const f = await fixture(t, async options => {
+    turns.push(options.telegramTopic || options.topicThreadId);
+    return { ok: true, text: 'fixture answer' };
+  });
+  await saveState({ engine: 'cc', extAuthBypass: 'codex', ccSessionId: thirdCodex, privateTopicPilot: true,
+    privateTopics: { ready: true, chatId: 42, topics: { 17: { name: 'Personal fixture', providerId: 'codex', sessionId: codex } } },
+  });
+  const compactions = [];
+  f.bot[Symbol.for('msb.compactProvider')] = async snapshot => { compactions.push(snapshot.ccSessionId); return {ok:true}; };
+  let id = 300;
+  const send = (text, chat) => f.bot.handleUpdate({message:{text, message_id: ++id, chat,
+    from:{id:42}, message_thread_id:17}});
+  const group = { type: 'supergroup', id: -10042 };
+  const privateChat = { type: 'private', id: 42 };
+  await send('/compact', group);
+  await until(() => compactions.length === 1);
+  await until(() => f.edits.some(text => text.includes('Контекст успешно сжат')));
+  assert.deepEqual(compactions, [thirdCodex]);
+  await updateState(state => ({ ...state, ccSessionId: codex }));
+  await send('/compact', group);
+  await until(() => f.messages.some(text => text.startsWith('Нет активной CC-сессии')));
+  assert.deepEqual(compactions, [thirdCodex]);
+  await send('ordinary group text', group);
+  await until(() => f.messages.some(text => text.startsWith('fixture answer')));
+  assert.deepEqual(turns, [undefined]);
+  await assert.rejects(fs.access(transcriptPath(17)), {code:'ENOENT'});
+  await send('private topic text', privateChat);
+  await until(() => turns.length === 2);
+  assert.deepEqual(turns[1], {chatId:42, threadId:17});
+  await send('/compact', privateChat);
+  await until(() => compactions.length === 2);
+  assert.deepEqual(compactions, [thirdCodex, codex]);
+});
+
+test('a normal turn never resumes a legacy shared pointer owned by a private topic', async t => {
+  const f = await fixture(t);
+  const peer = path.join(f.home, 'turn-peer.cjs');
+  const called = path.join(f.home, 'resume-flag');
+  await fs.writeFile(peer, `const fs = require('node:fs');
+const argv = process.argv.slice(2);
+fs.writeFileSync(${JSON.stringify(called)}, String(argv.includes('--resume')));
+process.stdin.resume();
+process.stdin.on('end', () => {
+  console.log(JSON.stringify({type:'system', subtype:'init', provider_id:'codex', session_id:${JSON.stringify(thirdCodex)}}));
+  console.log(JSON.stringify({type:'result', subtype:'success', session_id:${JSON.stringify(thirdCodex)}, result:'ordinary fixture'}));
+});`);
+  replaceTurnRunner(t, peer);
+  await saveState({engine:'cc', extAuthBypass:'codex', ccSessionId:codex, privateTopicPilot:true,
+    privateTopics:{chatId:42, topics:{17:{name:'Personal fixture', providerId:'codex', sessionId:codex}}}});
+  assert.equal((await runAgentTurn({prompt:'ordinary fixture'})).ok, true);
+  assert.equal(await fs.readFile(called, 'utf8'), 'false');
+  const {state} = await loadState();
+  assert.equal(state.ccSessionId, thirdCodex);
+  assert.equal(state.privateTopics.topics[17].sessionId, codex);
+  assert.equal((await runAgentTurn({prompt:'ordinary follow-up'})).ok, true);
+  assert.equal(await fs.readFile(called, 'utf8'), 'true');
+});
+
 test('/compact follows FIFO and resumes the exact legacy topic it was sent in', async t => {
   const started = Promise.withResolvers();
   const release = Promise.withResolvers();
   const events = [];
-  const f = await fixture(t, async ({ prompt, topicThreadId }) => {
+  const f = await fixture(t, async ({ prompt, telegramTopic }) => {
+    const topicThreadId = telegramTopic?.threadId;
     events.push([prompt, topicThreadId]);
     if (topicThreadId === 101) {
       started.resolve();
@@ -171,14 +242,14 @@ test('a pilot resume uses the saved workspace and rejects duplicate IDs or chang
 
 test('a result from another native ID cannot replace a pinned topic session', () => {
   const state = {
-    engine: 'cc', extAuthBypass: 'codex', ccSessionId: codex,
-    privateTopics: { topics: { 7: { name: 'fixture', providerId: 'codex', sessionId: codex } } },
+    engine: 'cc', extAuthBypass: 'codex', ccSessionId: codex, privateTopicPilot: true,
+    privateTopics: { chatId: 42, topics: { 7: { name: 'fixture', providerId: 'codex', sessionId: codex } } },
   };
   applySessionResult(state, {
     snapshot: state,
     result: { sessionId: otherCodex, providerId: 'codex', spawned: true, sessionIdObserved: true },
     prompt: 'fixture',
-    topic: { threadId: 7, sessionId: codex, providerId: 'codex' },
+    topic: { chatId: 42, threadId: 7, sessionId: codex, providerId: 'codex' },
   });
   assert.equal(state.privateTopics.topics[7].sessionId, codex);
   assert.equal(state.ccSessionId, codex);
@@ -209,9 +280,9 @@ test('the compact offer is sent once per crossing of 70 percent', () => {
   assert.equal(compactDecision(false, null), 'keep');
 });
 
-test('a topic keeps its session when the global pointer belongs to another topic', () => {
+test('a topic records its native session without replacing the shared session', () => {
   const state = {
-    engine: 'cc', extAuthBypass: 'codex', ccSessionId: 'ext:codex:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+    engine: 'cc', extAuthBypass: 'codex', ccSessionId: otherCodex, privateTopicPilot: true,
     sessionHistory: [],
     privateTopics: { chatId: 1, topics: { 7: { name: 'Оплата', generation: 2 } } },
   };
@@ -221,13 +292,23 @@ test('a topic keeps its session when the global pointer belongs to another topic
   };
   const saved = applySessionResult(state, {
     snapshot: { ...state, ccSessionId: undefined }, reservation: null, result, prompt: 'привет', signal: undefined,
-    topic: { threadId: 7, generation: 2, providerId: 'codex', project: 'pay' },
+    topic: { chatId: 1, threadId: 7, generation: 2, providerId: 'codex', project: 'pay' },
   });
   assert.equal(saved.privateTopics.topics[7].sessionId, codex);
   assert.equal(saved.privateTopics.topics[7].providerId, 'codex');
   assert.equal(saved.privateTopics.topics[7].project, 'pay');
-  assert.equal(saved.ccSessionId, codex);
+  assert.equal(saved.ccSessionId, otherCodex);
   assert.equal(saved.sessionHistory[0].id, codex);
+});
+
+test('a late result from an old chat cannot update the current private registry', () => {
+  const state = { engine: 'cc', extAuthBypass: 'codex', privateTopicPilot: true,
+    privateTopics: { chatId: 42, topics: { 7: { name: 'Fixture', generation: 2 } } } };
+  const before = structuredClone(state);
+  const result = { sessionId: codex, providerId: 'codex', spawned: true, sessionIdObserved: true };
+  assert.equal(applySessionResult(state, { snapshot: state, result, prompt: 'fixture',
+    topic: { chatId: 24, threadId: 7, generation: 2, providerId: 'codex' } }), NO_STATE_WRITE);
+  assert.deepEqual(state, before);
 });
 
 test('clearing one topic does not drop the session id of another', () => {
