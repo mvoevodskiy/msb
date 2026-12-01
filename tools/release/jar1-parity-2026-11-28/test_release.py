@@ -13,12 +13,12 @@ import verify
 class ParityReleaseTests(unittest.TestCase):
     def test_accepted_delta_becomes_the_before_inventory(self):
         rows = [{'root': 'bot', 'relative': f'src/{index}.mjs', 'sha256': '1' * 64}
-                 for index in range(348)]
+                 for index in range(351)]
         rows.extend({'root': root, 'relative': str(index), 'sha256': '1' * 64}
                     for root, size in (('bin', 1), ('engine', 11)) for index in range(size))
         existing = rows[0]
         added = [{'root': 'bot', 'relative': f'src/topic-{index}.mjs', 'sha256': '2' * 64}
-                 for index in range(3)]
+                 for index in range(1)]
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
                  'baseline_inventory': rows, 'support_files': list(range(6)),
                  'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64},
@@ -31,14 +31,12 @@ class ParityReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                 build.installed_inventory(raw + b'\n')
 
-    def test_followup_pins_accepted_release_and_compact_module(self):
-        self.assertEqual(build.BASE_COMMIT, '7ee3d55149469dc922f10af2b893b66a3e276f3d')
-        self.assertEqual(build.SCOPE, 'jar1-private-topic-compact-queue-2026-11-30-v1')
-        self.assertEqual(build.ADDED, ('src/telegram/compact-command.mjs',))
-        self.assertTrue(set(build.ADDED).issubset(build.FILES))
-        self.assertEqual(len(set(build.FILES)), len(build.FILES))
-        self.assertIn('src/agent/session-operation.mjs', build.FILES)
-        self.assertIn('.msb/bot/tests/compact-routing.test.mjs', build.REGRESSIONS)
+    def test_followup_pins_accepted_release_and_codex_adapter(self):
+        self.assertEqual(build.BASE_COMMIT, '0f59ac4a55a30899a63fe4ceec37db9c831c8d22')
+        self.assertEqual(build.SCOPE, 'jar1-codex-custom-mcp-launch-fix-2026-12-01-v1')
+        self.assertEqual(build.ADDED, ())
+        self.assertEqual(build.FILES, ('ext/adapters/codex.mjs',))
+        self.assertIn('.msb/bot/tests/mcp-launch.test.mjs', build.REGRESSIONS)
 
     def test_proof_is_pinned_to_the_accepted_snapshot(self):
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,

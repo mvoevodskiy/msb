@@ -286,6 +286,9 @@ class TwoBotTransactionTests(unittest.TestCase):
         self.assert_restored()
         self.assertEqual(self.host.protected(), latest)
         self.assertTrue(all(bot['enabled'] for bot in self.release.readback()['profiles'].values()))
+        for bot, path in self.host.state.items():
+            state = json.loads(path.read_bytes())
+            self.assertEqual(state['privateTopics']['topics']['20']['binding']['sessionId'], bot + '-topic-after-start')
 
     def test_opt_in_and_rollback_keep_latest_primary_topics_auth_and_unknown_data(self):
         secondary = self.host.state['mistrjarvis']

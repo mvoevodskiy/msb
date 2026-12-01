@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build queued private-topic compaction on the accepted JAR1 release."""
+"""Build the Codex custom MCP launch fix on the accepted JAR1 release."""
 import argparse
 import gzip
 import hashlib
@@ -10,34 +10,27 @@ import subprocess
 import tarfile
 import tempfile
 
-SCOPE = 'jar1-private-topic-compact-queue-2026-11-30-v1'
-BASE_SCOPE = 'jar1-private-topic-provider-handoff-2026-11-30-v1'
-BASE_COMMIT = '7ee3d55149469dc922f10af2b893b66a3e276f3d'
-BASE_MANIFEST = 'c8af62abf0fc4778a459023463965376a49ade18dd3a5313a7c026707d24fe79'
-BASE_PROOF = 'c285a24dae1114753ee008ed69e026342e2ab5761ce6bd4d7b6208bf24c17393'
-BASE_INVENTORY = 'ed74688e300ac4febb74fd716704d0e25929fc1ec772c8fb04b28ae6d72633ba'
+SCOPE = 'jar1-codex-custom-mcp-launch-fix-2026-12-01-v1'
+BASE_SCOPE = 'jar1-private-topic-compact-queue-2026-11-30-v1'
+BASE_COMMIT = '0f59ac4a55a30899a63fe4ceec37db9c831c8d22'
+BASE_MANIFEST = '74b2b005d82ccdb2521cf147c4fc640c0cba966b081085d62e5ec8f65bf3fe0a'
+BASE_PROOF = '73d9ac654cb0ce1ad943c8eb56fb661f11239a140ac6b48bb71805c79c64ed01'
+BASE_INVENTORY = '702f5d9f3399e3fc0ce77d580f2d4e39bf5120b19d7b8f5959daae323c9219db'
 ROOT = 'tools/release/jar1-parity-2026-11-28/'
 UX = 'tools/release/jar1-ux/'
 ATTACHMENT = 'tools/release/jar1-attachment-delivery/'
 AUDIT = 'tools/release/jar1-audit-2026-11-20/'
-ADDED = ('src/telegram/compact-command.mjs',)
-FILES = (
-    'src/agent/session-operation.mjs',
-    'src/telegram/bot.mjs',
-    'src/telegram/inbox.mjs',
-    'src/telegram/compact-command.mjs',
-)
+ADDED = ()
+FILES = ('ext/adapters/codex.mjs',)
 CHANGED_TESTS = (
-    '.msb/bot/tests/private-topic-menu.test.mjs',
+    '.msb/bot/tests/mcp-marker.test.mjs',
 )
 REGRESSIONS = CHANGED_TESTS + (
-    '.msb/bot/tests/menu-handlers.test.mjs',
-    '.msb/bot/tests/compact-routing.test.mjs',
-    '.msb/bot/tests/autonomy-compact-guard.test.mjs',
-    '.msb/bot/tests/inbox-lifecycle.test.mjs',
-    '.msb/bot/tests/steer-telegram.test.mjs',
+    '.msb/bot/tests/mcp-launch.test.mjs',
+    '.msb/bot/tests/mcp-native-remove.test.mjs',
+    'overlay/bot/ext/tests/codex-app-server.test.mjs',
 )
-SUPPORTING_SOURCES = ()
+SUPPORTING_SOURCES = ('.msb/bot/tests/helpers/mcp-launch-fixture.mjs',)
 PILOT_ACCEPTANCE = 'deployment/ops/jar1/parity-audit-2026-11-07/2026-11-30-private-topics.md'
 TOOLS = {
     'build.py': ROOT + 'build.py',
@@ -85,7 +78,7 @@ def installed_inventory(raw):
         inventory[key] = {'root': row['root'], 'relative': row['relative'],
                           'sha256': row['after_sha256']}
     by_root = {root: sum(key[0] == root for key in inventory) for root in ('bot', 'bin', 'engine')}
-    if by_root != {'bot': 351, 'bin': 1, 'engine': 11} or len(inventory) != 363 or len(prior['support_files']) != 6:
+    if by_root != {'bot': 352, 'bin': 1, 'engine': 11} or len(inventory) != 364 or len(prior['support_files']) != 6:
         raise ValueError('Unexpected accepted prior inventory counts')
     return list(inventory.values()), prior['support_files']
 
