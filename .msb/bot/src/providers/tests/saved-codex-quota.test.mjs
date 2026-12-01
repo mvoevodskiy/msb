@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createSavedCodexQuotaReader } from '../adapters/saved-codex-quota.mjs';
-import { CODEX_CLI_VERSION } from '../codex-native.mjs';
 
 const now = Date.parse('2026-11-09T12:00:00.000Z');
 const window = (minutes, usedPercent, seconds = now / 1000 + 3600) => ({
@@ -30,7 +29,7 @@ async function fixture(t) {
   await fs.writeFile(path.join(bin, 'codex'), '#!' + process.execPath + '\n' + [
     'const fs = require("node:fs"), readline = require("node:readline");',
     'const args = process.argv.slice(2);',
-    `if (args[0] === "--version") { console.log("codex-cli ${CODEX_CLI_VERSION}"); process.exit(0); }`,
+    'if (args[0] === "--version") { console.log("codex-cli 9.9.9"); process.exit(0); }',
     'if (args[0] !== "app-server" || !args.includes("features.plugins=false") ||',
     '    !args.includes(\'cli_auth_credentials_store="file"\') || process.env.OPENAI_API_KEY) process.exit(3);',
     'const send = data => console.log(JSON.stringify(data));',

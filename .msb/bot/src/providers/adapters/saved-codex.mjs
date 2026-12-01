@@ -13,7 +13,7 @@ import { findBin } from './run-cli.mjs';
 import { runOwnedCli } from './owned-cli.mjs';
 import { parseCodexStdout } from './codex.mjs';
 import { loadStore } from '../store.mjs';
-import { CODEX_CLI_VERSION, isValidCodexThreadId, resolveCodexEffort, resolveCodexModel } from '../codex-native.mjs';
+import { isValidCodexThreadId, resolveCodexEffort, resolveCodexModel } from '../codex-native.mjs';
 import { CODEX_CHATGPT_BASE } from '../codex-transport.mjs';
 import { savedWorkspaceToolNames } from './saved-workspace-tools.mjs';
 import { openSavedCodexOtlp } from './saved-codex-otlp.mjs';
@@ -93,7 +93,7 @@ export async function runSavedCodexPrompt({ cwd, prompt, model, tools, directori
   if (!bin || !await canLaunch()) return;
   const version = await runOwnedCli(bin, ['--version'], { cwd, env: childEnv,
     signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
-  if (version.code !== 0 || version.stdout.trim() !== 'codex-cli ' + CODEX_CLI_VERSION || signal.aborted) return;
+  if (version.code !== 0 || signal.aborted) return;
   const scratch = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'msb-saved-codex-')));
   let receiver;
   try {

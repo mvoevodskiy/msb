@@ -7,7 +7,6 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readCodexAppServer } from '../codex-app-read.mjs';
-import { CODEX_CLI_VERSION } from '../codex-native.mjs';
 import { CODEX_CHATGPT_BASE } from '../codex-transport.mjs';
 import { findBin } from './run-cli.mjs';
 import { runOwnedCli } from './owned-cli.mjs';
@@ -45,8 +44,7 @@ async function readNativeQuota(account, baseUrl, signal, isCurrent) {
   try {
     const version = await runOwnedCli(command, ['--version'], { cwd: scratch, env: account.childEnv,
       signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
-    if (version.code !== 0 || version.stdout.trim() !== 'codex-cli ' + CODEX_CLI_VERSION ||
-        signal.aborted || !await isCurrent() || signal.aborted) return;
+    if (version.code !== 0 || signal.aborted || !await isCurrent() || signal.aborted) return;
     const options = {
       chatgpt_base_url: baseUrl,
       cli_auth_credentials_store: 'file',

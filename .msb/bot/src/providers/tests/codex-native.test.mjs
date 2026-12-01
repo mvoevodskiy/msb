@@ -13,16 +13,14 @@ import {
   isValidCodexThreadId,
   isCodexSessionSentinel,
   CODEX_NPM_SPEC,
-  CODEX_CLI_VERSION,
 } from '../codex-native.mjs';
 import { parseCodexStdout, buildCodexExecArgs } from '../adapters/codex.mjs';
 import { decodeExtSession } from '../store.mjs';
 import { providerConfigured } from '../env.mjs';
 import { getProvider } from '../providers.mjs';
 
-test('CODEX version pinned to 0.172.0', () => {
-  assert.equal(CODEX_CLI_VERSION, '0.172.0');
-  assert.equal(CODEX_NPM_SPEC, '@openai/codex@0.172.0');
+test('Codex install does not pin a CLI version', () => {
+  assert.equal(CODEX_NPM_SPEC, '@openai/codex');
 });
 
 test('hasNativeCodexAuth detects tokens without exposing secrets', async () => {

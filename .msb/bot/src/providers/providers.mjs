@@ -43,7 +43,7 @@ export const PROVIDERS = Object.freeze([
     /** Основной вход — ChatGPT в ~/.codex/auth.json; секрет в Telegram не просим. */
     authViaNative: true,
     hint:
-      'Штатный вход ChatGPT (`codex login` / device code). Токены остаются в ~/.codex/auth.json, в .env бота не копируются. CLI ставится сам (закреплена 0.172.0).',
+      'Штатный вход ChatGPT (`codex login` / device code). Токены остаются в ~/.codex/auth.json, в .env бота не копируются. Если команды `codex` нет, CLI ставится без закреплённой версии.',
     bin: 'codex',
     icon: '🧠',
   },

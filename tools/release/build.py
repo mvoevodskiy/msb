@@ -102,7 +102,7 @@ def build(repo, ref, output):
         'source_tree': git(repo, 'rev-parse', commit + '^{tree}').decode().strip(),
         'profile': 'jar1', 'files': sorted(files, key=lambda x: x['target']),
         'tooling': sorted(tooling, key=lambda x: x['target']),
-        'external_runtime': {'node_min_major': 22, 'codex': '0.172.0',
+        'external_runtime': {'node_min_major': 22,
             'service': 'iia-bot@default.service', 'root': '/home/client/.iia'},
         'excluded_data': ['.env', 'bots/', 'workspace/', 'sessions/', 'native auth', 'node_modules/'],
         'dependency_lock_sha256': sha((output / 'runtime/bot/package-lock.json').read_bytes())}

@@ -73,11 +73,7 @@ def check_external_runtime(stage, release, checks):
         raise RuntimeError('Node differs from the verified Linux runtime')
     if dependency_check(stage, LIVE / 'bot/node_modules') != checks['environment']['dependencies']:
         raise RuntimeError('Live dependencies differ from those tested')
-    cli = command(['runuser', '-u', 'client', '--', 'env', 'HOME=/home/client',
-        'PATH=/home/client/.iia/ext-tools/bin:/home/client/.local/bin:/usr/local/bin:/usr/bin:/bin', 'codex', '--version'])
-    if not re.search(r'\b' + re.escape(release['external_runtime']['codex']) + r'\b', cli):
-        raise RuntimeError('Codex CLI differs from the pinned runtime contract')
-    return {'node': node, 'codex': cli}
+    return {'node': node}
 
 
 def start_and_check():
