@@ -68,7 +68,7 @@ function postJson(url, payload, ca) {
 export function createTbank({ terminalId, password, sandbox = true, fetchImpl = fetch }) {
   return {
     configured: Boolean(terminalId && password),
-    async init({ amount, orderId, description, customerKey, recurrent = false, requireUrl = true }) {
+    async init({ amount, orderId, description, customerKey, recurrent = false, requireUrl = true, successUrl = '', failUrl = '' }) {
       if (!terminalId || !password) {
         throw Object.assign(new Error('tbank_off'), { code: 'tbank_off' });
       }
@@ -84,6 +84,8 @@ export function createTbank({ terminalId, password, sandbox = true, fetchImpl = 
       };
       if (customerKey) payload.CustomerKey = String(customerKey).slice(0, 36);
       if (recurrent) payload.Recurrent = 'Y';
+      if (successUrl) payload.SuccessURL = String(successUrl).slice(0, 250);
+      if (failUrl) payload.FailURL = String(failUrl).slice(0, 250);
       return call('Init', payload, { requireUrl });
     },
 

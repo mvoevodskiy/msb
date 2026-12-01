@@ -73,6 +73,8 @@ export async function handlePayments(req, res, url, ctx) {
         description: `Тариф ${tariffId}`,
         customerKey: installationId,
         recurrent: true,
+        successUrl: String(body.success_url || ''),
+        failUrl: String(body.fail_url || ''),
       });
       await ledger.add({
         order_id: orderId,
