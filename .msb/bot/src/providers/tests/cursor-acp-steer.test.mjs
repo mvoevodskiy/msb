@@ -5,8 +5,10 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { runCursorAcpTurn } from '../adapters/cursor-acp.mjs';
+import { runCursorTurn } from '../adapters/cursor.mjs';
 
 const session = '11111111-1111-4111-8111-111111111111';
+const otherSession = '22222222-2222-4222-8222-222222222222';
 
 const peer = `#!/usr/bin/env node
 const readline = require('node:readline');
@@ -71,15 +73,19 @@ test('Cursor ACP steer send-now accepts and replaces turn text', async () => {
 /** session/load replays prior agent_message_chunk; reply must ignore them. */
 const peerReplay = `#!/usr/bin/env node
 const readline = require('node:readline');
+const fs = require('node:fs');
 const send = x => process.stdout.write(JSON.stringify(x) + '\\n');
 const session = '${session}';
 const reader = readline.createInterface({ input: process.stdin });
 reader.on('line', line => {
   const m = JSON.parse(line);
   if (!m.id) return;
+  if (process.env.TOPIC_ACP_TRACE) fs.appendFileSync(process.env.TOPIC_ACP_TRACE, m.method + '\\n');
   if (m.method === 'initialize') return send({ jsonrpc:'2.0', id:m.id, result:{ protocolVersion:1, agentCapabilities:{}, authMethods:[{id:'cursor_login'}] } });
   if (m.method === 'authenticate') return send({ jsonrpc:'2.0', id:m.id, result:{} });
   if (m.method === 'session/load') {
+    if (process.env.TOPIC_ACP_LOAD === 'reject') return send({ jsonrpc:'2.0', id:m.id, error:{ code:-32603, message:'Fixture unavailable' } });
+    if (process.env.TOPIC_ACP_LOAD === 'other') return send({ jsonrpc:'2.0', id:m.id, result:{ sessionId:'${otherSession}' } });
     send({ jsonrpc:'2.0', method:'session/update', params:{ sessionId:session, update:{ sessionUpdate:'agent_message_chunk', content:{ type:'text', text:'OLD_REPLY_1\\n' } } } });
     send({ jsonrpc:'2.0', method:'session/update', params:{ sessionId:session, update:{ sessionUpdate:'agent_message_chunk', content:{ type:'text', text:'OLD_REPLY_2\\n' } } } });
     return send({ jsonrpc:'2.0', id:m.id, result:{ sessionId: session } });
@@ -113,3 +119,23 @@ test('Cursor ACP ignores session/load transcript replay in reply text', async ()
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+for (const [load, scoped] of [['reject', true], ['other', true], ['reject', false]]) {
+  test(`Cursor ACP load ${load} with scoped topic=${scoped}`, async t => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cursor-topic-acp-'));
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await fs.writeFile(path.join(dir, 'agent'), peerReplay.replace('/usr/bin/env node', process.execPath), { mode: 0o700 });
+    const trace = path.join(dir, 'calls');
+    const env = {
+      HOME: dir, PATH: [dir, '/usr/bin', '/bin'].join(path.delimiter), CURSOR_API_KEY: 'fixture-key',
+      TOPIC_ACP_TRACE: trace, TOPIC_ACP_LOAD: load, MSB_PINNED_TOPIC_RESUME: scoped ? '1' : undefined,
+    };
+    const out = await runCursorTurn({
+      prompt: 'fixture topic task', parsed: { resume: `ext:cursor:${session}` }, cwd: dir,
+      env, onSteerReady() {}, signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(out.ok, !scoped);
+    const methods = (await fs.readFile(trace, 'utf8')).trim().split('\n');
+    assert.deepEqual(methods.slice(2), scoped ? ['session/load'] : ['session/load', 'session/new', 'session/prompt']);
+  });
+}

@@ -61,6 +61,9 @@ function isolatedEnvironment(source) {
  * @property {string} prompt
  * @property {string} [sessionId]
  * @property {string} [providerId]
+ * @property {boolean} [pinnedTopicResume] A retry must stay in this native topic session.
+ * @property {string} [topicModel] Model retained from a legacy topic binding.
+ * @property {string} [topicEndpoint] Endpoint fingerprint retained from a legacy binding.
  * @property {{ HOME: string, CODEX_HOME?: string }} [codexProfile] The profile used by [context](./context.mjs).
  * @property {boolean} [codexBootstrap] Keep the Codex ID outside the ordinary provider store.
  * @property {boolean} [codexIntroSummary] Resume only for a read-only structured introduction summary.
@@ -221,6 +224,9 @@ export async function runClaudeTurn(opts) {
           MSB_TURN_MCP_REMOVE: opts.mcp?.codexNativeRemoval?JSON.stringify(opts.mcp.codexNativeRemoval):undefined,
           MSB_TURN_MCP_CUSTOM: opts.mcp?.codexCustom?JSON.stringify(opts.mcp.codexCustom):undefined,
           MSB_TURN_PROVIDER: opts.providerId || undefined,
+          MSB_PINNED_TOPIC_RESUME: opts.pinnedTopicResume ? '1' : undefined,
+          MSB_TOPIC_MODEL: opts.topicModel || undefined,
+          MSB_TOPIC_ENDPOINT: opts.topicEndpoint || undefined,
           MSB_CODEX_STEER_FD: steerViaFd ? '3' : undefined,
           MSB_CODEX_BOOTSTRAP: opts.codexBootstrap ? '1' : undefined,
           MSB_CODEX_INTRO_SUMMARY: opts.codexIntroSummary ? '1' : undefined,
@@ -387,7 +393,7 @@ export async function runClaudeTurn(opts) {
         opts.onEvent?.(ev);
         switch (ev.type) {
           case 'system':
-            if (['claude', 'codex', 'cursor', 'grok', 'qwen'].includes(ev.provider_id)) providerId = ev.provider_id;
+            if (['claude', 'codex', 'cursor', 'grok', 'qwen', 'openai'].includes(ev.provider_id)) providerId = ev.provider_id;
             if (ev.subtype === 'init') {
               if (!providerId && ev.apiKeySource !== 'ext') providerId = 'claude';
               if (ev.session_id) { sessionId = ev.session_id; sessionIdObserved = true; }

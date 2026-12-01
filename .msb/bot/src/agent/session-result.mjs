@@ -42,6 +42,7 @@ export function applySessionResult(state,{snapshot,reservation,result,prompt,sig
     const recorded=ownsTopic && returned && recordSessionMetadata(state,{id:result.sessionId,
       providerId:provider,project:topic.project || snapshot.activeProject,prompt});
     const successful=!result.isError && !result.aborted && !signal?.aborted;
+    const sameSession = !topic.sessionId || result.sessionId === topic.sessionId;
     const row=state.privateTopics?.topics?.[topic.threadId];
     if(!row || (row.generation||0)!==(topic.generation||0)){
       if(reservation)releaseFirstSession(state,reservation);
@@ -49,10 +50,10 @@ export function applySessionResult(state,{snapshot,reservation,result,prompt,sig
       return recorded?state:NO_STATE_WRITE;
     }
     if(reservation){
-      if(successful && ownsTopic)completeFirstSession(state,reservation,result);
+      if(successful && ownsTopic && sameSession)completeFirstSession(state,reservation,result);
       else releaseFirstSession(state,reservation);
     }
-    if(!(successful && ownsTopic && bindTopicResult(state,{...topic,project:topic.project || snapshot.activeProject},result))){
+    if(!(successful && ownsTopic && sameSession && bindTopicResult(state,{...topic,project:topic.project || snapshot.activeProject},result))){
       result.context=null;
       return recorded?state:NO_STATE_WRITE;
     }

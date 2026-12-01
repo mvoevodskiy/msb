@@ -36,7 +36,7 @@ import { randomUUID } from 'node:crypto';
  */
 import { Bot } from 'grammy';
 import { contextUsagePercent } from '../agent/context.mjs';
-import { compactDecision, messageThread, sessionTopicName, topicRow, topicsActive } from '../sessions/topic.mjs';
+import { compactDecision, messageThread, sessionTopicName, topicRow, topicsActive, withTopicSession } from '../sessions/topic.mjs';
 import { topicMiddleware } from './topic-menu.mjs';
 import { appendTopicTranscript, readTopicTranscriptTail } from './topic-native.mjs';
 import { autoRetry } from '@grammyjs/auto-retry';
@@ -724,10 +724,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         await reply('Нет активной сессии темы. Напиши что-нибудь сначала.');
         return;
       }
-      const compactState = bound?.sessionId
-        ? { ...state, ccSessionId: bound.sessionId, extAuthBypass: bound.providerId || state.extAuthBypass,
-            activeProject: bound.project ?? state.activeProject }
-        : state;
+      const compactState = withTopicSession(state, bound);
       if (!compactState.ccSessionId && compactState.engine !== 'oc') {
         await reply(bound ? 'Нет активной сессии темы. Напиши что-нибудь сначала.' : 'Нет активной CC-сессии. Напиши что-нибудь сначала.');
         return;
@@ -750,13 +747,15 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         const current = (await loadState()).state;
         if (bound) {
           const row = topicRow(current, thread);
-          return row?.sessionId === compactState.ccSessionId && (row.generation || 0) === generation;
+          return topicsActive(current) && row?.sessionId === compactState.ccSessionId &&
+            row.providerId === bound.providerId && row.project === bound.project && (row.generation || 0) === generation;
         }
         return current.ccSessionId === state.ccSessionId && current.engine === state.engine &&
           current.extAuthBypass === state.extAuthBypass && (current.sessionEpoch || 0) === (state.sessionEpoch || 0);
       };
       const result = await compactSession(compactState, {
         signal, isCurrent, compactProvider: bot[Symbol.for('msb.compactProvider')],
+        topic: bound ? { threadId: thread, row: bound } : undefined,
       });
       stopTyping();
       if (!signal.aborted) turn.completed = true;
@@ -933,7 +932,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         await deferClaimedLegacyTimerRuns(entry.admittedLegacyRuns, { signal });
         legacyDeferred = true;
       }
-      const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex'
+      const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex' &&
+        (!topicThreadId || !topicRow(state, topicThreadId)?.sessionId)
         ? codexBootstrapScope(chatId, reminderOwner, thread) : undefined;
       const introPending = bootstrapScope ? entry.recovery || {
         id: randomUUID(), chatId, userId: reminderOwner, threadId: thread > 1 ? thread : null,

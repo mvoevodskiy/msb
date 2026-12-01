@@ -25,7 +25,8 @@ import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
-import {topicRow} from '../sessions/topic.mjs';
+import {legacyTopicBinding,topicRow,topicsActive,withTopicSession} from '../sessions/topic.mjs';
+import {canResumeTopic,TOPIC_RESUME_ERROR} from '../sessions/topic-scope.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
 import {prepareMcpLaunch} from '../mcp/launch.mjs';
@@ -94,6 +95,7 @@ export async function runAgentTurn({
 } = {}) {
   const aborted = () => ({ ok: false, error: 'aborted', text: 'Остановлено.' });
   if (signal?.aborted) return aborted();
+  const topicThread = Number.isSafeInteger(topicThreadId) && topicThreadId > 1 ? topicThreadId : 0;
   let bootstrapComplete = false;
   let pendingId = introPending?.status === 'prepared' ? introPending.id : undefined;
   if (pendingId) { bootstrapComplete = true; requireCodex = true; }
@@ -108,11 +110,13 @@ export async function runAgentTurn({
       requireCodex = true;
     } else if (introduction) return introduction;
   }
-  let state, firstSession, baseWorkspace, contextNow, skillInstall, mcpInstall, mcp, pendingClaimed, pendingWait;
+  let state, boundTopic, firstSession, baseWorkspace, contextNow, skillInstall, mcpInstall, mcp, pendingClaimed, pendingWait;
   let intervalDeferred = false;
   const isInterval = autonomy && typeof intervalShouldDefer === 'function';
   await updateState(async s => {
-    state = { ...s };
+    boundTopic = topicThread && topicsActive(s) ? topicRow(s, topicThread) : null;
+    state = withTopicSession({ ...s }, boundTopic);
+    if (topicThread && !boundTopic) return NO_STATE_WRITE;
     if (isInterval) {
       if (s.costPaused || signal?.aborted || intervalShouldDefer() || await capturedCodexIsSleeping(state, env) ||
           signal?.aborted || intervalShouldDefer()) {
@@ -135,12 +139,15 @@ export async function runAgentTurn({
     if(!autonomy)mcpInstall=captureMcpInstallTarget(state,env);
     baseWorkspace = projectLocations(env).workspace;
     contextNow = Date.now();
-    if (signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
+    if (topicThread || signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
     firstSession = claimFirstSession(s);
     return firstSession ? s : NO_STATE_WRITE;
   }, env);
   try {
   if (signal?.aborted) return aborted();
+  if (topicThread && !boundTopic) {
+    return { ok: false, error: 'topic_unknown', text: 'Тема не привязана к сессии. Открой /sessions в Управлении.' };
+  }
   if (intervalDeferred || (autonomy && typeof intervalShouldDefer === 'function' && intervalShouldDefer())) {
     return { ok: false, intervalDeferred: true };
   }
@@ -178,14 +185,12 @@ export async function runAgentTurn({
     };
   }
 
-  const topicThread = Number.isSafeInteger(topicThreadId) && topicThreadId > 1 ? topicThreadId : 0;
-  const boundTopic = topicThread ? topicRow(state, topicThread) : null;
   const topicGeneration = boundTopic?.generation || 0;
-  if (boundTopic?.providerId) {
-    state = { ...state, extAuthBypass: boundTopic.providerId, activeProject: boundTopic.project ?? state.activeProject };
-  }
-  const resumeId = topicThread ? (boundTopic?.sessionId || undefined) : (state.ccSessionId || undefined);
+  const resumeId = state.ccSessionId || undefined;
   const cwd = await resolveProjectCwd(state, env, baseWorkspace);
+  if (boundTopic && !await canResumeTopic(state, boundTopic, topicThread, cwd, env)) {
+    return { ok: false, error: 'topic_binding', text: TOPIC_RESUME_ERROR };
+  }
   if (signal?.aborted) return aborted();
   const providerId = state.extAuthBypass || 'claude';
   const providerStore = await loadStore(env).catch(() => null);
@@ -250,12 +255,16 @@ export async function runAgentTurn({
       });
     } : undefined;
   let usageTracking = Promise.resolve();
+  const pilotBinding = legacyTopicBinding(boundTopic);
   const launch = sessionId => runClaudeTurn({
     prompt,
     sessionId,
     // Bind this turn to the provider observed with the session, even if the
     // menu changes the selected provider before the child process starts.
     providerId,
+    pinnedTopicResume: Boolean(boundTopic?.sessionId),
+    topicModel: pilotBinding?.model,
+    topicEndpoint: pilotBinding?.endpoint,
     codexProfile,
     mcp,
     model,

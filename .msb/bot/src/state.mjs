@@ -5,6 +5,7 @@ import { getClaudeModel, cleanClaudeModelId, compareCliVersion } from './agent/m
 import { claudeEffortFlag } from './agent/effort.mjs';
 import path from 'node:path';
 import { ensureDir, statePath } from './paths.mjs';
+import { normalizeLegacyTopicSessions } from './sessions/topic.mjs';
 
 /**
  * Совместимый state.json с закрытым ядром и overlay/ext.
@@ -27,6 +28,7 @@ import { ensureDir, statePath } from './paths.mjs';
  * codexServiceSetup and servicesSetupShown fence the final [service card](./telegram/bootstrap-services.mjs).
  * sessionHistory (описания/ID, не native transcript) → [sessions](./sessions/README.md);
  * codexUsageSessions — отдельные подтверждённые ID для учёта, без текстов и лимита меню;
+ * [Legacy private topics](./sessions/topic.mjs) map stored bindings into their own rows.
  * записи ID/usage/ledger атомарны через [result](./agent/session-result.mjs).
  * Проверки: [paths/state](../tests/paths-state.test.mjs), [session races](../tests/turn-lifecycle.test.mjs).
  */
@@ -48,6 +50,7 @@ function normalizeState(state) {
   if (state.model && !state.ccModel) state.ccModel = state.model;
   if (state.effort && !state.ccEffort) state.ccEffort = state.effort;
   if (state.permMode && !state.permissionMode) state.permissionMode = state.permMode;
+  normalizeLegacyTopicSessions(state);
   return state;
 }
 
