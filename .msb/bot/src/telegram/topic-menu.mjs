@@ -202,7 +202,7 @@ export function topicMiddleware(api, pending) {
       detachToGeneral(ctx);
     }
     if (data === 'menu:newtask' || commandOf(text) === 'newtask') {
-      await ctx.answerCallbackQuery().catch(() => {});
+      if (data === 'menu:newtask') await ctx.answerCallbackQuery().catch(() => {});
       const profile = (await loadState()).state.privateTopics;
       const name = sessionTopicName({ firstPrompt: 'Новая сессия' }, takenNames(profile));
       try {

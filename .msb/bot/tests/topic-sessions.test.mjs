@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Bot } from 'grammy';
 import { applySessionResult } from '../src/agent/session-result.mjs';
 import { loadState, NO_STATE_WRITE, saveState, updateState } from '../src/state.mjs';
 import {
@@ -16,6 +17,7 @@ import {
 } from '../src/sessions/topic.mjs';
 import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript, transcriptPath } from '../src/telegram/topic-native.mjs';
+import { createBot } from '../src/telegram/bot.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
@@ -32,6 +34,41 @@ async function until(check) {
     await new Promise(resolve => setTimeout(resolve, 10));
   }
 }
+
+for (const input of ['command', 'button']) test(`private topic: /newtask via ${input} opens a new topic`, async t => {
+  const { workspace } = await fixture(t);
+  const existing = { name: 'Existing dialogue', providerId: 'codex', sessionId: codex };
+  await saveState({ engine: 'cc', extAuthBypass: 'codex', privateTopicPilot: true, ccSessionId: codex,
+    privateTopics: { ready: true, chatId: 42, username: 'fixture_bot', topics: { 17: existing } },
+  });
+  const bot = new Bot('42:fixture', { botInfo: { id: 99, is_bot: true, first_name: 'Fixture', username: 'fixture_bot' } });
+  const calls = [];
+  bot.api.config.use(async (_previous, method, payload) => {
+    if (method === 'setMyCommands') return { ok: true, result: true };
+    calls.push([method, JSON.parse(JSON.stringify(payload))]);
+    return { ok: true, result: method === 'createForumTopic' ? { message_thread_id: 18 } : true };
+  });
+  createBot({ botToken: '42:fixture', botId: 'default', adminId: 42, workspace }, { bot });
+  t.after(() => bot.stop());
+
+  const owner = { id: 42, is_bot: false, first_name: 'Owner' };
+  const message = { message_id: 1, date: 1, chat: { id: 42, type: 'private' } };
+  const content = input === 'command'
+    ? { message: { ...message, from: owner, text: '/newtask', entities: [{ type: 'bot_command', offset: 0, length: 8 }] } }
+    : { callback_query: { id: 'new-task', from: owner, chat_instance: 'fixture', data: 'menu:newtask',
+      message: { ...message, is_topic_message: true, message_thread_id: 17 } } };
+  await bot.handleUpdate({ update_id: 1, ...content });
+
+  assert.deepEqual(calls, [
+    ...(input === 'button' ? [['answerCallbackQuery', { callback_query_id: 'new-task' }]] : []),
+    ['createForumTopic', { chat_id: 42, name: 'Новая сессия' }],
+    ['sendMessage', { chat_id: 42, text: 'Новая сессия: https://t.me/fixture_bot/18' }],
+  ]);
+  const { state } = await loadState();
+  assert.deepEqual(state.privateTopics.topics, { 17: existing, 18: { name: 'Новая сессия', placeholder: true } });
+  assert.equal(state.privateTopics.pending, undefined);
+  assert.equal(state.ccSessionId, codex);
+});
 
 test('messages and compact in a group cannot use the private topic registry', async t => {
   const turns = [];
