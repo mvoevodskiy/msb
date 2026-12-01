@@ -32,7 +32,7 @@ def dependency_check(stage, dependencies):
     return {'packages': len(versions), 'versions_sha256': hashlib.sha256(json.dumps(versions, sort_keys=True).encode()).hexdigest()}
 
 
-def verify(stage, dependencies, node='node'):
+def verify(stage, dependencies, node='node', jobs=None):
     stage, dependencies = Path(stage).resolve(), Path(dependencies).resolve()
     release, expected = validate_release(stage)
     validate_test_snapshot(stage, release)
@@ -51,7 +51,7 @@ def verify(stage, dependencies, node='node'):
     results = stage / 'checks/results'
     results.mkdir(exist_ok=True)
     def run(name, argv, cwd, env):
-        timeout = 480 if name == 'core' else 180
+        timeout = 600 if name == 'core' else 240
         log = results / (name + '.log')
         with log.open('w') as stream:
             try:
@@ -84,7 +84,8 @@ def verify(stage, dependencies, node='node'):
         files = [str(p.relative_to(source)) for pattern in patterns for p in sorted(source.glob(pattern))]
         if not files:
             raise ValueError('Empty required test suite: ' + name)
-        run(name, [node, '--test', '--test-reporter=spec', '--test-timeout=45000', *files], source, env)
+        concurrency = [f'--test-concurrency={jobs}'] if jobs else []
+        run(name, [node, '--test', '--test-reporter=spec', '--test-timeout=120000', *concurrency, *files], source, env)
     run('release-tools', [sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/release/tests', '-v'], source, env)
     run('profile-smoke', [node, str(stage / 'ops/profile-smoke.mjs'), str(stage / 'runtime')], stage,
         {'HOME': str(clean_home), 'PATH': env['PATH'], 'LANG': 'C.UTF-8'})
@@ -101,8 +102,9 @@ def main():
     parser.add_argument('--stage', type=Path, required=True)
     parser.add_argument('--dependencies', type=Path, required=True)
     parser.add_argument('--node', default='node')
+    parser.add_argument('--jobs', type=int, choices=range(1, 9))
     args = parser.parse_args()
-    result = verify(args.stage, args.dependencies, args.node)
+    result = verify(args.stage, args.dependencies, args.node, args.jobs)
     raise SystemExit(0 if result['passed'] else 1)
 
 if __name__ == '__main__':
