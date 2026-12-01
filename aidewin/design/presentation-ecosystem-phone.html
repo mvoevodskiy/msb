@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0d0b">
+<title>Aide — от чата к команде ассистентов</title>
+<style>
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-400.woff') format('woff');font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-600.woff') format('woff');font-weight:600;font-display:swap}
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-700.woff') format('woff');font-weight:700;font-display:swap}
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-800.woff') format('woff');font-weight:800;font-display:swap}
+@font-face{font-family:Oswald;src:url('Aide-two-sites/assets/fonts/oswald-700.ttf') format('truetype');font-weight:700;font-display:swap}
+
+:root{
+  --paper:#eeece5;
+  --ink:#0c0d0b;
+  --muted:#53534e;
+  --accent:#ff4d1b;
+  --line:#c4c2b8;
+  --soft:#e4e1d8;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--ink);font-family:Manrope,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{overflow:hidden}
+.deck{
+  height:100dvh;
+  overflow-y:auto;
+  scroll-snap-type:y mandatory;
+  scroll-behavior:smooth;
+  -webkit-overflow-scrolling:touch;
+}
+.slide{
+  min-height:100dvh;
+  scroll-snap-align:start;
+  scroll-snap-stop:always;
+  padding:calc(18px + var(--safe-top)) 22px calc(72px + var(--safe-bottom));
+  display:flex;
+  flex-direction:column;
+  position:relative;
+  overflow:hidden;
+}
+.slide-light{background:
+  radial-gradient(ellipse at 70% 0%,#f7f4ec 0%,var(--paper) 55%,#e5e2d9 100%)}
+.slide-dark{background:
+  radial-gradient(ellipse at 40% 120%,#23251f 0%,#0c0d0b 70%);color:#f4f1e8}
+.slide-accent{background:
+  radial-gradient(ellipse at 30% -10%,#ff6a3d 0%,var(--accent) 45%,#d63a0e 100%);color:#fff}
+
+.brand-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.brand{font-weight:800;font-size:22px;letter-spacing:-.06em;line-height:1}
+.brand i{display:inline-block;width:8px;height:8px;background:var(--accent);margin-left:2px;vertical-align:4px;font-style:normal}
+.slide-dark .brand i,.slide-accent .brand i{background:#fff}
+.slide-n{font:700 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.08em;opacity:.55}
+
+.kicker{font:700 12px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.04em;color:var(--accent);margin:0 0 14px}
+.slide-dark .kicker{color:#ff7a52}
+.slide-accent .kicker{color:rgba(255,255,255,.85)}
+
+h1{
+  font-family:Oswald,Manrope,sans-serif;
+  font-weight:700;
+  font-size:clamp(42px,11vw,56px);
+  line-height:.92;
+  letter-spacing:-.04em;
+  margin:0 0 18px;
+}
+h2{
+  font-weight:800;
+  font-size:clamp(28px,8vw,36px);
+  line-height:1.05;
+  letter-spacing:-.045em;
+  margin:0 0 14px;
+}
+.lead{font-size:16px;line-height:1.45;margin:0;max-width:32ch;opacity:.92}
+.lead-soft{color:var(--muted)}
+.slide-dark .lead-soft{color:#b8b7ae}
+.slide-accent .lead-soft{color:rgba(255,255,255,.88)}
+
+.spacer{flex:1;min-height:16px}
+
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chip{
+  border:1px solid currentColor;
+  padding:8px 12px;
+  font-size:13px;font-weight:700;line-height:1.2;
+  opacity:.9;
+}
+.slide-light .chip{border-color:#8d8c83;color:var(--ink);background:rgba(255,255,255,.35)}
+
+.compare{display:grid;gap:10px;margin-top:8px}
+.compare article{
+  border-top:1px solid var(--line);
+  padding:14px 0 4px;
+}
+.compare strong{display:block;font-size:15px;font-weight:800;margin-bottom:6px}
+.compare p{margin:0;font-size:14px;line-height:1.4;color:var(--muted)}
+.compare .new{border-top-color:var(--accent)}
+.compare .new strong{color:var(--accent)}
+
+.stack{display:grid;gap:12px;margin-top:6px}
+.card{
+  background:rgba(12,13,11,.04);
+  border-left:3px solid var(--accent);
+  padding:14px 14px 14px 16px;
+}
+.slide-dark .card{background:rgba(255,255,255,.06)}
+.card b{display:block;font-size:15px;font-weight:800;margin-bottom:4px}
+.card p{margin:0;font-size:13px;line-height:1.4;opacity:.85}
+
+.roles{display:grid;gap:8px;margin-top:4px}
+.role{
+  display:grid;
+  grid-template-columns:72px 1fr;
+  gap:12px;
+  align-items:start;
+  padding:12px 0;
+  border-bottom:1px solid rgba(12,13,11,.12);
+}
+.slide-dark .role{border-bottom-color:rgba(255,255,255,.12)}
+.role-tag{
+  font:800 12px/1.2 Manrope,sans-serif;
+  letter-spacing:-.02em;
+  color:var(--accent);
+  padding-top:2px;
+}
+.slide-dark .role-tag{color:#ff7a52}
+.role p{margin:0;font-size:13px;line-height:1.4}
+.role strong{display:block;font-size:14px;margin-bottom:2px}
+
+.dialog{
+  margin-top:8px;
+  display:grid;
+  gap:10px;
+}
+.bubble{
+  border-radius:10px;
+  padding:12px 14px 14px;
+  font-size:13px;
+  line-height:1.4;
+  max-width:92%;
+}
+.bubble-user{background:rgba(12,13,11,.07);justify-self:end}
+.bubble-bot{background:#f1d9cd;justify-self:start}
+.slide-dark .bubble-user{background:rgba(255,255,255,.08)}
+.slide-dark .bubble-bot{background:rgba(255,77,27,.22);color:#fff}
+.bubble em{display:block;font-style:normal;font-weight:800;font-size:11px;margin-bottom:4px;opacity:.7}
+
+.example-box{
+  margin-top:10px;
+  padding:16px;
+  background:rgba(255,255,255,.18);
+  border:1px solid rgba(255,255,255,.35);
+}
+.example-box h3{margin:0 0 8px;font-size:16px;font-weight:800}
+.example-box p{margin:0;font-size:14px;line-height:1.45}
+.example-box ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.example-box li{font-size:13px;line-height:1.35;padding-left:18px;position:relative}
+.example-box li:before{content:"+";position:absolute;left:0;font-weight:800}
+
+.cta{
+  display:inline-flex;align-items:center;justify-content:space-between;
+  gap:16px;min-height:48px;padding:12px 16px;margin-top:18px;
+  background:var(--ink);color:#fff;text-decoration:none;
+  font-size:15px;font-weight:800;width:100%;max-width:320px;
+}
+.slide-dark .cta{background:var(--accent)}
+.slide-accent .cta{background:#fff;color:var(--ink)}
+.note{margin-top:14px;font-size:12px;line-height:1.45;opacity:.75;max-width:34ch}
+
+.progress{
+  position:fixed;left:0;right:0;bottom:0;
+  padding:10px 22px calc(14px + var(--safe-bottom));
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:linear-gradient(transparent,rgba(12,13,11,.55));
+  pointer-events:none;z-index:20;
+}
+.dots{display:flex;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}
+.dot.on{background:#fff;transform:scale(1.15)}
+.hint{font:600 11px/1 Manrope,sans-serif;color:rgba(255,255,255,.7);letter-spacing:.02em}
+
+@media (min-width:520px){
+  .deck{max-width:420px;margin:0 auto;border-left:1px solid #2a2b26;border-right:1px solid #2a2b26}
+  .progress{max-width:420px;left:50%;transform:translateX(-50%)}
+}
+@media (prefers-reduced-motion:reduce){
+  .deck{scroll-behavior:auto}
+}
+
+/* PDF print: one slide per page, phone width */
+@media print{
+  @page{size:390px 844px;margin:0}
+  html,body{height:auto;overflow:visible;background:#fff}
+  body{overflow:visible}
+  .deck{height:auto;overflow:visible;scroll-snap-type:none}
+  .progress{display:none!important}
+  .slide{
+    min-height:844px;height:844px;
+    page-break-after:always;break-after:page;
+    scroll-snap-align:none;
+  }
+  .slide:last-child{page-break-after:auto;break-after:auto}
+}
+</style>
+</head>
+<body>
+<div class="deck" id="deck" aria-label="Презентация Aide">
+
+  <!-- 1 -->
+  <section class="slide slide-light" data-i="0">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">01 / 07</span></div>
+    <p class="kicker">коротко о сути</p>
+    <h1>Не ещё один чат.<br>Свой ассистент в мессенджере.</h1>
+    <p class="lead lead-soft">Если нейросеть уже помогает разбирать переписки и думать «вслух» — следующий шаг не «лучше промпт», а постоянный помощник с памятью и ролями.</p>
+    <div class="spacer"></div>
+    <div class="chip-row">
+      <span class="chip">Telegram сейчас</span>
+      <span class="chip">память между днями</span>
+      <span class="chip">один или несколько ботов</span>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="slide slide-light" data-i="1">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">02 / 07</span></div>
+    <p class="kicker">привычный формат → другой режим</p>
+    <h2>Простой чат vs ассистент</h2>
+    <div class="compare">
+      <article>
+        <strong>Обычный чат с нейросетью</strong>
+        <p>Каждый раз заново: копируете переписку, объясняете контекст, теряете вчерашние выводы. Ничего само не продолжается.</p>
+      </article>
+      <article class="new">
+        <strong>Ассистент в мессенджере</strong>
+        <p>Знает ваши правила. Помнит клиентов и договорённости. Напоминает. Разбирает голосовое. Может работать по расписанию, пока вы заняты.</p>
+      </article>
+    </div>
+    <div class="spacer"></div>
+    <p class="lead lead-soft">Вы уже умеете спрашивать. Aide держит конвейер между вопросами.</p>
+  </section>
+
+  <!-- 3 -->
+  <section class="slide slide-dark" data-i="2">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">03 / 07</span></div>
+    <p class="kicker">что умеет один бот</p>
+    <h2>Один ассистент — уже другой ритм дня</h2>
+    <div class="stack">
+      <div class="card"><b>Память</b><p>Клиенты, договорённости, ваши формулировки — без «напомни, о чём речь».</p></div>
+      <div class="card"><b>Правила</b><p>Как разбирать переписку, что считать срочным, куда не лезть без вашего «да».</p></div>
+      <div class="card"><b>Фон</b><p>Сводка утром, пинг по замолчавшим, напоминание «вернуться к разбору».</p></div>
+      <div class="card"><b>Голос и файлы</b><p>Надиктовали мысль с улицы — получил список выводов и следующий шаг.</p></div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="slide slide-light" data-i="3">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">04 / 07</span></div>
+    <p class="kicker">экосистема · пример структуры</p>
+    <h2>Несколько ботов — как команда</h2>
+    <p class="lead lead-soft" style="margin-bottom:12px">Один человек. Разные зоны. Чистые контексты — личное не мешает продажам, контент не путается с операционкой.</p>
+    <div class="roles">
+      <div class="role"><span class="role-tag">Личный</span><div><strong>Второй мозг</strong><p>Заметки, саморефлексия, быт, «не забыть».</p></div></div>
+      <div class="role"><span class="role-tag">Продажи</span><div><strong>Клиенты и офферы</strong><p>Черновики писем, дожимы, учёт этапов.</p></div></div>
+      <div class="role"><span class="role-tag">Контент</span><div><strong>Тексты и ритм</strong><p>Планы, черновики постов, тон бренда.</p></div></div>
+      <div class="role"><span class="role-tag">Техника</span><div><strong>Сервисы и сайт</strong><p>Задачи по продуктам, деплой, статусы.</p></div></div>
+    </div>
+    <p class="note">Так устроена живая установка владельца. Вам не нужны все роли сразу — достаточно одной, которая закрывает боль.</p>
+  </section>
+
+  <!-- 5 -->
+  <section class="slide slide-dark" data-i="4">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">05 / 07</span></div>
+    <p class="kicker">под ваш сценарий</p>
+    <h2>Разбор переписок с клиентами</h2>
+    <div class="dialog">
+      <div class="bubble bubble-user"><em>Вы</em>Вот переписка с Иваном за неделю. Где мы теряем сделку и что ответить завтра?</div>
+      <div class="bubble bubble-bot"><em>Aide · продажи</em>3 точки риска: цена без якоря, нет срока следующего шага, тон сдвинулся в оправдания. Черновик ответа + напоминание в 10:00. Ивана помню с прошлой недели: ждал КП до пятницы.</div>
+    </div>
+    <div class="spacer"></div>
+    <p class="lead">Без копирования «биографии клиента» каждый раз. История и ваши правила анализа уже внутри бота.</p>
+  </section>
+
+  <!-- 6 -->
+  <section class="slide slide-accent" data-i="5">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">06 / 07</span></div>
+    <p class="kicker">даже один бот · конкретно вам</p>
+    <h2>Как упростить жизнь уже завтра</h2>
+    <div class="example-box">
+      <h3>Сейчас</h3>
+      <p>Открываете новый чат → вставляете переписку или «порассуждать о себе» → ответ полезный → окно закрыли → завтра снова с нуля. Рефлексия и работа вперемешку.</p>
+      <h3 style="margin-top:16px">С одним ассистентом</h3>
+      <ul>
+        <li>Правило: «разбор клиента» и «личная рефлексия» — разные команды или режимы в одном чате</li>
+        <li>Вечером кидаете голосовое «что бесит в переговорах» — утром список паттернов и 1 вопрос себе</li>
+        <li>Бот сам пингует: «три открытых переписки без ответа &gt; 48 ч»</li>
+        <li>Саморефлексия не стирается — можно вернуться к теме через неделю</li>
+      </ul>
+    </div>
+    <p class="note" style="color:rgba(255,255,255,.9)">Два бота ещё чище: один — только клиенты, второй — только вы. Но ценность появляется уже на первом.</p>
+  </section>
+
+  <!-- 7 -->
+  <section class="slide slide-light" data-i="6">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">07 / 07</span></div>
+    <p class="kicker">что дальше</p>
+    <h2>Свой ассистент, а не разовый диалог</h2>
+    <p class="lead lead-soft">Aide — личный ИИ-ассистент в мессенджере: память, роли, фон, ваши границы автономии. Можно начать с одного бота под разбор клиентов или под «второй мозг».</p>
+    <a class="cta" href="https://aide.win">aide.win <span aria-hidden="true">→</span></a>
+    <p class="note">ИИ ошибается — важные решения проверяете вы. Деньги и сообщения клиентам — по вашим правилам. Не замена юристу, врачу, бухгалтеру.</p>
+    <div class="spacer"></div>
+    <p class="lead" style="font-size:14px;font-weight:700">Вопрос на старт: что больнее терять — контекст клиентов или нить саморефлексии? От этого выбираем первую роль.</p>
+  </section>
+
+</div>
+
+<div class="progress" aria-hidden="true">
+  <div class="dots" id="dots"></div>
+  <span class="hint" id="hint">листай вниз</span>
+</div>
+
+<script>
+(function () {
+  var deck = document.getElementById('deck');
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dots = document.getElementById('dots');
+  var hint = document.getElementById('hint');
+  slides.forEach(function (_, i) {
+    var d = document.createElement('span');
+    d.className = 'dot' + (i === 0 ? ' on' : '');
+    dots.appendChild(d);
+  });
+  var dotNodes = dots.children;
+  function sync() {
+    var idx = 0;
+    var mid = deck.scrollTop + deck.clientHeight * 0.35;
+    for (var i = 0; i < slides.length; i++) {
+      if (slides[i].offsetTop <= mid) idx = i;
+    }
+    for (var j = 0; j < dotNodes.length; j++) {
+      dotNodes[j].classList.toggle('on', j === idx);
+    }
+    hint.textContent = idx === slides.length - 1 ? 'конец' : 'листай вниз';
+  }
+  deck.addEventListener('scroll', sync, { passive: true });
+  sync();
+})();
+</script>
+</body>
+</html>

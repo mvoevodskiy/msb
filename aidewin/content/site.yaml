@@ -1,0 +1,47 @@
+# Корневые настройки витрины. Править без правки HTML.
+version: 1
+brand:
+  public_name: "Aide"
+  tagline: "Личный ассистент в мессенджере"
+  domain: "aide.win"
+locale: "ru"
+markets_note: "РФ и СНГ"
+# Украину не упоминать на сайте
+
+audiences_switch:
+  personal:
+    label: "Для себя"
+    path: "/"
+  business:
+    label: "Для бизнеса"
+    path: "/business"
+
+tone: "спокойный продуктовый"
+
+cta:
+  primary: "Выбрать тариф"
+  secondary_footer: "Остались вопросы — напишите"
+
+support:
+  telegram: "@aide_assistantbot"
+  url: "https://t.me/aide_assistantbot"
+  # secondary не в hero и не рядом с тарифами в центре
+
+demo:
+  enabled: false                  # после запуска сайта
+  placeholder_label: "Демо скоро"
+
+video:
+  screen_recording: true          # обязательно к релизу
+  path: ""                        # заполнить после съёмки
+
+# enabled: false — баннер снимается со всех страниц.
+dev_banner:
+  enabled: true
+  text: "Сайт ещё в разработке и не является офертой."
+
+# live: false — песочница. live: true — боевой терминал.
+# Ключи песочницы: site/payments.env, имена TBANK_SANDBOX_TERMINAL_ID и TBANK_SANDBOX_PASSWORD.
+# На портале тот же выбор: TBANK_SANDBOX=false только при live: true.
+payments:
+  live: false

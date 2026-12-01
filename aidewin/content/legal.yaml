@@ -1,0 +1,11 @@
+# Временные реквизиты, пока нет настоящих. Одни нули — это не данные.
+temporary: true
+inn: "000000000000"
+ogrnip: "000000000000000"
+address: "000000"
+phone: "00000000000"
+email: "0000000000"
+service_name: "Aide"
+payment_provider: "Т-Банк"
+tariffs_url: "https://aide.win/#pricing"
+privacy_url: "https://aide.win/privacy"

@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1a2420">
+<title>Aide — меньше контроля, больше рычагов</title>
+<style>
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-400.woff') format('woff');font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-600.woff') format('woff');font-weight:600;font-display:swap}
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-700.woff') format('woff');font-weight:700;font-display:swap}
+@font-face{font-family:Manrope;src:url('Aide-two-sites/assets/fonts/manrope-800.woff') format('woff');font-weight:800;font-display:swap}
+@font-face{font-family:Oswald;src:url('Aide-two-sites/assets/fonts/oswald-700.ttf') format('truetype');font-weight:700;font-display:swap}
+
+:root{
+  --paper:#f3efe6;
+  --ink:#1a2420;
+  --muted:#5a635e;
+  --accent:#2f6b4f;
+  --accent-soft:#d7e6dc;
+  --warm:#c45c26;
+  --line:#cfc8ba;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --slide-h:100dvh;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#121916;color:var(--ink);font-family:Manrope,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{overflow:hidden}
+.deck{
+  height:100dvh;
+  overflow-y:auto;
+  scroll-snap-type:y mandatory;
+  scroll-behavior:smooth;
+  -webkit-overflow-scrolling:touch;
+}
+.slide{
+  min-height:var(--slide-h);
+  scroll-snap-align:start;
+  scroll-snap-stop:always;
+  padding:calc(20px + var(--safe-top)) 24px calc(76px + var(--safe-bottom));
+  display:flex;
+  flex-direction:column;
+  position:relative;
+  overflow:hidden;
+}
+.slide-light{background:
+  radial-gradient(ellipse at 80% -10%,#faf7f0 0%,var(--paper) 52%,#e8e2d4 100%)}
+.slide-green{background:
+  radial-gradient(ellipse at 20% 110%,#3a7d5c 0%,#1f3d30 55%,#152820 100%);color:#f4f7f4}
+.slide-warm{background:
+  radial-gradient(ellipse at 70% 0%,#e8a06a 0%,var(--warm) 48%,#8f3d14 100%);color:#fff}
+
+.brand-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
+.brand{font-weight:800;font-size:21px;letter-spacing:-.05em;line-height:1}
+.brand i{display:inline-block;width:8px;height:8px;background:var(--warm);margin-left:2px;vertical-align:3px;font-style:normal}
+.slide-green .brand i,.slide-warm .brand i{background:#fff}
+.slide-n{font:600 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.06em;opacity:.5}
+
+.kicker{font:600 12px/1.35 ui-monospace,Consolas,monospace;letter-spacing:.03em;color:var(--warm);margin:0 0 12px}
+.slide-green .kicker{color:#b7d8c4}
+.slide-warm .kicker{color:rgba(255,255,255,.88)}
+
+h1{
+  font-family:Oswald,Manrope,sans-serif;
+  font-weight:700;
+  font-size:clamp(36px,9.5vw,48px);
+  line-height:1.02;
+  letter-spacing:-.03em;
+  margin:0 0 16px;
+}
+h2{
+  font-weight:800;
+  font-size:clamp(26px,7.2vw,34px);
+  line-height:1.12;
+  letter-spacing:-.035em;
+  margin:0 0 14px;
+}
+.lead{font-size:16px;line-height:1.55;margin:0;max-width:34ch}
+.lead-soft{color:var(--muted)}
+.slide-green .lead-soft{color:#c5d2cb}
+.slide-warm .lead-soft{color:rgba(255,255,255,.92)}
+.spacer{flex:1;min-height:14px}
+
+.quote{
+  margin-top:18px;
+  padding:14px 16px;
+  border-left:3px solid var(--accent);
+  background:rgba(47,107,79,.08);
+  font-size:14px;line-height:1.5;
+}
+.slide-green .quote{background:rgba(255,255,255,.08);border-left-color:#9fd0b3;color:#e8f0ea}
+
+.list{display:grid;gap:12px;margin-top:8px}
+.item{
+  padding:14px 0 2px;
+  border-top:1px solid var(--line);
+}
+.slide-green .item{border-top-color:rgba(255,255,255,.18)}
+.item strong{display:block;font-size:15px;font-weight:800;margin-bottom:5px}
+.item p{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}
+.slide-green .item p{color:#c7d4cd}
+.item .tag{
+  display:inline-block;
+  font:700 11px/1 Manrope,sans-serif;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  color:var(--accent);
+  margin-bottom:6px;
+}
+.slide-green .item .tag{color:#9fd0b3}
+.slide-warm .item{border-top-color:rgba(255,255,255,.28)}
+.slide-warm .item p{color:rgba(255,255,255,.9)}
+.slide-warm .item .tag{color:#ffe3cf}
+
+.bots{display:grid;gap:10px;margin-top:6px}
+.bot{
+  display:grid;
+  grid-template-columns:88px 1fr;
+  gap:12px;
+  padding:12px 0;
+  border-bottom:1px solid rgba(26,36,32,.12);
+}
+.slide-green .bot{border-bottom-color:rgba(255,255,255,.14)}
+.bot-name{font-weight:800;font-size:13px;color:var(--accent);padding-top:2px}
+.slide-green .bot-name{color:#9fd0b3}
+.bot p{margin:0;font-size:13px;line-height:1.45}
+.bot strong{display:block;font-size:14px;margin-bottom:3px}
+
+.soft-box{
+  margin-top:10px;
+  padding:16px;
+  background:rgba(255,255,255,.16);
+  border:1px solid rgba(255,255,255,.28);
+  font-size:14px;line-height:1.5;
+}
+.soft-box b{display:block;font-size:15px;margin-bottom:8px}
+.soft-box ul{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.soft-box li{padding-left:16px;position:relative;font-size:13px;line-height:1.4}
+.soft-box li:before{content:"+";position:absolute;left:0;font-weight:800}
+
+.note{margin-top:14px;font-size:12px;line-height:1.5;opacity:.78;max-width:36ch}
+.cta{
+  display:inline-flex;align-items:center;justify-content:space-between;
+  gap:16px;min-height:48px;padding:12px 16px;margin-top:18px;
+  background:var(--ink);color:#fff;text-decoration:none;
+  font-size:15px;font-weight:800;width:100%;max-width:320px;
+}
+.slide-green .cta{background:var(--warm)}
+.slide-warm .cta{background:#fff;color:var(--ink)}
+
+.progress{
+  position:fixed;left:0;right:0;bottom:0;
+  padding:10px 22px calc(14px + var(--safe-bottom));
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:linear-gradient(transparent,rgba(18,25,22,.55));
+  pointer-events:none;z-index:20;
+}
+.dots{display:flex;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}
+.dot.on{background:#fff;transform:scale(1.15)}
+.hint{font:600 11px/1 Manrope,sans-serif;color:rgba(255,255,255,.7)}
+
+/* PDF print: one slide per page, phone width */
+@media print{
+  @page{size:390px 844px;margin:0}
+  html,body{height:auto;overflow:visible;background:#fff}
+  body{overflow:visible}
+  .deck{height:auto;overflow:visible;scroll-snap-type:none}
+  .progress{display:none!important}
+  .slide{
+    min-height:844px;height:844px;
+    page-break-after:always;break-after:page;
+    scroll-snap-align:none;
+  }
+  .slide:last-child{page-break-after:auto;break-after:auto}
+}
+
+@media (min-width:520px){
+  .deck{max-width:420px;margin:0 auto;border-left:1px solid #24302b;border-right:1px solid #24302b}
+  .progress{max-width:420px;left:50%;transform:translateX(-50%)}
+}
+@media (prefers-reduced-motion:reduce){.deck{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="deck" id="deck" aria-label="Презентация Aide">
+
+  <!-- 01 -->
+  <section class="slide slide-light" data-i="0">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">01 / 07</span></div>
+    <p class="kicker">для вас · коротко</p>
+    <h1>Не всё контролировать. Держать то, что двигает.</h1>
+    <p class="lead lead-soft">Если в голове уже живёт принцип Парето, ассистенты в мессенджере как раз про это: снять с вас повтор и шум, оставить решения и вкус.</p>
+    <div class="quote">Кофейня и подотчёт. Бухгалтерия на бухгалтере. Ландшафт — для души, но с потенциалом. Две разные жизни — и им лучше не мешаться в одном чате.</div>
+
+    <div class="spacer"></div>
+    <p class="note">Ниже — живой пример, как устроена такая «команда» ботов у человека, который уже так работает. И что из этого можно собрать под вас.</p>
+  </section>
+
+  <!-- 02 -->
+  <section class="slide slide-light" data-i="1">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">02 / 07</span></div>
+    <p class="kicker">как это выглядит у нас</p>
+    <h2>Несколько ботов — как разные сотрудники</h2>
+    <p class="lead lead-soft" style="margin-bottom:10px">Один человек. Разные зоны. У каждого бота свои правила, память и тон. Личное не путается с продажами, контент — с техникой.</p>
+    <div class="bots">
+      <div class="bot"><span class="bot-name">Личный</span><div><strong>Второй мозг</strong><p>Заметки, напоминания, договорённости, «не забыть».</p></div></div>
+      <div class="bot"><span class="bot-name">Продажи</span><div><strong>Клиенты и офферы</strong><p>Черновики писем, этапы, мягкие дожимы.</p></div></div>
+      <div class="bot"><span class="bot-name">Контент</span><div><strong>Тексты и ритм</strong><p>Планы, черновики, единый голос бренда.</p></div></div>
+      <div class="bot"><span class="bot-name">Техника</span><div><strong>Сервисы и сайт</strong><p>Статусы, задачи по продуктам, сопровождение.</p></div></div>
+    </div>
+    <p class="note">Вам не нужны все роли сразу. Достаточно двух чистых контуров: кофейня и ландшафт.</p>
+  </section>
+
+  <!-- 03 -->
+  <section class="slide slide-green" data-i="2">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">03 / 07</span></div>
+    <p class="kicker">кофейня · бот «операционка»</p>
+    <h2>Снять рутину, оставить контроль оборота</h2>
+    <div class="list">
+      <div class="item">
+        <span class="tag">по расписанию</span>
+        <strong>Утренний срез подотчёта</strong>
+        <p>Молоко, соки, вода и остальное — короткий отчёт в Telegram: что уходит быстрее нормы, где дыра за вчера, что спросить у смены.</p>
+      </div>
+      <div class="item">
+        <span class="tag">вместо переписки</span>
+        <strong>Черновики для бухгалтера</strong>
+        <p>Вы надиктовали «не бьётся остаток по соку» — бот собрал спокойное сообщение с цифрами и датой, без вечернего копания в чатах.</p>
+      </div>
+      <div class="item">
+        <span class="tag">Парето</span>
+        <strong>Только отклонения</strong>
+        <p>Если всё в коридоре — тишина. Пишет, когда есть смысл смотреть. Меньше контроля ради контроля.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 -->
+  <section class="slide slide-green" data-i="3">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">04 / 07</span></div>
+    <p class="kicker">кофейня · что ещё легко отдать</p>
+    <h2>Мелочи, которые съедают вечер</h2>
+    <div class="list">
+      <div class="item">
+        <strong>Сводка недели одной картинкой</strong>
+        <p>Оборот подотчётных позиций, топ «утечек», вопросы к поставщику — в субботу утром, без таблиц в голове.</p>
+      </div>
+      <div class="item">
+        <strong>Память по поставщикам</strong>
+        <p>«Этот молоко всегда опаздывает по пятницам» — бот помнит и напоминает заранее, а не после срыва.</p>
+      </div>
+      <div class="item">
+        <strong>Граница с бухгалтерией</strong>
+        <p>Проводки и отчётность остаются у бухгалтера. Бот помогает вам видеть операционный слой и говорить с ней по делу.</p>
+      </div>
+    </div>
+    <p class="note">Руками вы по-прежнему можете смотреть оборот — просто без ощущения, что всё держится только на памяти.</p>
+  </section>
+
+  <!-- 05 -->
+  <section class="slide slide-warm" data-i="4">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">05 / 07</span></div>
+    <p class="kicker">ландшафт · отдельный бот «для души»</p>
+    <h2>Проект, от которого ничего не ждёте — и всё же можно ему помочь</h2>
+    <div class="soft-box">
+      <b>Без давления «сделай бизнес»</b>
+      <p>Тот же инструмент, другой характер: мягкий темп, эстетика, растения, участки, идеи — отдельно от кофейни.</p>
+      <ul>
+        <li>Голосовые с объекта → список растений, задач и вопросов к поставщику</li>
+        <li>Фото клумбы или двора → заметка «что видно» и варианты следующего шага</li>
+        <li>Календарь сезона: когда сажать, чем укрыть, кого вызвать</li>
+        <li>Черновики ответов клиентам по ландшафту — если когда-нибудь захочется</li>
+        <li>Тихие напоминания, без гонки и KPI</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 06 -->
+  <section class="slide slide-light" data-i="5">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">06 / 07</span></div>
+    <p class="kicker">почему именно два бота</p>
+    <h2>Разные роли — разные головы</h2>
+    <div class="list">
+      <div class="item">
+        <span class="tag">кофейня</span>
+        <strong>Цифры, отклонения, смена</strong>
+        <p>Тон деловой. Память про остатки и людей. Не смешивается с мечтами про сад.</p>
+      </div>
+      <div class="item">
+        <span class="tag">ландшафт</span>
+        <strong>Вкус, сезон, образы</strong>
+        <p>Тон спокойный. Можно думать вслух. Не перебивает утренний отчёт по молоку.</p>
+      </div>
+      <div class="item">
+        <span class="tag">по желанию позже</span>
+        <strong>Личный третий</strong>
+        <p>Быт, здоровье ритма, «что сегодня не трогать» — если захочется ещё одной тихой зоны.</p>
+      </div>
+    </div>
+    <p class="note">В одном чате эти миры мешают друг другу. В двух — вы сами выбираете, в какую дверь зайти.</p>
+  </section>
+
+  <!-- 07 -->
+  <section class="slide slide-light" data-i="6">
+    <div class="brand-row"><span class="brand">Aide<i></i></span><span class="slide-n">07 / 07</span></div>
+    <p class="kicker">с чего начать</p>
+    <h2>Маленький старт без перегруза</h2>
+    <p class="lead lead-soft">Сначала один автоматический отчёт по подотчёту и один «ландшафтный» чат для идей с объекта. Когда привыкнет рука — добавим второй ритм или третью роль.</p>
+    <div class="quote" style="margin-top:16px">Aide — личный ассистент в мессенджере: память, правила, задачи по расписанию, голос и файлы. ИИ может ошибаться; деньги и сообщения людям — только с вашим согласием. Не замена бухгалтеру, юристу или агроному.</div>
+    <a class="cta" href="https://aide.win">aide.win <span aria-hidden="true">→</span></a>
+    <div class="spacer"></div>
+    <p class="lead" style="font-size:15px;font-weight:700;line-height:1.45">Мягкий вопрос: что первым хочется отпустить — вечерние сверки по кофейне или хаос заметок по растениям?</p>
+  </section>
+
+</div>
+
+<div class="progress" aria-hidden="true">
+  <div class="dots" id="dots"></div>
+  <span class="hint" id="hint">листай вниз</span>
+</div>
+
+<script>
+(function () {
+  var deck = document.getElementById('deck');
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var dots = document.getElementById('dots');
+  var hint = document.getElementById('hint');
+  slides.forEach(function (_, i) {
+    var d = document.createElement('span');
+    d.className = 'dot' + (i === 0 ? ' on' : '');
+    dots.appendChild(d);
+  });
+  var dotNodes = dots.children;
+  function sync() {
+    var idx = 0;
+    var mid = deck.scrollTop + deck.clientHeight * 0.35;
+    for (var i = 0; i < slides.length; i++) {
+      if (slides[i].offsetTop <= mid) idx = i;
+    }
+    for (var j = 0; j < dotNodes.length; j++) {
+      dotNodes[j].classList.toggle('on', j === idx);
+    }
+    hint.textContent = idx === slides.length - 1 ? 'конец' : 'листай вниз';
+  }
+  deck.addEventListener('scroll', sync, { passive: true });
+  sync();
+})();
+</script>
+</body>
+</html>
