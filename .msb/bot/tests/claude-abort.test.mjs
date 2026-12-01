@@ -18,9 +18,10 @@ async function runFixture(t, scenario) {
   await fs.mkdir(binDir);
   const cli = (await fs.readFile(new URL('./fixtures/abort-cli.mjs', import.meta.url), 'utf8'))
     .replace(/^#![^\n]+/, `#!${process.execPath}`);
-  await fs.writeFile(path.join(binDir, 'claude'), cli, { mode: 0o700 });
+  const native = path.join(binDir, 'claude');
+  await fs.writeFile(native, cli, { mode: 0o700 });
   const { stdout } = await execute(process.execPath, [harness], {
-    env: { HOME: fixtureHome, PATH: binDir, ABORT_CASE: scenario,
+    env: { HOME: fixtureHome, PATH: binDir, MSB_REAL_CLAUDE: native, ABORT_CASE: scenario,
       ABORT_TRACE: path.join(fixtureHome, 'signals.jsonl'), NODE_OPTIONS: `--import=${networkGuard}` },
     timeout: 20000, maxBuffer: 1024 * 1024,
   });

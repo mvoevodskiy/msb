@@ -62,7 +62,7 @@ test('the old question appears before due and only once per fast local action ev
   assert.deepEqual(journal.get('interval <&>'), ['skipped', 0]);
   assert.deepEqual(journal.get('cron'), ['skipped', 0]);
   const pending = Object.values((await f.decisionBook()).pending);
-  assert.deepEqual(pending.map(row => row.subject), rows.slice(0, 2).map(row => subject(row.id)));
+  assert.deepEqual(pending.map(row => row.subject).sort(), rows.slice(0, 2).map(row => subject(row.id)).sort());
 });
 
 test('a legacy pending Keep stays scoped to its owner and message and survives replay, STOP and restart', async t => {

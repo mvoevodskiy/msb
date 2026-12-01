@@ -139,7 +139,7 @@ test('a foreground tool child receives shared services, an isolated child does n
   const run=promisify(execFile);
   const entry=new URL('../src/agent/claude.mjs',import.meta.url).href;
   const script="import {runClaudeTurn} from "+JSON.stringify(entry)+"; const result=await runClaudeTurn({providerId:'claude',prompt:'synthetic',cwd:process.env.HOME,...(process.argv[1]==='isolated'?{isolated:{tools:[],directories:[]}}:{})});console.log(JSON.stringify(result));";
-  const env={...f.env,PATH:f.home+path.delimiter+path.dirname(process.execPath)};
+  const env={...f.env,PATH:f.home+path.delimiter+path.dirname(process.execPath),MSB_REAL_CLAUDE:cli};
   for(const [mode,outcome] of [['foreground','present'],['isolated','absent']]){
     const result=await run(process.execPath,['--input-type=module','-e',script,mode],{env,timeout:7000});
     assert.ok(result.stdout.includes('"'+outcome+'"'),mode+' credential availability');
@@ -171,7 +171,7 @@ test('an in-flight turn keeps the original endpoint and credential when its envi
     const result = await runClaudeTurn({providerId:'claude', prompt:'fixture', cwd:process.env.HOME});
     console.log(JSON.stringify({changed,result}));
   `;
-  const env = {...f.env, PATH:f.home+path.delimiter+path.dirname(process.execPath),
+  const env = {...f.env, PATH:f.home+path.delimiter+path.dirname(process.execPath), MSB_REAL_CLAUDE:cli,
     ANTHROPIC_API_KEY:'old-synthetic', ANTHROPIC_BASE_URL:'https://old.invalid'};
   const {stdout} = await promisify(execFile)(process.execPath,['--input-type=module','-e',script],{env,timeout:7000});
   assert.ok(stdout.includes('"changed":true') && stdout.includes('"consistent"'));
