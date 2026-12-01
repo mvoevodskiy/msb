@@ -131,10 +131,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
           if (stopping || turn.controller.signal.aborted) return;
           const release = trySessionOperation();
           if (!release) {
-            await entry.ctx.reply('⏳ Сейчас идёт фоновый ход — повтори /compact, когда освобожусь.').catch(() => {});
+            await showInboxStatus(entry, '⏳ Сейчас идёт фоновый ход — повтори /compact, когда освобожусь.').catch(() => {});
             return;
           }
-          await executeCompact(entry.ctx, turn, release);
+          await executeCompact(entry.ctx, turn, release, entry);
           return;
         }
         let blockedByCodexSleep = false;
@@ -695,8 +695,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
   }
 
-  async function executeCompact(ctx, turn, release) {
+  async function executeCompact(ctx, turn, release, entry) {
     const chatId = ctx.chat.id;
+    const thread = messageThread(ctx);
+    const options = thread > 1 ? { message_thread_id: thread } : {};
     const signal = turn.controller.signal;
     let status, typing;
     let typingBusy = false;
@@ -704,38 +706,41 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     presentationSignal(typingAbort.signal);
     const stopTyping = () => { clearInterval(typing); typingAbort.abort(); };
     signal.addEventListener('abort', stopTyping, { once: true });
-    const reply = (text, abort = AbortSignal.timeout(15_000)) =>
-      ctx.reply(text, {}, presentationSignal(abort));
-    const edit = async (text) => {
+    const edit = async (text, abort = AbortSignal.timeout(15_000)) => {
+      const request = presentationSignal(abort);
       if (status?.message_id) {
         try {
-          await ctx.api.editMessageText(chatId, status.message_id, text, {}, presentationSignal(AbortSignal.timeout(15_000)));
+          await ctx.api.editMessageText(chatId, status.message_id, text, {}, request);
           return;
-        } catch { /* reply below */ }
+        } catch { abort.throwIfAborted(); }
       }
-      await reply(text);
+      status = await ctx.reply(text, options, request);
     };
     try {
+      await entry?.presentation?.catch(() => {});
+      status = entry?.status;
       const { state } = await loadState();
-      if (signal.aborted) return;
-      const thread = messageThread(ctx);
+      if (signal.aborted) {
+        if (status) await edit('Моя остановочка ✋🏽⛔️');
+        return;
+      }
       const bound = topicsActive(state) && thread > 1 ? topicRow(state, thread) : null;
       if (topicsActive(state) && thread > 1 && !bound?.sessionId) {
-        await reply('Нет активной сессии темы. Напиши что-нибудь сначала.');
+        await edit('Нет активной сессии темы. Напиши что-нибудь сначала.');
         return;
       }
       const compactState = withTopicSession(state, bound);
       if (!compactState.ccSessionId && compactState.engine !== 'oc') {
-        await reply(bound ? 'Нет активной сессии темы. Напиши что-нибудь сначала.' : 'Нет активной CC-сессии. Напиши что-нибудь сначала.');
+        await edit(bound ? 'Нет активной сессии темы. Напиши что-нибудь сначала.' : 'Нет активной CC-сессии. Напиши что-нибудь сначала.');
         return;
       }
-      status = await reply('🗜️ Сжимаю контекст...', AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+      await edit('🗜️ Сжимаю контекст...', AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
       if (signal.aborted) { await edit('Моя остановочка ✋🏽⛔️'); return; }
       const tick = () => {
         if (typingBusy || typingAbort.signal.aborted) return;
         typingBusy = true;
         Promise.resolve().then(() => {
-          if (!typingAbort.signal.aborted) return ctx.api.sendChatAction(chatId, 'typing', {}, typingAbort.signal);
+          if (!typingAbort.signal.aborted) return ctx.api.sendChatAction(chatId, 'typing', options, typingAbort.signal);
         })
           .catch(() => {}).finally(() => { typingBusy = false; });
       };

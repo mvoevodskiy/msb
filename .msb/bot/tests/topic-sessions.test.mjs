@@ -17,10 +17,78 @@ import {
 import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript } from '../src/telegram/topic-native.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
+import { fixture } from './helpers/menu-fixture.mjs';
 
 const codex = 'ext:codex:01234567-89ab-cdef-0123-456789abcdef';
 const otherCodex = 'ext:codex:11111111-1111-4111-8111-111111111111';
 const thirdCodex = 'ext:codex:22222222-2222-4222-8222-222222222222';
+
+test('/compact follows FIFO and resumes the exact legacy topic it was sent in', async t => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const events = [];
+  const f = await fixture(t, async ({ prompt, topicThreadId }) => {
+    events.push([prompt, topicThreadId]);
+    if (topicThreadId === 101) {
+      started.resolve();
+      await release.promise;
+    }
+    return { ok: true, text: 'Done' };
+  });
+  const profileDir = path.join(f.home, '.codex');
+  await fs.mkdir(profileDir);
+  const cwd = await fs.realpath(f.workspace);
+  await saveState({ ...(await loadState()).state, extAuthBypass: 'cursor', privateTopicPilot: true,
+    ccSessionId: 'ext:cursor:33333333-3333-4333-8333-333333333333',
+    privateTopics: { ready: true, chatId: 42, primaryThreadId: 101, topics: {
+      101: { name: 'Primary', binding: { providerId: 'codex', sessionId: codex, project: null } },
+      102: { name: 'Secondary', codexSession: { sessionId: otherCodex, cwd, profileDir: await fs.realpath(profileDir) } },
+    } },
+  });
+  const results = [];
+  const statusEdits = [];
+  const editMessageText = f.bot.api.editMessageText;
+  f.bot.api.editMessageText = (chatId, messageId, text, ...args) => {
+    statusEdits.push([messageId, text]);
+    return editMessageText(chatId, messageId, text, ...args);
+  };
+  f.bot[Symbol.for('msb.compactProvider')] = async (snapshot, options) => {
+    events.push(['compact', snapshot.ccSessionId]);
+    results.push([snapshot.extAuthBypass, await fs.realpath(options.cwd), await options.isCurrent()]);
+    return { ok: true };
+  };
+  let id = 200;
+  const send = (text, thread) => f.bot.handleUpdate({ message: { text, message_id: ++id,
+    chat: { id: 42, type: 'private' }, from: { id: 42 }, message_thread_id: thread } });
+  let receipt;
+  try {
+    await send('Primary turn', 101);
+    await Promise.race([started.promise, new Promise((_, reject) => {
+      const timer = setTimeout(() => reject(Error('Primary turn did not start')), 2000);
+      timer.unref();
+    })]);
+    await send('/compact', 102);
+    const receiptDeadline = Date.now() + 2500;
+    while ((receipt = f.messages.findIndex((text, index) => text === '⏳ в очереди' &&
+      f.messageOptions[index].message_thread_id === 102)) < 0 && Date.now() < receiptDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.notEqual(receipt, -1);
+    await send('Secondary turn', 102);
+    assert.deepEqual(events, [['Primary turn', 101]]);
+  } finally {
+    release.resolve();
+  }
+  const deadline = Date.now() + 2500;
+  while (events.length < 3 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(events, [['Primary turn', 101], ['compact', otherCodex], ['Secondary turn', 102]]);
+  assert.deepEqual(results, [['codex', cwd, true]]);
+  assert.deepEqual(statusEdits.filter(([id]) => id === receipt + 1).map(([, text]) => text),
+    ['🗜️ Сжимаю контекст...', '🗜️ Контекст успешно сжат. Жду команду.']);
+  const { state } = await loadState();
+  assert.equal(state.privateTopics.topics[101].sessionId, codex);
+  assert.equal(state.privateTopics.topics[102].sessionId, otherCodex);
+});
 
 async function legacyProfile(t, { flag = true } = {}) {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-legacy-topics-'));
