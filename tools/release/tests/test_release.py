@@ -28,9 +28,7 @@ class ReleaseTest(unittest.TestCase):
         for source in build.SINGLE:
             p = self.repo / source
             p.parent.mkdir(parents=True, exist_ok=True)
-            if source.endswith('/jar1.json'):
-                p.write_text('{"profile":"jar1"}\n')
-            elif source.endswith('package-lock.json'):
+            if source.endswith('package-lock.json'):
                 p.write_text('{"packages":{}}\n')
             elif source.endswith('package.json'):
                 p.write_text('{"type":"module"}\n')
@@ -47,6 +45,8 @@ class ReleaseTest(unittest.TestCase):
         self.write('usr-local-lib/msb-engine/client_fs.py', 'def open_dir(path): pass\n')
         self.write('.msb/bot/vendor/deobfuscated.js', '// inert reference\n')
         self.write('tools/release/build.py', (TOOLS / 'build.py').read_text())
+        for profile in build.RUNTIME_TARGETS:
+            self.write(build.PROFILE_SOURCE.format(profile=profile), json.dumps({'profile': profile}) + '\n')
         self.write('tools/release/verify.py', '# fixture operator\n')
         self.write('.msb/bots/default/.env', 'TOKEN=fixture-only-never-package\n')
         self.write('workspace/MEMORY.md', 'fixture user data\n')
@@ -71,6 +71,21 @@ class ReleaseTest(unittest.TestCase):
         stage = self.root / name
         build.build(self.repo, ref, stage)
         return stage
+
+    def test_fleet_artifact_targets_both_msb_instances(self):
+        import deploy
+        import deploy_fleet
+        stage = self.root / 'fleet'
+        build.build(self.repo, 'HEAD', stage, 'msb')
+        release, expected = validate_release(stage)
+        self.assertEqual(release['profile'], 'msb')
+        self.assertEqual(release['external_runtime']['root'], str(deploy_fleet.LIVE))
+        self.assertEqual(release['external_runtime']['services'], list(deploy_fleet.UNITS))
+        self.assertEqual(json.loads((stage / 'runtime/bot/runtime-profile.json').read_text()), {'profile': 'msb'})
+        self.assertNotIn('bot/run.mjs', expected)
+        self.assertFalse(any(name.startswith('bot/ext/') for name in expected))
+        with self.assertRaisesRegex(RuntimeError, 'requires an IIA artifact'):
+            deploy.require_iia_profile(release)
 
     def test_same_commit_reproduces_identical_runtime_and_source_bytes(self):
         a, b = self.export('a'), self.export('b')

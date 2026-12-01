@@ -62,7 +62,7 @@ def validate_release(stage):
     stage = Path(stage)
     raw = (stage / 'release.json').read_bytes()
     release = json.loads(raw)
-    if release.get('schema') != 1 or release.get('profile') != 'jar1' or not re.fullmatch('[a-f0-9]{40}', release.get('source_commit', '')):
+    if release.get('schema') != 1 or release.get('profile') not in ('jar1', 'msb') or not re.fullmatch('[a-f0-9]{40}', release.get('source_commit', '')):
         raise ValueError('Unsupported release metadata')
     for item in release.get('tooling', []):
         name = PurePosixPath(item['target'])
@@ -81,6 +81,8 @@ def validate_release(stage):
         raise ValueError('Required runtime entry missing')
     if (stage / 'runtime/bot/release.json').read_bytes() != raw:
         raise ValueError('Embedded release identity differs')
+    if json.loads((stage / 'runtime/bot/runtime-profile.json').read_text()) != {'profile': release['profile']}:
+        raise ValueError('Packaged runtime profile differs from release metadata')
     expected['bot/release.json'] = {'sha256': hashlib.sha256(raw).hexdigest(), 'mode': '0644'}
     if inventory(stage / 'runtime') != dict(sorted(expected.items())):
         raise ValueError('Runtime artifact inventory mismatch')

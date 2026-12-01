@@ -53,7 +53,7 @@ def idle_service():
 
 def verify_checks(stage, release):
     checks = json.loads((stage / 'checks/results/verification.json').read_text())
-    required = {'core', 'overlay', 'reference', 'syntax', 'dependencies', 'profile-smoke', 'test-snapshot', 'release-tools'}
+    required = {'core', 'providers', 'reference', 'syntax', 'dependencies', 'profile-smoke', 'test-snapshot', 'release-tools'}
     if checks.get('source_commit') != release['source_commit'] or checks.get('release_sha256') != digest(stage / 'release.json'):
         raise RuntimeError('Verification does not belong to this release')
     if checks.get('environment', {}).get('platform') != 'linux':
@@ -65,16 +65,17 @@ def verify_checks(stage, release):
     return checks
 
 
-def check_external_runtime(stage, release, checks):
+def check_external_runtime(stage, release, checks, live=None):
+    live = LIVE if live is None else live
     node = command(['node', '--version'])
     if int(node.lstrip('v').split('.')[0]) < release['external_runtime']['node_min_major']:
         raise RuntimeError('Node runtime is older than the verified minimum')
     if node != checks['environment']['node']:
         raise RuntimeError('Node differs from the verified Linux runtime')
-    if dependency_check(stage, LIVE / 'bot/node_modules') != checks['environment']['dependencies']:
+    if dependency_check(stage, live / 'bot/node_modules') != checks['environment']['dependencies']:
         raise RuntimeError('Live dependencies differ from those tested')
     cli = command(['runuser', '-u', 'client', '--', 'env', 'HOME=/home/client',
-        'PATH=/home/client/.iia/ext-tools/bin:/home/client/.local/bin:/usr/local/bin:/usr/bin:/bin', 'codex', '--version'])
+        f'PATH={live}/ext-tools/bin:/home/client/.local/bin:/usr/local/bin:/usr/bin:/bin', 'codex', '--version'])
     if not re.search(r'\b' + re.escape(release['external_runtime']['codex']) + r'\b', cli):
         raise RuntimeError('Codex CLI differs from the pinned runtime contract')
     return {'node': node, 'codex': cli}
@@ -116,10 +117,16 @@ def assert_profiles(before):
         raise RuntimeError('Protected profile changed during release startup')
 
 
+def require_iia_profile(release):
+    if release['profile'] != 'jar1' or release['external_runtime']['root'] != str(LIVE):
+        raise RuntimeError('This operator requires an IIA artifact')
+
+
 def apply(stage):
     assert_host()
     stage = stage.resolve()
     release, expected = validate_release(stage)
+    require_iia_profile(release)
     value = json.loads((stage / 'install-plan.json').read_text())
     verify_plan(stage, LIVE, value)
     checks = verify_checks(stage, release)
@@ -197,6 +204,7 @@ def main():
     assert_host()
     if args.plan:
         release, _ = validate_release(args.stage)
+        require_iia_profile(release)
         verify_checks(args.stage, release)
         value = plan(args.stage, LIVE)
         (args.stage / 'install-plan.json').write_text(json.dumps(value, indent=2) + '\n')

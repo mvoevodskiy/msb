@@ -7,6 +7,11 @@ from pathlib import Path, PurePosixPath
 import subprocess
 
 REPO = Path(__file__).resolve().parents[2]
+RUNTIME_TARGETS = {
+    'jar1': {'root': '/home/client/.iia', 'service': 'iia-bot@default.service'},
+    'msb': {'root': '/home/client/.msb', 'services': ['msb-bot@default.service', 'msb-bot@mistrjarvis.service']},
+}
+PROFILE_SOURCE = 'tools/release/profiles/{profile}.json'
 SINGLE = {
     '.msb/bot/index.js': 'bot/index.js',
     '.msb/bot/package.json': 'bot/package.json',
@@ -14,7 +19,6 @@ SINGLE = {
     '.msb/bot/OPEN-CORE.md': 'bot/OPEN-CORE.md',
     '.msb/puller.cjs': 'puller.cjs',
     '.msb/sync.cjs': 'sync.cjs',
-    'tools/release/profiles/jar1.json': 'bot/runtime-profile.json',
 }
 TREES = {'.msb/bot/src/': 'bot/src/', '.msb/bot/shared/': 'bot/shared/'}
 CHECK_TREES = ('.msb/bot/tests/', '.msb/bot/src/providers/tests/', 'bootstrap/workspace-seed/', 'tools/release/tests/')
@@ -37,7 +41,9 @@ def tracked(repo, commit):
         mode, kind, oid = header.decode().split()
         yield name.decode(), mode, kind, oid
 
-def runtime_target(source):
+def runtime_target(source, profile='jar1'):
+    if source == PROFILE_SOURCE.format(profile=profile):
+        return 'bot/runtime-profile.json'
     if source in SINGLE:
         return SINGLE[source]
     if '/tests/' in source:
@@ -52,8 +58,10 @@ def write_blob(file, content, mode):
     file.write_bytes(content)
     file.chmod(0o755 if mode == '100755' else 0o644)
 
-def build(repo, ref, output):
+def build(repo, ref, output, profile='jar1'):
     repo, output = Path(repo).resolve(), Path(output).resolve()
+    if profile not in RUNTIME_TARGETS:
+        raise ValueError('Unknown release profile')
     commit = git(repo, 'rev-parse', '--verify', ref + '^{commit}').decode().strip()
     if len(commit) != 40 or any(c not in '0123456789abcdef' for c in commit):
         raise ValueError('Expected a full commit SHA')
@@ -65,7 +73,7 @@ def build(repo, ref, output):
     output.mkdir(parents=True, exist_ok=False)
     files, sources, tooling, seen = [], [], [], set()
     for source, mode, kind, oid in tracked(repo, commit):
-        target = runtime_target(source)
+        target = runtime_target(source, profile)
         test_source = source in CHECK_FILES or source.startswith(CHECK_TREES)
         tool_source = source.startswith('tools/release/') and source.endswith(('.py', '.mjs')) and '/tests/' not in source
         if not (target or test_source or tool_source):
@@ -90,20 +98,18 @@ def build(repo, ref, output):
             write_blob(output / 'runtime' / target, content, mode)
             files.append({'source': source, 'target': target, 'sha256': sha(content),
                           'size': len(content), 'mode': '0755' if mode == '100755' else '0644'})
-    missing = set(SINGLE.values()) - seen
+    missing = (set(SINGLE.values()) | {'bot/runtime-profile.json'}) - seen
     if missing or not any(x.startswith('bot/shared/') for x in seen):
         raise ValueError(f'Incomplete release: {sorted(missing)}')
-    profile = json.loads((output / 'runtime/bot/runtime-profile.json').read_text())
-    if profile != {'profile': 'jar1'}:
-        raise ValueError('Unexpected JAR1 runtime profile')
+    if json.loads((output / 'runtime/bot/runtime-profile.json').read_text()) != {'profile': profile}:
+        raise ValueError('Unexpected runtime profile')
     source_inventory = json.dumps(sorted(sources, key=lambda x: x['source']), indent=2) + '\n'
     (output / 'checks/source-inventory.json').write_text(source_inventory)
     manifest = {'schema': 1, 'checks_sha256': sha(source_inventory.encode()), 'source_commit': commit,
         'source_tree': git(repo, 'rev-parse', commit + '^{tree}').decode().strip(),
-        'profile': 'jar1', 'files': sorted(files, key=lambda x: x['target']),
+        'profile': profile, 'files': sorted(files, key=lambda x: x['target']),
         'tooling': sorted(tooling, key=lambda x: x['target']),
-        'external_runtime': {'node_min_major': 22, 'codex': '0.172.0',
-            'service': 'iia-bot@default.service', 'root': '/home/client/.iia'},
+        'external_runtime': {'node_min_major': 22, 'codex': '0.172.0', **RUNTIME_TARGETS[profile]},
         'excluded_data': ['.env', 'bots/', 'workspace/', 'sessions/', 'native auth', 'node_modules/'],
         'dependency_lock_sha256': sha((output / 'runtime/bot/package-lock.json').read_bytes())}
     body = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + '\n'
@@ -117,8 +123,9 @@ def main():
     p.add_argument('--repo', type=Path, default=REPO)
     p.add_argument('--commit', default='HEAD')
     p.add_argument('--output', type=Path, required=True)
+    p.add_argument('--profile', choices=RUNTIME_TARGETS, default='jar1')
     args = p.parse_args()
-    manifest = build(args.repo, args.commit, args.output)
+    manifest = build(args.repo, args.commit, args.output, args.profile)
     print(json.dumps({'source_commit': manifest['source_commit'], 'files': len(manifest['files']), 'output': str(args.output)}))
 
 if __name__ == '__main__':

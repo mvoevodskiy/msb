@@ -18,6 +18,7 @@
 | Настоящий exported profile в пустом HOME | [profile-smoke.mjs](./profile-smoke.mjs) |
 | Архив без node_modules, логов и тестовых данных | [pack.py](./pack.py) |
 | JAR1: план, service startup, protected profile | [deploy.py](./deploy.py) |
+| VM-422100: общий код и две службы | [deploy_fleet.py](./deploy_fleet.py) |
 | Атомарная замена кода и точный rollback | [transaction.py](./transaction.py) |
 | Regression границ и отката | [tests/test_release.py](./tests/test_release.py) |
 
@@ -106,6 +107,31 @@ python3 STAGE/ops/deploy.py --rollback BACKUP
 время установки автоматически возвращает прежний код и проверяет его startup.
 Не использовать старые `candidate.patch` сборщики как параллельный путь выпуска.
 Исторические операторские отчёты остаются в `deployment/ops/`, но сборка от них не зависит.
+
+## Переход двух ботов VM-422100 на open-core
+
+Сборщик с `--profile msb` задаёт общий runtime `/home/client/.msb`
+и службы `msb-bot@default` и `msb-bot@mistrjarvis`. На VM-422100 прогон
+`verify.py` использует установленные зависимости этого runtime в отдельном
+HOME и сети с одним loopback. Stage под `/var/tmp/jar1-open-core-*`
+принадлежит root. В `--release-sha` передаётся проверенный SHA-256 `release.json`.
+
+```sh
+python3 -E -B STAGE/ops/deploy_fleet.py --stage STAGE --release-sha SHA --plan
+python3 -E -B STAGE/ops/deploy_fleet.py --stage STAGE --release-sha SHA --apply
+```
+
+Оператор проверяет тишину обеих cgroup перед остановкой и убирает ровно
+одно общее переопределение `60-ext-entry.conf`. Шаблон уже запускает
+`bot/index.js`. Готовность подтверждается отдельно для каждого polling
+процесса. Оператор сохраняет backup кода, прежний drop-in и исполненный
+инструмент в `/var/lib/msb-ops/releases`. Проверка после запуска включает
+Telegram-команды и состояние профилей.
+
+Для отката здорового установленного выпуска выполнить
+`python3 -E -B BACKUP/ops/deploy_fleet.py --rollback BACKUP`. Возвращаются
+изменённые файлы кода и прежняя точка входа. Данные профилей, нативные
+сессии, настройки Пульта и engine используются на прежних путях.
 
 ## Локальные Linux-проверки в Docker
 
