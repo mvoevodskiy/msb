@@ -7,6 +7,7 @@ import { invalidateFirstSession } from '../shared/session-starts.mjs';
 import { runAgentTurn } from '../src/agent/turn.mjs';
 import { formatTurnFooter } from '../src/telegram/response.mjs';
 import { saveState, loadState, updateState } from '../src/state.mjs';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 const id = '0199a213-81c0-7800-8aa1-bbab2a035a53';
 const sessionId = `ext:codex:${id}`;
 
@@ -14,7 +15,7 @@ test('real core spawn persists measured context, preserves failures and honors r
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-turn-'));
   const prior = { ...process.env };
   t.after(async () => {
-    for (const key of ['PATH', 'MSB_WORKSPACE_DIR', 'FIXTURE_CORE_MODE', 'FIXTURE_CORE_HOME']) {
+    for (const key of ['HOME', 'PATH', 'MSB_WORKSPACE_DIR', 'FIXTURE_CORE_MODE', 'FIXTURE_CORE_HOME']) {
       if (prior[key] === undefined) delete process.env[key]; else process.env[key] = prior[key];
     }
     await fs.rm(home, { recursive: true, force: true });
@@ -26,7 +27,9 @@ test('real core spawn persists measured context, preserves failures and honors r
   await fs.writeFile(path.join(sessions, `rollout-test-${id}.jsonl`), JSON.stringify({ type: 'event_msg', payload: {
     type: 'token_count', info: { last_token_usage: { total_tokens: 71142 }, total_token_usage: { total_tokens: 1800000 }, model_context_window: 475000 },
   } }) + '\n');
-  await fs.writeFile(path.join(home, 'bin/claude'), `#!${process.execPath}
+  const peer = path.join(home, 'bin/turn-peer.cjs');
+  replaceTurnRunner(t, peer);
+  await fs.writeFile(peer, `#!${process.execPath}
 const fs = require('node:fs');
 const emit=(x)=>console.log(JSON.stringify(x));
 process.stdin.resume();
@@ -41,6 +44,7 @@ process.stdin.on('end', async () => {
 });
 `, { mode: 0o755 });
   process.env.PATH = path.join(home, 'bin') + ':' + prior.PATH;
+  process.env.HOME = home;
   process.env.MSB_WORKSPACE_DIR = home;
   process.env.FIXTURE_CORE_HOME = home;
   await saveState({ extAuthBypass: 'codex' }, env);
@@ -113,7 +117,9 @@ test('Codex uses the launched project profile for normal and partial footers eve
     " if (partial) process.exitCode = 1;",
     '});',
   ].join('\n');
-  await fs.writeFile(path.join(bin, 'claude'), source, { mode: 0o755 });
+  const peer = path.join(bin, 'turn-peer.cjs');
+  await fs.writeFile(peer, source, { mode: 0o755 });
+  replaceTurnRunner(t, peer);
   Object.assign(process.env, env, { PATH: bin + ':' + path.dirname(process.execPath) + ':/usr/bin:/bin' });
   process.chdir(workspace);
   await saveState({ engine: 'cc', extAuthBypass: 'codex', activeProject: 'alpha' }, env);

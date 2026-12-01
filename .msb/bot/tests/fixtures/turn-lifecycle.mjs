@@ -26,7 +26,7 @@ const inbox = [];
 let notifyInbox;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const settle = async () => { await new Promise(setImmediate); await new Promise(setImmediate); };
-const watchdog = setTimeout(() => { console.error(`Lifecycle timeout ${scenario}: ${report.events.join(' -> ')}`); process.exit(2); }, 6000);
+const watchdog = setTimeout(() => { console.error(`Lifecycle timeout ${scenario}: ${report.events.join(' -> ')}`); process.exit(2); }, 20_000);
 const nativeSetInterval = globalThis.setInterval;
 const nativeClearInterval = globalThis.clearInterval;
 const liveIntervals = new Set();

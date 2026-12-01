@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const fixture = fileURLToPath(new URL('../fixtures/agent-options.mjs', import.meta.url));
 export function agentOptionsProbe(provider, mode, model = 'opus', effort = 'high', cliVersion = '2.1.154', envDescription = false, envName = '', envScenario = '') {
   const child = spawnSync(process.execPath, [fixture, provider, mode, model, effort, cliVersion, envDescription ? 'env-description' : '', envName, envScenario], {
-    env: { PATH: path.dirname(process.execPath), TMPDIR: os.tmpdir() }, encoding: 'utf8', timeout: 8000 });
+    env: { PATH: path.dirname(process.execPath), TMPDIR: os.tmpdir() }, encoding: 'utf8', timeout: 30_000 });
   assert.equal(child.status, 0, child.stderr);
   const line = child.stdout.split('\n').find(s => s.startsWith('AGENT_OPTIONS='));
   assert.ok(line, child.stdout);

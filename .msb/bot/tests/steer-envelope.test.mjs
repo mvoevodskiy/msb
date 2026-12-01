@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import childProcess from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
 import { runClaudeTurn } from '../src/agent/claude.mjs';
-import { isTurnRunner } from './helpers/turn-runner-fixture.mjs';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 
 const fakeCli = `#!${process.execPath}
 const net = require('node:net');
@@ -70,15 +68,8 @@ async function withFakeCli(t) {
   const environment = { HOME: root, MSB_RUNTIME_ROOT: path.join(root, '.msb') };
   const previous = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]]));
   Object.assign(process.env, environment);
-  const spawn = childProcess.spawn;
-  const mock = t.mock.method(childProcess, 'spawn', (command, args, options) => {
-    assert.ok(isTurnRunner(command, args));
-    return spawn(command, [peer, ...args.slice(1)], options);
-  });
-  syncBuiltinESMExports();
+  replaceTurnRunner(t, peer);
   t.after(async () => {
-    mock.mock.restore();
-    syncBuiltinESMExports();
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

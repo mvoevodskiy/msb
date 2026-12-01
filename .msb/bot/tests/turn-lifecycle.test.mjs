@@ -11,7 +11,7 @@ const stopped = 'Моя остановочка ✋🏽⛔️';
 function run(scenario) {
   const child = spawnSync(process.execPath, [fixture, scenario], {
     env: { PATH: path.dirname(process.execPath), TMPDIR: os.tmpdir() },
-    encoding: 'utf8', timeout: 8000,
+    encoding: 'utf8', timeout: 25_000,
   });
   assert.equal(child.status, 0, `Lifecycle fixture ${scenario} failed:\n${child.stderr}\n${child.stdout}`);
   const row = child.stdout.split('\n').find((line) => line.startsWith('LIFECYCLE_RESULT='));

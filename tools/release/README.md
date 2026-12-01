@@ -72,7 +72,7 @@ python3 tools/release/pack.py --stage /tmp/jar1-release --output /tmp/jar1-relea
 `checks/source/.msb/bot/node_modules` на `/home/client/.iia/bot/node_modules`.
 Только `checks/results` и `checks/test-home`
 создать writable для client. На JAR1 с одним доступным CPU полный core suite
-может выйти за три минуты. Для ядра предел десять минут, для остальных
+может выйти за три минуты. Для ядра предел тридцать минут, для остальных
 проверок — четыре. Проверку запускать под client:
 
 ```sh

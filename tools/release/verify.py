@@ -13,7 +13,7 @@ from manifest import digest, validate_release, validate_test_snapshot
 
 FLEET_TOPIC_CHECKS = {
     'core': ['.msb/bot/tests/' + name + '.test.mjs' for name in (
-        'topic-sessions', 'compact-routing', 'mcp-marker', 'env-description', 'env-value', 'turn-lifecycle')],
+        'topic-sessions', 'compact-routing', 'mcp-marker', 'env-description', 'env-value', 'turn-context', 'turn-lifecycle')],
     'providers': ['.msb/bot/src/providers/tests/' + name + '.test.mjs' for name in (
         'codex-native', 'compact-codex', 'codex-app-server', 'codex-session', 'saved-codex-quota')],
     'reference': ['.msb/bot/src/providers/tests/reference/provider-switch.test.mjs'],
@@ -61,7 +61,7 @@ def verify(stage, dependencies, node='node', jobs=None, scope='full'):
     results = stage / 'checks/results'
     results.mkdir(exist_ok=True)
     def run(name, argv, cwd, env):
-        timeout = 600 if name == 'core' else 240
+        timeout = 1800 if name == 'core' and scope == 'full' else 240
         log = results / (name + '.log')
         with log.open('w') as stream:
             try:
