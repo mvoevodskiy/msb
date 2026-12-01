@@ -16,7 +16,7 @@ export function topicLink(profile, threadId) {
 export function openTopicsScreen(state, { page = 0, focusThreadId, showTransfers = true } = {}) {
   const profile = state.privateTopics;
   const view = openTopicsPage(profile, page, focusThreadId);
-  if (!view.total) return null;
+  if (!view.total && !profile?.firstTopicSetup) return null;
   const keyboard = [];
   const selected = selectedSessionProvider(state);
   for (const row of view.rows) {
@@ -35,8 +35,9 @@ export function openTopicsScreen(state, { page = 0, focusThreadId, showTransfers
   }
   keyboard.push([{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }]);
   keyboard.push([{ text: 'Архив сессий', callback_data: 'topics:archive' }]);
+  if (profile.firstTopicSetup) keyboard.push([{ text: 'Продолжить создание', callback_data: 'topics:continue' }]);
   return {
-    text: 'Открытые темы. Пустая тема тоже здесь, пока в неё не написали.',
+    text: view.total ? 'Открытые темы. Пустая тема тоже здесь, пока в неё не написали.' : 'Есть незавершённое создание темы.',
     keyboard: { inline_keyboard: keyboard },
   };
 }

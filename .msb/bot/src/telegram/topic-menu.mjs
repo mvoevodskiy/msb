@@ -1,7 +1,7 @@
 /**
  * Owner-only topic routing. The naming form replies in the thread where it
- * started. Settings go to General. A saved session becomes a topic
- * only when it is chosen there. [Name form](./forms/topic-name.mjs),
+ * started. General routes ordinary messages before the first binding;
+ * after that it hosts management. [Name form](./forms/topic-name.mjs),
  * [provision](./topic-provision.mjs), [menu](./screens/topics.mjs),
  * [registry](../sessions/topic.mjs), [checks](../../tests/topic-sessions.test.mjs).
  */
@@ -10,12 +10,12 @@ import { cliSessionEntries } from '../sessions/scope.mjs';
 import { resolveSessionReference } from '../sessions/callback-key.mjs';
 import {
   bindTopicPending, clearTopicSession, commandOf, detachToGeneral,
-  isManagementCommand, isOwnerPrivate, isPrivateTopicChat, messageThread,
+  isManagementCommand, isOwnerPrivate, isPrivateTopicChat, messageThread, openTopicRows,
   sessionTopicName, topicForSession, topicRow, topicsActive,
 } from '../sessions/topic.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, writeTopicHandoff } from './topic-native.mjs';
 import { createDialogueTopic, ensureControlTopic, topicCreateError } from './topic-provision.mjs';
-import { askTopicName, consumeTopicName, TOPIC_NAME_INPUT } from './forms/topic-name.mjs';
+import { askTopicName, consumeTopicName, finishFirstTopicSetup, TOPIC_NAME_INPUT } from './forms/topic-name.mjs';
 import { sessionsScreen } from './screens/sessions.mjs';
 import { openTopicsScreen, topicLink } from './screens/topics.mjs';
 
@@ -82,10 +82,16 @@ export function topicMiddleware(api, pending) {
     try { state = (await loadState()).state; } catch { return next(); }
     if (!topicsActive(state)) return next();
     if (state.privateTopics?.chatId != null && !isPrivateTopicChat(state, ctx.chat.id)) return next();
-    await ensureControlTopic(api, ctx.chat.id);
+    const hasTopics = openTopicRows(state.privateTopics).length > 0;
+    if (hasTopics && !state.privateTopics.ready) await ensureControlTopic(api, ctx.chat.id);
     const thread = messageThread(ctx);
     const data = ctx.callbackQuery?.data || '';
     const text = ctx.message?.text || '';
+    if (data === 'topics:continue') {
+      await ctx.answerCallbackQuery().catch(() => {});
+      await finishFirstTopicSetup(api, ctx, thread);
+      return;
+    }
     if (data === 'menu:newtask' || commandOf(text) === 'newtask') {
       const target = /^\/newtask@(\w+)/i.exec(text)?.[1];
       if (target && target.toLowerCase() !== ctx.me?.username?.toLowerCase()) return next();
@@ -106,7 +112,10 @@ export function topicMiddleware(api, pending) {
     }
     if (data.startsWith('session:')) {
       await ctx.answerCallbackQuery().catch(() => {});
-      try { await openSavedSession(api, ctx, data.slice(8)); }
+      try {
+        await ensureControlTopic(api, ctx.chat.id);
+        await openSavedSession(api, ctx, data.slice(8));
+      }
       catch (error) { await ctx.reply(topicCreateError(error)); }
       return;
     }
@@ -181,13 +190,13 @@ export function topicMiddleware(api, pending) {
       await ctx.reply('Контекст этой темы сброшен.');
       return;
     }
-    if (commandOf(text) === 'compact' && thread <= 1) {
+    if (hasTopics && commandOf(text) === 'compact' && thread <= 1) {
       await ctx.reply('Сжатие выполняется в теме диалога.');
       return;
     }
     const form = pending.get(ctx.chat.id);
     if (thread <= 1 && text && form && form !== TOPIC_NAME_INPUT) return next();
-    if (thread <= 1 && ctx.message && !text.startsWith('/') && !ctx.message.forum_topic_created
+    if (hasTopics && thread <= 1 && ctx.message && !text.startsWith('/') && !ctx.message.forum_topic_created
         && (text || ctx.message.voice || ctx.message.audio || ctx.message.video_note || ctx.message.photo || ctx.message.document)) {
       await ctx.reply(CONTROL_HINT);
       return;

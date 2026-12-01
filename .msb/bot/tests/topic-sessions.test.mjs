@@ -13,7 +13,7 @@ import { applySessionResult } from '../src/agent/session-result.mjs';
 import { loadState, NO_STATE_WRITE, saveState, updateState } from '../src/state.mjs';
 import {
   bindTopicPending, clearTopicSession, compactDecision, commandOf, isManagementCommand,
-  openTopicsPage, reserveTopicCreate, sessionTopicName, topicForSession, withTopicSession,
+  openTopicsPage, prepareFirstTopicSetup, reserveTopicCreate, sessionTopicName, topicForSession, withTopicSession,
 } from '../src/sessions/topic.mjs';
 import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript, transcriptPath } from '../src/telegram/topic-native.mjs';
@@ -36,16 +36,18 @@ async function until(check) {
 }
 
 const topicNamePrompt = 'Как назвать новую тему? Отправь название следующим сообщением.';
+const firstTopicNamePrompt = 'Как назвать текущую сессию? Она сохранит историю. Затем я спрошу название второй.';
 const newTaskCases = [
-  { botId: 'default', input: 'command', ready: true, threadId: undefined },
+  { botId: 'default', input: 'command', ready: true },
   { botId: 'mistrjarvis', input: 'button', ready: true, threadId: 17 },
-  { botId: 'mistrjarvis', input: 'command', ready: false, threadId: undefined },
+  { botId: 'mistrjarvis', input: 'command', ready: true, first: true },
+  { botId: 'default', input: 'button', ready: false, first: true },
 ];
-for (const { botId, input, ready, threadId } of newTaskCases) test(`private topic: /newtask asks for a name (${botId}, ${input}, ready=${ready})`, async t => {
-  const { workspace } = await fixture(t);
+for (const { botId, input, ready, threadId, first } of newTaskCases) test(`private topic: /newtask naming (${botId}, ${input}, ready=${ready}, first=${Boolean(first)})`, async t => {
+  const { home, workspace } = await fixture(t);
   process.env.MSB_BOT_ID = botId;
   const username = `fixture_${botId}_bot`;
-  const existingTopics = ready ? {
+  const existingTopics = !first ? {
     17: { name: 'Сергей', providerId: 'codex', sessionId: codex },
     18: { name: 'Женя', providerId: 'codex', sessionId: thirdCodex },
   } : {};
@@ -61,7 +63,8 @@ for (const { botId, input, ready, threadId } of newTaskCases) test(`private topi
     calls.push([method, JSON.parse(JSON.stringify(payload))]);
     if (method === 'getMe') return { ok: true, result: botInfo };
     if (method === 'editGeneralForumTopic') return { ok: false, error_code: 400, description: 'Bad Request: TOPIC_ID_INVALID' };
-    return { ok: true, result: method === 'createForumTopic' ? { message_thread_id: 22 } : true };
+    return { ok: true, result: method === 'createForumTopic'
+      ? { message_thread_id: payload.name === 'Начало' ? 21 : 22 } : true };
   });
   createBot({ botToken: '42:fixture', botId, adminId: 42, workspace }, { bot });
   t.after(() => bot.stop());
@@ -84,12 +87,8 @@ for (const { botId, input, ready, threadId } of newTaskCases) test(`private topi
   else await send('/newtask', threadId);
 
   assert.deepEqual(calls, [
-    ...(ready ? [] : [
-      ['getMe', {}],
-      ['setMySettings', { has_topics_enabled: true, allows_users_to_create_topics: false, has_topic_sidebar: true }],
-    ]),
     ...(input === 'button' ? [['answerCallbackQuery', { callback_query_id: 'cb-1' }]] : []),
-    ['sendMessage', { chat_id: 42, ...(threadId ? { message_thread_id: threadId } : {}), text: topicNamePrompt }],
+    ['sendMessage', { chat_id: 42, ...(threadId ? { message_thread_id: threadId } : {}), text: first ? firstTopicNamePrompt : topicNamePrompt }],
   ]);
   if (threadId) {
     await send('Другой раздел');
@@ -97,12 +96,22 @@ for (const { botId, input, ready, threadId } of newTaskCases) test(`private topi
   }
   await send('Две\nстроки', threadId);
   assert.equal(calls.at(-1)[1].text, 'Отправь название одной строкой длиной от 1 до 128 символов.');
+  if (first) {
+    await send('Начало', threadId);
+    assert.equal(calls.at(-1)[1].text, 'Как назвать вторую сессию?');
+    await send('нАчАлО', threadId);
+    assert.equal(calls.at(-1)[1].text, 'Укажи другое название для второй сессии.');
+  }
   assert.equal(calls.filter(([method]) => method === 'createForumTopic').length, 0);
+  assert.equal(calls.filter(([method]) => method === 'setMySettings').length, 0);
 
   await send('  Макс  ', threadId);
-  assert.deepEqual(calls.find(([method]) => method === 'createForumTopic'), ['createForumTopic', { chat_id: 42, name: 'Макс' }]);
+  const names = first ? ['Начало', 'Макс'] : ['Макс'];
+  assert.deepEqual(calls.filter(([method]) => method === 'createForumTopic').map(([,args]) => args), names.map(name => ({ chat_id: 42, name })));
+  assert.equal(calls.filter(([method]) => method === 'setMySettings').length, ready ? 0 : 1);
   const expectedTopics = [
     ...Object.entries(existingTopics).map(([id, row]) => [{ text: row.name + ' · Codex', url: `https://t.me/${username}/${id}` }]),
+    ...(first ? [[{ text: 'Начало · Codex', url: `https://t.me/${username}/21` }]] : []),
     [{ text: 'Макс · Codex', url: `https://t.me/${username}/22` }],
     [{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }],
     [{ text: 'Архив сессий', callback_data: 'topics:archive' }],
@@ -113,12 +122,17 @@ for (const { botId, input, ready, threadId } of newTaskCases) test(`private topi
   }]);
   let state = (await loadState()).state;
   assert.deepEqual(state.privateTopics, { ready: true, chatId: 42, username,
-    topics: { ...existingTopics, 22: { name: 'Макс', providerId: 'codex', project: null } },
+    ...(first ? { primaryThreadId: 21 } : {}),
+    topics: { ...existingTopics,
+      ...(first ? { 21: { name: 'Начало', providerId: 'codex', project: null, sessionId: otherCodex } } : {}),
+      22: { name: 'Макс', providerId: 'codex', project: null },
+    },
   });
 
   await click('menu:newtask', threadId);
+  assert.equal(calls.at(-1)[1].text, topicNamePrompt);
   await send('МАКС', threadId);
-  assert.equal(calls.filter(([method]) => method === 'createForumTopic').length, 1);
+  assert.equal(calls.filter(([method]) => method === 'createForumTopic').length, names.length);
   assert.deepEqual(calls.at(-1)[1].reply_markup.inline_keyboard, expectedTopics);
 
   await send('/sessions');
@@ -132,6 +146,135 @@ for (const { botId, input, ready, threadId } of newTaskCases) test(`private topi
   state = (await loadState()).state;
   assert.equal(state.ccSessionId, otherCodex);
   assert.deepEqual(state.sessionHistory, sessionHistory);
+  if (first && ready) {
+    const runner = path.join(home, 'paired-topic-peer.cjs');
+    const callsFile = path.join(home, 'paired-resume');
+    await fs.writeFile(runner, `const fs = require('node:fs');
+const args = process.argv.slice(2);
+const index = args.indexOf('--resume');
+const id = index < 0 ? ${JSON.stringify(thirdCodex)} : args[index + 1];
+fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify(index < 0 ? null : id) + '\\n');
+process.stdin.resume();
+process.stdin.on('end', () => {
+  console.log(JSON.stringify({type:'system', subtype:'init', provider_id:'codex', session_id:id}));
+  console.log(JSON.stringify({type:'result', subtype:'success', session_id:id, result:'paired topic fixture'}));
+});`);
+    replaceTurnRunner(t, runner);
+    for (const id of [21, 22]) assert.equal((await runAgentTurn({
+      prompt: 'check topic after setup', telegramTopic: { chatId: 42, threadId: id },
+    })).ok, true);
+    assert.deepEqual((await fs.readFile(callsFile, 'utf8')).trim().split('\n').map(JSON.parse), [otherCodex, null]);
+  }
+});
+
+async function firstTopicFixture(t, runTurn) {
+  const f = await fixture(t, runTurn);
+  const chat = { id: 42, type: 'private' };
+  const from = { id: 42 };
+  let id = 200;
+  const message = (text, threadId) => ({
+    text, chat, from, message_id: ++id,
+    ...(threadId ? { message_thread_id: threadId, is_topic_message: true } : {}),
+  });
+  const send = (text, threadId) => f.bot.handleUpdate({ message: message(text, threadId) });
+  const click = data => f.bot.handleUpdate({ callback_query: { data, id: 'setup', from, message: message(undefined) } });
+  await saveState({ engine: 'cc', extAuthBypass: 'codex', ccSessionId: codex, privateTopicPilot: true,
+    privateTopics: { chatId: 42, ready: true, username: 'fixture_bot', topics: {} },
+  });
+  return { ...f, send, click };
+}
+
+test('until the first topic is bound, the chat still admits an ordinary conversation', async t => {
+  const turns = [];
+  const f = await firstTopicFixture(t, async ({ prompt, telegramTopic }) => {
+    turns.push({ prompt, telegramTopic });
+    return { ok: true, text: 'ordinary fixture' };
+  });
+  await f.send('Вопрос до создания тем');
+  await until(() => turns.length === 1);
+  await until(() => f.messages.some(text => text.includes('ordinary fixture')));
+  assert.deepEqual(turns, [{ prompt: 'Вопрос до создания тем', telegramTopic: undefined }]);
+  await f.send('/newtask');
+  await f.send('Первая');
+  await f.send('/sessions');
+  await f.send('Вопрос после отмены формы');
+  await until(() => turns.length === 2);
+  assert.equal(turns[1].prompt, 'Вопрос после отмены формы');
+  assert.deepEqual((await loadState()).state.privateTopics.topics, {});
+});
+
+test('a rejected second topic is recoverable from /sessions without another primary topic', async t => {
+  const f = await firstTopicFixture(t);
+  const creates = [];
+  f.bot.api.createForumTopic = async (_chat, name, _options, signal) => {
+    creates.push(name);
+    assert.ok(signal instanceof AbortSignal);
+    if (creates.length === 2) throw Object.assign(Error('rejected'), { error_code: 429 });
+    return { message_thread_id: creates.length === 1 ? 71 : 72 };
+  };
+  await f.send('/newtask');
+  await f.send('Старая');
+  await f.send('Новая');
+  assert.match(f.messages.at(-1), /код 429/);
+  let profile = (await loadState()).state.privateTopics;
+  assert.equal(profile.primaryThreadId, 71);
+  assert.equal(profile.topics[71].sessionId, codex);
+  assert.deepEqual(profile.firstTopicSetup.map(row => row.name), ['Новая']);
+  assert.equal(profile.pending, undefined);
+
+  await f.bot.stop();
+  await f.bot.start();
+  await f.send('/sessions');
+  assert.ok(f.messageOptions.at(-1).reply_markup.inline_keyboard.flat().some(button => button.callback_data === 'topics:continue'));
+  await f.click('topics:continue');
+  await f.click('topics:continue');
+  assert.deepEqual(creates, ['Старая', 'Новая', 'Новая']);
+  profile = (await loadState()).state.privateTopics;
+  assert.equal(profile.primaryThreadId, 71);
+  assert.equal(profile.topics[72].sessionId, undefined);
+  assert.equal(profile.firstTopicSetup, undefined);
+});
+
+test('an uncertain primary topic is bound before the second name is provisioned', async t => {
+  const f = await firstTopicFixture(t);
+  const creates = [];
+  f.bot.api.createForumTopic = async (_chat, name) => {
+    creates.push(name);
+    if (name === 'Старая') throw Error('lost response');
+    return { message_thread_id: 72 };
+  };
+  await f.send('/newtask');
+  await f.send('Старая');
+  await f.send('Новая');
+  assert.match(f.messages.at(-1), /\/topicbind Старая/);
+  await f.click('topics:continue');
+  await f.send('/topicbind Другая', 71);
+  assert.deepEqual(creates, ['Старая']);
+  assert.equal((await loadState()).state.privateTopics.pending.fields.sessionId, codex);
+
+  await f.send('/topicbind Старая', 71);
+  await f.click('topics:continue');
+  const { privateTopics } = (await loadState()).state;
+  assert.deepEqual(creates, ['Старая', 'Новая']);
+  assert.equal(privateTopics.primaryThreadId, 71);
+  assert.equal(privateTopics.topics[71].sessionId, codex);
+  assert.equal(privateTopics.topics[72].name, 'Новая');
+  assert.equal(privateTopics.firstTopicSetup, undefined);
+  assert.equal(privateTopics.pending, undefined);
+});
+
+test('first setup uses the pinned project and the original parked provider session', () => {
+  const state = { engine: 'cc', extAuthBypass: 'cursor', activeProject: 'other', privateTopicPilot: true,
+    parkedCcSessions: { codex }, ccSessionId: 'ext:cursor:11111111-1111-4111-8111-111111111111',
+  };
+  assert.equal(prepareFirstTopicSetup(state, 42, 'Старая', 'Новая', {
+    providerId: 'codex', project: 'work', sourceSessionId: codex,
+  }), true);
+  assert.deepEqual(state.privateTopics.firstTopicSetup, [
+    { name: 'Старая', project: 'work', providerId: 'codex', sessionId: codex, primary: true },
+    { name: 'Новая', project: 'work', providerId: 'codex' },
+  ]);
+  assert.equal(reserveTopicCreate(state, 42, { name: 'Посторонняя' }), 'setup_pending');
 });
 
 test('private topics: opening a topic page keeps the newest topics reachable', async t => {

@@ -1,13 +1,13 @@
 /**
  * Private-topic registry: the registered Telegram chat and thread select a CLI session.
- * General (thread 1) is the control topic and is not a dialogue.
+ * After the first topic is bound, General (thread 1) is the control view.
  * [Turn save](../agent/session-result.mjs) writes the native id back here.
  * [Telegram menu](../telegram/topic-menu.mjs) creates topics and moves settings.
  * [State](../state.mjs) reads older bindings into this registry's row format.
  * [Checks](../../tests/topic-sessions.test.mjs).
  */
 import { clipUtf16 } from '../history/clip.mjs';
-import { isProviderSession } from '../../shared/session-starts.mjs';
+import { isProviderSession, selectedSessionProvider } from '../../shared/session-starts.mjs';
 
 export const COMPACT_OFFER_PERCENT = 70;
 export const MANAGEMENT_COMMANDS = new Set([
@@ -154,15 +154,37 @@ export function bindTopicResult(state, topic, result) {
 
 const sameTopicName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
+/** Retain both names before the first Telegram request. */
+export function prepareFirstTopicSetup(state, chatId, primaryName, newName, { providerId, project, sourceSessionId }) {
+  if (!topicsActive(state) || !Number.isSafeInteger(chatId) || chatId <= 0 ||
+      !primaryName || !newName || sameTopicName(primaryName, newName)) return false;
+  const profile = state.privateTopics ||= { chatId, topics: {} };
+  if ((profile.chatId != null && profile.chatId !== chatId) || profile.pending ||
+      profile.firstTopicSetup || openTopicRows(profile).length) return false;
+  const sameProject = (state.activeProject ?? null) === project;
+  const active = sameProject && selectedSessionProvider(state) === providerId ? state.ccSessionId : undefined;
+  const parked = state.parkedCcSessions?.[providerId];
+  const sessionId = [active, sameProject || parked === sourceSessionId ? parked : undefined]
+    .find(id => isProviderSession(id, providerId) && !topicForSession(state, id));
+  const binding = { ...(providerId ? { providerId } : {}), project };
+  profile.chatId = chatId;
+  profile.firstTopicSetup = [
+    { name: primaryName, ...binding, primary: true, ...(sessionId ? { sessionId } : {}) },
+    { name: newName, ...binding },
+  ];
+  return true;
+}
+
 /** One in-flight create. A lost Telegram response keeps the name for /topicbind. */
-export function reserveTopicCreate(state, chatId, fields) {
+export function reserveTopicCreate(state, chatId, fields, firstSetup = false) {
   if (!topicsActive(state) || !fields?.name) return 'inactive';
   const profile = state.privateTopics ||= { chatId, topics: {} };
   if (profile.chatId && profile.chatId !== chatId) return 'foreign';
   profile.chatId = chatId;
   profile.topics ||= {};
   if (profile.pending) return 'pending';
-  profile.pending = { name: fields.name, fields: { ...fields } };
+  if (Boolean(profile.firstTopicSetup) !== firstSetup) return 'setup_pending';
+  profile.pending = { name: fields.name, fields: { ...fields }, ...(firstSetup ? { firstSetup: true } : {}) };
   return 'reserved';
 }
 
@@ -178,6 +200,8 @@ export function bindTopicPending(state, threadId, name) {
   const pending = profile?.pending;
   if (!pending || !sameTopicName(pending.name, name)) return { ok: false };
   if (!Number.isSafeInteger(threadId) || threadId <= 1) return { ok: false };
+  const setup = pending.firstSetup ? profile.firstTopicSetup : undefined;
+  if (pending.firstSetup && !sameTopicName(setup?.[0]?.name, pending.name)) return { ok: false };
   profile.topics ||= {};
   if (profile.topics[threadId]) {
     return { ok: sameTopicName(profile.topics[threadId].name, name) };
@@ -185,6 +209,12 @@ export function bindTopicPending(state, threadId, name) {
   const fields = { ...pending.fields };
   const handoff = fields.handoff || '';
   delete fields.handoff;
+  if (setup) {
+    if (fields.primary) profile.primaryThreadId = threadId;
+    delete fields.primary;
+    setup.shift();
+    if (!setup.length) delete profile.firstTopicSetup;
+  }
   profile.topics[threadId] = fields;
   delete profile.pending;
   return { ok: true, handoff };

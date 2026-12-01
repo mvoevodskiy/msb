@@ -1,11 +1,12 @@
 /**
- * Configure private Telegram topics and provision one topic at a time.
- * [Menu](./topic-menu.mjs) calls the Bot API through this module.
+ * Configure private topics and provision one at a time, including the first pair.
+ * [Menu](./topic-menu.mjs) and [name form](./forms/topic-name.mjs) use this Bot API adapter.
  * [Registry](../sessions/topic.mjs) owns reservations and persisted bindings.
  * [Checks](../../tests/topic-sessions.test.mjs).
  */
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { bindTopicPending, dropTopicPending, isPrivateTopicChat, openTopicRows, reserveTopicCreate, topicsActive } from '../sessions/topic.mjs';
+import { singleRequestSignal } from './presentation-api.mjs';
 import { writeTopicHandoff } from './topic-native.mjs';
 
 let setupFailedAt = 0;
@@ -29,44 +30,67 @@ export function topicCreateError(error) {
     return 'Telegram мог создать тему. Открой её и отправь /topicbind ' + (error.nameHint || 'название');
   }
   if (error?.message === 'pending') return 'Сначала привяжи предыдущую тему командой /topicbind.';
+  if (error?.message === 'setup_pending') return 'Сначала заверши предыдущее создание через /sessions.';
   const status = error?.error_code;
   return 'Не удалось создать тему' + (status ? ` (код ${status})` : '') + '.';
 }
 
-export async function createDialogueTopic(api, chatId, fields, { reuseName = false } = {}) {
+export async function createDialogueTopic(api, chatId, fields, { reuseName = false, firstSetup = false } = {}) {
   let reservation = 'inactive';
+  let request = fields;
   let existing;
   await updateState(state => {
+    if (firstSetup) {
+      if (!isPrivateTopicChat(state, chatId)) return NO_STATE_WRITE;
+      request = state.privateTopics.firstTopicSetup?.[0];
+      if (!request) {
+        reservation = 'complete';
+        return NO_STATE_WRITE;
+      }
+    }
     if (reuseName && isPrivateTopicChat(state, chatId)) {
-      const name = fields.name.toLowerCase();
+      const name = request.name.toLowerCase();
       existing = openTopicRows(state.privateTopics).find(row => row.name.normalize('NFC').toLowerCase() === name);
       if (existing) return NO_STATE_WRITE;
     }
-    reservation = reserveTopicCreate(state, chatId, fields);
+    reservation = reserveTopicCreate(state, chatId, request, firstSetup);
     return reservation === 'reserved' ? state : NO_STATE_WRITE;
   });
   if (existing) return existing.threadId;
+  if (reservation === 'complete') return undefined;
   if (reservation === 'pending') throw new Error('pending');
+  if (reservation === 'setup_pending') throw new Error('setup_pending');
   if (reservation !== 'reserved') throw new Error('topic_id');
   let topic;
   try {
-    topic = await api.createForumTopic(chatId, fields.name);
+    topic = firstSetup
+      ? await api.createForumTopic(chatId, request.name, {}, singleRequestSignal(AbortSignal.timeout(15_000)))
+      : await api.createForumTopic(chatId, request.name);
   } catch (error) {
     if (error?.error_code >= 400 && error.error_code < 500) {
-      await updateState(state => dropTopicPending(state, fields.name) ? state : NO_STATE_WRITE);
+      await updateState(state => dropTopicPending(state, request.name) ? state : NO_STATE_WRITE);
       throw error;
     }
     const uncertain = new Error('uncertain');
-    uncertain.nameHint = fields.name;
+    uncertain.nameHint = request.name;
     throw uncertain;
   }
   const threadId = topic?.message_thread_id;
-  if (!await rememberTopic(chatId, threadId, fields)) {
+  if (!await rememberTopic(chatId, threadId, request)) {
     const uncertain = new Error('uncertain');
-    uncertain.nameHint = fields.name;
+    uncertain.nameHint = request.name;
     throw uncertain;
   }
   return threadId;
+}
+
+export async function continueFirstTopicSetup(api, chatId) {
+  const { state } = await loadState();
+  if (!isPrivateTopicChat(state, chatId) || !state.privateTopics.firstTopicSetup) return undefined;
+  if (!(await ensureControlTopic(api, chatId))?.ready) throw new Error('topic_settings');
+  const options = { firstSetup: true };
+  const threadId = await createDialogueTopic(api, chatId, undefined, options);
+  return threadId ? await createDialogueTopic(api, chatId, undefined, options) || threadId : undefined;
 }
 
 export async function ensureControlTopic(api, chatId) {
