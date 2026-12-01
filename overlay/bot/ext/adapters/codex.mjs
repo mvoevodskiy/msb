@@ -368,11 +368,12 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
       summaryArgs,
       onThreadStarted: parsed?.resume ? undefined : onThreadStarted,
     };
-    // The control channel exists only for ordinary foreground Codex turns.
-    // Summaries and callers without one retain the existing exec route.
-    return typeof onSteerReady === 'function' && !introSummary && !topicSummary
-      ? runCodexAppServerTurn({ ...options, onSteerReady, signal })
-      : execOnce(options);
+    // Codex 0.166 app-server rejects --profile before initialization.
+    // The existing exec route loads the private custom MCP profile and resumes
+    // the same thread. Choose before launch so the prompt is sent only once.
+    const canSteer = typeof onSteerReady === 'function' && !introSummary && !topicSummary &&
+      !mcpArgs.includes('--profile');
+    return canSteer ? runCodexAppServerTurn({ ...options, onSteerReady, signal }) : execOnce(options);
   };
 
   const raw = await run(resumeRequested);
