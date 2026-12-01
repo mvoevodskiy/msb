@@ -104,15 +104,16 @@ test('explicit Back and start cancel env/auth input before ordinary text', async
   assert.equal((await readEnvMap()).map.has('CLAUDE_CODE_OAUTH_TOKEN'), false);
 });
 
-test('env input rejects line injection, retains form for retry, keeps masked previews and service buttons, without deleting the user value message', async (t) => {
+test('env input deletes submitted values, rejects line injection and retains previews and service buttons', async (t) => {
   const f = await fixture(t);
   await f.callback('settings:env:quick:TEST_MENU_TOKEN');
   await f.message('first\nINJECTED=bad');
   assert.equal((await readEnvMap()).map.size, 0);
+  assert.deepEqual(f.deleted, [99]);
   await f.message('fixture-secret');
+  assert.deepEqual(f.deleted, [99, 99]);
   await f.callback('settings:env:skip-comment',42,{messageId:f.messages.length});
   assert.equal((await readEnvMap()).map.get('TEST_MENU_TOKEN'), 'fixture-secret');
-  assert.ok(!f.deleted.includes(99),'keep the user env-value message');
   const view = await envScreen();
   assert.doesNotMatch(view.text, /fixture-secret/);
   assert.match(view.text, /fix…ret/);
@@ -472,6 +473,7 @@ test('informational status preserves form input and core Back cancels even witho
   const f = await fixture(t, undefined, { overlay: false });
   await f.callback('settings:env:quick:TEST_MENU_TOKEN');
   await f.message('/status');
+  assert.ok(!f.deleted.includes(99),'keep status command');
   await f.message('fixture-after-status');
   await f.callback('settings:env:skip-comment',42,{messageId:f.messages.length});
   assert.equal((await readEnvMap()).map.get('TEST_MENU_TOKEN'), 'fixture-after-status');
@@ -479,7 +481,7 @@ test('informational status preserves form input and core Back cancels even witho
   await f.callback('menu:agent');
   await f.message('ordinary task');
   assert.equal((await readEnvMap()).map.has('CLAUDE_CODE_OAUTH_TOKEN'), false);
-  assert.ok(!f.deleted.includes(99),'env value is retained; only bot comment prompt is removed');
+  assert.equal(f.deleted.filter(id=>id===99).length,1,'remove the env value and keep the ordinary task');
 });
 
 test('restored Claude engine selector opens its token form without switching Codex first', async (t) => {

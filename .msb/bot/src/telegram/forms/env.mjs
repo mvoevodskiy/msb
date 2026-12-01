@@ -1,5 +1,5 @@
 /**
- * Env name → transient value → optional description/skip → one queued save.
+ * Env name → transient value and Telegram cleanup → optional description/skip → one queued save.
  * Вход: [form dispatcher](../forms.mjs); pending и lifecycle принадлежат createBot.
  * [Контракт](../../../tests/reference/parity-forms-contract.txt),
  * [Description contract](../../../tests/reference/parity-env-description-contract.txt),
@@ -11,6 +11,7 @@ import { validateEnvValue, validateEnvComment, setEnvKey } from '../../env/store
 import { pendingInputNotice } from '../pending-input.mjs';
 import { escapeHtml } from '../edit.mjs';
 import { protectedEnvNotice } from '../env-protection.mjs';
+import { presentationSignal } from '../presentation-api.mjs';
 
 export function envInputKeyboard({ withSkip = false } = {}) {
   const keyboard = new InlineKeyboard();
@@ -23,9 +24,15 @@ export async function handleEnvValueInput({ kind, ctx, text, pending, chatId }) 
   if (await refuseProtected({ key, ctx, pending, chatId })) return;
   let value;
   try { value = validateEnvValue(text, key); }
-  catch (err) { await ctx.reply(`Не сохранил: ${err.message}`); return; }
+  catch (err) {
+    await deleteEnvValueMessage(ctx, chatId);
+    await ctx.reply(`Не сохранил: ${err.message}`);
+    return;
+  }
   const draft = { key, value };
   pending.advance(chatId, `env-comment:${key}`, draft);
+  await deleteEnvValueMessage(ctx, chatId);
+  if (pending.payload(chatId) !== draft) return;
   const prompt = await ctx.reply(`Описание для <code>${escapeHtml(key)}</code> (необязательно, видно тебе и агенту):`, {
     parse_mode: 'HTML', reply_markup: envInputKeyboard({ withSkip: true }),
   });
@@ -33,6 +40,13 @@ export async function handleEnvValueInput({ kind, ctx, text, pending, chatId }) 
   else if (prompt?.message_id) {
     try { await ctx.api.deleteMessage(chatId,prompt.message_id); } catch { /* late own prompt after cancel/replace/stop */ }
   }
+}
+
+async function deleteEnvValueMessage(ctx, chatId) {
+  const messageId = ctx.message?.message_id;
+  if (!messageId) return;
+  await ctx.api.deleteMessage(chatId, messageId,
+    presentationSignal(AbortSignal.timeout(15_000))).catch(() => {});
 }
 
 export async function handleEnvNameInput({ ctx, text, pending, chatId }) {

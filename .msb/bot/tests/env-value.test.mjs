@@ -39,11 +39,14 @@ for(const [label,key,value,reason] of invalid.filter(([, , value])=>value!==''))
  await setEnvKey('KEEP','fixture-keep');const file=envFilePath(),before=await fs.readFile(file,'utf8'),state=(await loadState()).state;
  const providers=await fs.readFile(f.storeFile,'utf8');await f.callback('settings:env:quick:'+key);await f.message(value);
  assert.equal(f.messages.at(-1),'Не сохранил: '+reason);
+ assert.deepEqual(f.deleted,[99],'remove rejected value from the chat');
  assert.equal(await fs.readFile(file,'utf8'),before);assert.equal(process.env[key],undefined);
  assert.equal(f.messageOptions.at(-1)?.reply_markup,undefined,'invalid value must not expose description/skip');
- const valid=key.includes('TELEGRAM')?shapedTelegram:'fixture-valid-retry';await f.message(valid);await skip(f);
+ const valid=key.includes('TELEGRAM')?shapedTelegram:'fixture-valid-retry';await f.message(valid);
+ assert.deepEqual(f.deleted,[99,99],'remove the accepted retry before completing the form');
+ await skip(f);
  assert.equal((await readEnvMap()).map.get(key),valid);assert.equal((await readEnvMap()).map.get('KEEP'),'fixture-keep');
- assert.equal(turns,0);assert.deepEqual(f.restartRequests,[]);assert.ok(!f.deleted.includes(99));
+ assert.equal(turns,0);assert.deepEqual(f.restartRequests,[]);
  assert.deepEqual((await loadState()).state,state);assert.equal(await fs.readFile(f.storeFile,'utf8'),providers);
 });
 
