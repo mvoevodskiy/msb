@@ -743,11 +743,12 @@ test('an uneditable queue status does not discard both admitted timers', async t
 test('an unpresented timer at the FIFO head cannot consume later owner text', async t => {
   const f = await dispatchFixture(t, { chatId: 42 });
   const publishing = gate(), release = gate();
+  const file = await fs.realpath(f.file);
   const rename = fs.rename, send = f.bot.api.sendMessage;
   const ownerText = 'Текст после занятого таймером места';
   let failedSends = 0;
   fs.rename = async (from, to) => {
-    if (to === f.file) {
+    if (to === file) {
       publishing.resolve();
       await release.promise;
     }

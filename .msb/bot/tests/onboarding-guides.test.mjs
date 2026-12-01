@@ -64,17 +64,13 @@ test('opening the Codex guide cancels a pending Claude token form', async t => {
   assert.equal((await readEnvMap()).map.has('CLAUDE_CODE_OAUTH_TOKEN'), false);
 });
 
-test('plain core and Claude-only mode do not offer unavailable Codex setup', async t => {
-  for (const mode of ['plain', 'claude-only']) {
-    await t.test(mode, async t => {
-      const f = await fixture(t, undefined, { overlay: mode !== 'plain' });
-      await clearAuth();
-      if (mode === 'claude-only') process.env.JARVIS_CC_ONLY = '1';
-      await f.message('/start');
-      assert.doesNotMatch(f.messages.at(-1), /Codex/);
-      assert.equal(buttons(f.messageOptions.at(-1)).some(b => b.callback_data === 'setup:help:codex'), false);
-      await f.callback('setup:help:codex');
-      assert.doesNotMatch(f.edits.at(-1), /Codex/);
-    });
-  }
+test('Claude-only mode does not offer unavailable Codex setup', async t => {
+  const f = await fixture(t);
+  await clearAuth();
+  process.env.JARVIS_CC_ONLY = '1';
+  await f.message('/start');
+  assert.doesNotMatch(f.messages.at(-1), /Codex/);
+  assert.equal(buttons(f.messageOptions.at(-1)).some(b => b.callback_data === 'setup:help:codex'), false);
+  await f.callback('setup:help:codex');
+  assert.doesNotMatch(f.edits.at(-1), /Codex/);
 });

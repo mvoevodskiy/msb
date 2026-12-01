@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { CODEX_CLI_VERSION } from '../../src/providers/codex-native.mjs';
 
 export const apifyA='apify_api_fixture_launch_a';
 export const apifyB='apify_api_fixture_launch_b';
@@ -48,7 +49,7 @@ function record(row){fs.appendFileSync(data.log,JSON.stringify(row)+'\\n');}
 function presence(){
  return {apify:Boolean(process.env.MSB_MCP_APIFY_TOKEN),supadata:Boolean(process.env.MSB_MCP_SUPADATA_TOKEN)};
 }
-if(argv[0]==='--version'){console.log('codex-cli 0.166.0');process.exit(0);}
+if(argv[0]==='--version'){console.log('codex-cli ${CODEX_CLI_VERSION}');process.exit(0);}
 if(argv.at(-1)==='app-server'){
  if(argv.includes('--profile')){
   record({kind:'codex-app-profile-rejected'});

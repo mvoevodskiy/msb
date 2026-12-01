@@ -1,3 +1,4 @@
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 // Real turn/state/provider-switch path; isolated HOME and synthetic CLI only.
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -25,7 +26,8 @@ await fs.writeFile(file, JSON.stringify({ engine: 'cc', authMode: 'subscription'
   sessionEpoch: 0, ...(scenario.endsWith('-existing') ? { ccSessionId: ids[provider] } : {}), parkedCcSessions: { [other]: ids[other] }, fixtureUnrelated: 'preserved' }));
 const children = [];
 cp.spawn = (command, args, options) => {
-  if (command !== 'claude' || options.env.HOME !== home) throw Error('Unexpected CLI');
+  if (!isTurnRunner(command, args) || options.env.HOME !== home) throw Error('Unexpected CLI');
+  args = args.slice(1);
   const child = new EventEmitter();
   child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
   child.kill = () => true;

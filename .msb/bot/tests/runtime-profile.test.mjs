@@ -112,13 +112,13 @@ test('jar1 local env hydration and writes keep IIA keys in the existing files', 
   assert.equal(env.MSB_LOCAL_SSH_HOST, '192.168.33.203');
 });
 
-test('the shared source works unchanged in separately packed core and overlay layouts with jar1 release data', async t => {
+test('the packaged core and integrated provider paths share the selected release profile', async t => {
   const root = await fixture(t);
   assert.equal(await fs.realpath(path.join(repo, '.msb/bot/shared/profile.cjs')), await fs.realpath(path.join(shared, 'profile.cjs')));
-  for (const kind of ['core', 'overlay']) {
+  for (const kind of ['core', 'providers']) {
     const pkg = path.join(root, kind, 'bot');
     await packageProfile(pkg);
-    const sub = kind === 'core' ? 'src' : 'ext';
+    const sub = kind === 'core' ? 'src' : 'src/providers';
     const source = kind === 'core' ? path.join(repo, '.msb/bot/src/paths.mjs') : path.join(repo, '.msb/bot/src/providers/paths.mjs');
     await fs.mkdir(path.join(pkg, sub), { recursive: true });
     await fs.copyFile(source, path.join(pkg, sub, 'paths.mjs'));

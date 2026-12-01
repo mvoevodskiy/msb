@@ -296,7 +296,7 @@ test('first Codex input creates a missing base workspace before resolving its cw
   assert.equal(calls[0].kind, 'codex-exec');
   assert.equal(calls[0].resumed, null);
   assert.equal(calls[0].cwd, await fs.realpath(f.workspace));
-  assert.equal(calls[0].profile, await fs.realpath(f.profile));
+  assert.equal(await fs.realpath(calls[0].profile), await fs.realpath(f.profile));
   assert.equal(calls[0].prompt.split(prompt).length - 1, 1);
   assert.match(calls[0].prompt, /первую настройку с новым владельцем/);
   const state = (await loadState()).state;
@@ -892,9 +892,10 @@ test('a known pre-launch failure restores prepared state and tells the owner not
 
 test('a missing actual launcher leaves the request prepared instead of claiming it ran', async t => {
   const f=await fixture(t,runAgentTurn);
-  // Debian can have a real Claude CLI in /usr/bin. Point to a nonexistent
-  // fixture directory so this test proves pre-spawn ENOENT on every host.
-  process.env.PATH=path.join(f.home,'missing-bin');
+  // The shim is spawned by the absolute Node executable, independently of PATH.
+  const originalExec = process.execPath;
+  process.execPath = path.join(f.home, 'missing-node');
+  t.after(() => { process.execPath = originalExec; });
   const {state}=await loadState();
   await saveState({...state,ccSessionId:undefined,sessionEpoch:0});
   await fs.writeFile(path.join(f.workspace,'.iia-bootstrapped'),'done');

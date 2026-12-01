@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { runClaudeTurn } from '../src/agent/claude.mjs';
+import { isTurnRunner } from './helpers/turn-runner-fixture.mjs';
 
 const fakeCli = `#!${process.execPath}
 const net = require('node:net');
@@ -62,11 +65,26 @@ if (provider === 'claude') {
 
 async function withFakeCli(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-steer-envelope-'));
-  const bin = path.join(root, 'bin'); await fs.mkdir(bin);
-  await fs.writeFile(path.join(bin, 'claude'), fakeCli, { mode: 0o700 });
-  const previous = process.env.PATH;
-  process.env.PATH = [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
-  t.after(async () => { process.env.PATH = previous; await fs.rm(root, { recursive: true, force: true }); });
+  const peer = path.join(root, 'peer.cjs');
+  await fs.writeFile(peer, fakeCli, { mode: 0o700 });
+  const environment = { HOME: root, MSB_RUNTIME_ROOT: path.join(root, '.msb') };
+  const previous = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]]));
+  Object.assign(process.env, environment);
+  const spawn = childProcess.spawn;
+  const mock = t.mock.method(childProcess, 'spawn', (command, args, options) => {
+    assert.ok(isTurnRunner(command, args));
+    return spawn(command, [peer, ...args.slice(1)], options);
+  });
+  syncBuiltinESMExports();
+  t.after(async () => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await fs.rm(root, { recursive: true, force: true });
+  });
   return root;
 }
 

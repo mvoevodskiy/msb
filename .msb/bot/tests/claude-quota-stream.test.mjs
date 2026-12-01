@@ -66,6 +66,7 @@ async function cliFixture(t, { provider = 'claude', observed = provider, events 
     '',
   ].join('\n');
   await fs.writeFile(path.join(bin, 'claude'), source, { mode: 0o700 });
+  process.env.MSB_REAL_CLAUDE = path.join(bin, 'claude');
   process.env.PATH = bin + path.delimiter + process.env.PATH;
   process.env.CLAUDE_CODE_OAUTH_TOKEN = 'owned-quota-fixture';
   process.env.AUTONOMY_ENABLED = '1';
@@ -122,8 +123,21 @@ test('a rejected Claude turn without a session still feeds the real reminder gat
 });
 
 test('an alternate stream cannot overwrite a retained Claude quota', async t => {
-  const f = await cliFixture(t, { provider: 'codex', old: prior,
-    session: 'ext:codex:0199a213-81c0-7800-8aa1-bbab2a035a53' });
+  const thread = '0199a213-81c0-7800-8aa1-bbab2a035a53';
+  const f = await cliFixture(t, { provider: 'codex', old: prior, session: `ext:codex:${thread}` });
+  const native = path.join(f.home, '.codex');
+  await fs.mkdir(native);
+  await fs.writeFile(path.join(native, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'owned-fixture' }));
+  await fs.writeFile(path.join(f.home, 'quota-bin/codex'), `#!${process.execPath}
+const fs = require('node:fs');
+fs.readFileSync(0);
+const emit = frame => console.log(JSON.stringify(frame));
+emit({ type: 'thread.started', thread_id: ${JSON.stringify(thread)} });
+emit({ type: 'rate_limit_event', rate_limit_info: ${JSON.stringify(window)} });
+emit({ type: 'item.completed', item: { type: 'agent_message', text: 'Codex fixture response' } });
+emit({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
+fs.writeFileSync(${JSON.stringify(f.sent)}, '1');
+`, { mode: 0o700 });
   const result = await runAgentTurn({ prompt: 'Synthetic alternate event' });
   assert.equal(result.ok, true, result.text);
   assert.equal(await exists(f.sent), true);

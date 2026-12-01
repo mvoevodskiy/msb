@@ -1,3 +1,4 @@
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 // Real Grammy polling + real production handlers. Only transport/CLI are faked.
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -102,7 +103,8 @@ try {
   for (const method of ['exec', 'execFile', 'execSync', 'execFileSync', 'spawnSync', 'fork']) cp[method] = forbidden(method);
   cp.execFile = fixtureVersionExec(fixtureHome, kind => forbidden(kind)());
   cp.spawn = (command, args, options) => {
-    if (command !== 'claude' || options.env.HOME !== fixtureHome) return forbidden(`spawn ${command}`)();
+    if (!isTurnRunner(command, args) || options.env.HOME !== fixtureHome) return forbidden(`spawn ${command}`)();
+  args = args.slice(1);
     const number = children.length + 1;
     const child = new EventEmitter();
     child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();

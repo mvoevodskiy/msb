@@ -9,7 +9,8 @@ const options = (...args) => agentOptionsReport(...args).calls[0];
 const flag = (call, name) => call.args[call.args.indexOf(name) + 1];
 
 test('Claude mode screen restores the three old visible choices and current selection', async t => {
-  const f = await fixture(t, undefined, { overlay: false });
+  const f = await fixture(t);
+  await fs.writeFile(f.storeFile, JSON.stringify({ version: 1, active: 'claude' }));
   await saveState({ engine: 'cc', permissionMode: 'plan', ccSessionId: 'claude-fixture' });
   await f.callback('settings:permmode');
   assert.deepEqual(f.editOptions.at(-1).reply_markup.inline_keyboard.flat().map(b => [b.text, b.callback_data]), [
@@ -20,7 +21,8 @@ test('Claude mode screen restores the three old visible choices and current sele
 });
 
 test('unknown core mode normalizes to old auto fallback and keeps explicit reset semantics', async t => {
-  const f = await fixture(t, undefined, { overlay: false });
+  const f = await fixture(t);
+  await fs.writeFile(f.storeFile, JSON.stringify({ version: 1, active: 'claude' }));
   const state = { engine: 'cc', permissionMode: 'control', ccSessionId: 'claude-fixture', fixture: true };
   await saveState(state);
   await f.callback('settings:permmode:set:unknown-fixture');

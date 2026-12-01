@@ -198,16 +198,20 @@ test('an env IO failure is reported and a confirmed limit can be retried safely'
   await f.ask('[SET_LIMIT daily_cap_runs 0]');
   const messageId = f.question();
   assert.ok(messageId);
-  await fs.rename(f.file, f.file + '.saved');
-  await fs.mkdir(f.file);
+  // Keep the env readable for provider admission; fail its atomic publication only.
+  const rename = fs.rename;
+  fs.rename = async (from, to) => {
+    if (to === f.file) throw Object.assign(new Error('synthetic env write failure'), { code: 'EIO' });
+    return rename(from, to);
+  };
+  t.after(() => { fs.rename = rename; });
   const reply = await f.ask('Готово, поменял.\n[SET_LIMIT daily_cap_usd 3]');
   assert.match(reply, /Не удалось изменить предел автономки/);
   assert.doesNotMatch(reply, /Готово, поменял/);
   await f.click(confirm, { messageId });
   assert.match(f.toast(), /Не смог снять предел/);
   assert.equal(process.env[runCap], '40');
-  await fs.rmdir(f.file);
-  await fs.rename(f.file + '.saved', f.file);
+  fs.rename = rename;
   await f.click(confirm, { messageId });
   assert.equal(await f.value(), '0');
 });

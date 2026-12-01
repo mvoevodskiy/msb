@@ -1,3 +1,4 @@
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 // Real Grammy polling and production voice handlers; all I/O stays in this fixture.
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -140,7 +141,8 @@ try {
   for (const method of ['exec', 'execSync', 'execFile', 'execFileSync', 'spawnSync', 'fork']) cp[method] = forbidden(method);
   cp.execFile = fixtureVersionExec(fixtureHome, kind => forbidden(kind)());
   cp.spawn = (command, args, options) => {
-    if (command !== 'claude' || options.env.HOME !== fixtureHome || options.cwd !== fixtureHome) return forbidden('unexpected spawn')();
+    if (!isTurnRunner(command, args) || options.env.HOME !== fixtureHome || options.cwd !== fixtureHome) return forbidden('unexpected spawn')();
+  args = args.slice(1);
     const child = new EventEmitter();
     child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
     const call = { args, prompt: '', closed: false };

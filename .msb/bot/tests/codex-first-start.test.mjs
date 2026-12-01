@@ -1,3 +1,4 @@
+import { isTurnRunner } from './helpers/turn-runner-fixture.mjs';
 /**
  * Fresh profile → real [overlay startup](../../../.msb/bot/src/providers/integration/startup.mjs)
  * and [Telegram ingress](../src/telegram/bot.mjs) → guarded introduction/handoff.
@@ -73,7 +74,7 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   const spawn = childProcess.spawn;
   guardedSpawn = t.mock.method(childProcess, 'spawn', (command, argv, options) => {
     assert.equal(options?.env?.HOME, home);
-    assert.ok(command === 'claude' || command === codex, `Unexpected executable: ${command}`);
+    assert.ok(isTurnRunner(command, argv) || command === codex, `Unexpected executable: ${command}`);
     return spawn(command, argv, options);
   });
   syncBuiltinESMExports();

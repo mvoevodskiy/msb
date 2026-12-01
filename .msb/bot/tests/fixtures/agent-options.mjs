@@ -1,3 +1,4 @@
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 // Production runAgentTurn → runClaudeTurn argv/prompt, fake child and isolated HOME.
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -17,7 +18,8 @@ await fixtureClaudeVersion(home, cliVersion);
 const calls = [];
 let project = null, stateBefore = null;
 cp.spawn = (command, args, options) => {
-  if (command !== 'claude' || options.env.HOME !== home) throw Error('Unexpected CLI');
+  if (!isTurnRunner(command, args) || options.env.HOME !== home) throw Error('Unexpected CLI');
+  args = args.slice(1);
   const child = new EventEmitter();
   child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.stdin = new PassThrough();
   child.kill = () => true;

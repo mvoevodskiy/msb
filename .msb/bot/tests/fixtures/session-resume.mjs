@@ -1,3 +1,4 @@
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 // Actual Telegram selector -> core runner/placement; fake native stream, real Node cwd probe.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -40,7 +41,8 @@ try{
   report.oldContextMeasured=(await readSessionContext(old))?.contextTokens===50000;
  }
  savedSpawn=cp.spawn;cp.spawn=(command,args,options)=>{
-  if(command!=='claude'||options.env.HOME!==f.home)throw Error('Unexpected child');
+  if(!isTurnRunner(command,args, source)||options.env.HOME!==f.home)throw Error('Unexpected child');
+  args = args.slice(1);
   const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();
   const call={args,cwd:options.cwd,provider:options.env.MSB_TURN_PROVIDER,ready:false,closed:false};
   call.actualCwd=cp.execFileSync(process.execPath,['-e','process.stdout.write(process.cwd())'],{cwd:options.cwd,env:{HOME:f.home,PATH:path.dirname(process.execPath)},encoding:'utf8'});

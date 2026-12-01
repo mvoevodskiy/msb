@@ -73,12 +73,12 @@ test('the Claude token form only offers Back to the Settings where it opened', a
   assert.equal((await readEnvMap()).map.has('CLAUDE_CODE_OAUTH_TOKEN'), false);
 });
 
-test('connection Back preserves Agent after the OpenRouter form advances to its next prompt', async t => {
+test('connection Back preserves Agent after the OpenAI-compatible form advances to its next prompt', async t => {
   const f = await fixture(t);
   await f.callback('menu:agent');
   const agent = f.edits.at(-1);
   await tapConnectionButton(f, 'settings:conn');
-  await tapConnectionButton(f, 'settings:auth:openrouter');
+  await tapConnectionButton(f, 'ext:auth:openai');
   assert.match(f.edits.at(-1), /OpenAI-совместимый · ключ/);
   await f.message('fixture-openai-key');
   assert.match(f.messages.at(-1), /OpenAI-совместимый · URL/);
@@ -420,6 +420,7 @@ test('all baseline menu button routes remain reachable', async (t) => {
     if (name === 'settingsScreen') {
       restored = expected.toSpliced(expected.indexOf('eng:home') + 1, 0, 'settings:routing');
     }
+    if (name === 'extrasScreen') restored = expected.toSpliced(-1, 0, 'settings:backup');
     const actual = callbacks(await screens[name](screenInput[name] ?? state));
     if (name === 'limitScreen') {
       // Old 52919–52927 restores two missing choices and their original order.
@@ -432,9 +433,10 @@ test('all baseline menu button routes remain reachable', async (t) => {
   for (const [name, expected] of Object.entries(contract.overlay)) {
     let routes = expected;
     if (name === 'buildConnMenu') {
-      routes = expected
-        .toSpliced(expected.indexOf('ext:conn:set:codex'), 0, 'ext:conn:set:grok', 'ext:auth:grok')
-        .toSpliced(-1, 0, 'ext:conn:set:openai', 'ext:auth:openai');
+      routes = ['ext:conn:set:claude', 'settings:auth:switch-sub', 'ext:conn:off:claude',
+        ...['codex', 'cursor', 'grok', 'qwen', 'openai'].flatMap(provider =>
+          [`ext:conn:set:${provider}`, `ext:auth:${provider}`, `ext:conn:off:${provider}`]),
+        'settings:engine:set:oc', 'ext:conn:off:openclaw', 'settings:auth:help', 'menu:settings'];
     }
     assert.deepEqual(callbacks(await overlay[name](process.env, f.home)), routes, name);
   }

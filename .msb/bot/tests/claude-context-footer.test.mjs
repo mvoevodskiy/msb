@@ -45,6 +45,7 @@ async function verifyTurn(t, { model, nativeModel = model, usages = defaultUsage
     '});',
   ].join('\n');
   await fs.writeFile(path.join(bin, 'claude'), cli, { mode: 0o700 });
+  process.env.MSB_REAL_CLAUDE = path.join(bin, 'claude');
   process.env.PATH = [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
   process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fixture-only';
   delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
