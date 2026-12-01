@@ -29,7 +29,7 @@ async function fixture(t) {
   await fs.writeFile(path.join(bin, 'codex'), '#!' + process.execPath + '\n' + [
     'const fs = require("node:fs"), readline = require("node:readline");',
     'const args = process.argv.slice(2);',
-    'if (args[0] === "--version") { console.log("codex-cli 0.166.0"); process.exit(0); }',
+    'if (args[0] === "--version") { console.log("codex-cli 0.172.0"); process.exit(0); }',
     'if (args[0] !== "app-server" || !args.includes("features.plugins=false") ||',
     '    !args.includes(\'cli_auth_credentials_store="file"\') || process.env.OPENAI_API_KEY) process.exit(3);',
     'const send = data => console.log(JSON.stringify(data));',

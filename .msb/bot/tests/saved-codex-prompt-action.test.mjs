@@ -58,7 +58,7 @@ async function profile(t, { action = original, actions, runSavedCodex, readCodex
     'const argv = process.argv.slice(2);',
     'if (argv[0] === "--version") {',
     ...(rotateAuth ? ['fs.writeFileSync(' + JSON.stringify(auth) + ', JSON.stringify({auth_mode:"api_key",OPENAI_API_KEY:"fixture"}));'] : []),
-    'console.log("codex-cli 0.166.0"); process.exit(0); }',
+    'console.log("codex-cli 0.172.0"); process.exit(0); }',
     'const input = fs.readFileSync(0, "utf8");',
     ...(writeEffect ? [
       'const key = "mcp_servers.saved_workspace.args=";',
