@@ -117,6 +117,44 @@ for(const provider of ['claude','codex']){
   });
 }
 
+test('ADD_MCP: Codex Telegram resumes through exec when the native launch needs a profile',async t=>{
+  const {f,native}=await prepare(t,'codex');
+  const installed=await ask(f,native,block(stdio));
+  assert.ok(installed.includes(success(stdio.name)));
+  const before=(await loadState()).state.ccSessionId;
+  const {state:enrolled}=await loadState();
+  assert.ok(enrolled.managedMcp.codex[stdio.name].custom);
+  const repliesBefore=f.messages.length;
+  await native.respond('fixture response on the original session');
+  await f.message('continue in the existing Codex session');
+  let seen;
+  const deadline=Date.now()+4000;
+  while(!seen && Date.now()<deadline){
+    seen=f.messages.slice(repliesBefore).find(text=>text.includes('fixture response on the original session') ||
+      text.includes('Codex process exited unexpectedly'));
+    if(!seen)await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.match(seen || '',/fixture response on the original session/);
+  const trace=await native.trace();
+  const call=trace.at(-1);
+  assert.equal(call.kind,'codex-exec');
+  assert.equal(trace.filter(row=>row.kind==='codex-app-profile-rejected').length,0);
+  assert.equal(call.argv[call.argv.indexOf('resume')+1],before.slice('ext:codex:'.length));
+  assert.ok(call.argv.includes('--profile'));
+  assert.ok(call.profile.includes('command = '+JSON.stringify(stdio.command.trim())));
+  assert.equal(call.profileMode,0o600);
+  assert.doesNotMatch(JSON.stringify(call.argv),/fixture-private-argument/);
+  assert.equal((await loadState()).state.ccSessionId,before);
+  await assert.rejects(fs.lstat(call.profileFile),{code:'ENOENT'});
+
+  await fs.writeFile(native.collision,codexManagedMcpName(stdio.name));
+  await ask(f,native,'fixture profile collision fallback');
+  const regular=(await native.trace()).at(-1);
+  assert.equal(regular.kind,'codex-app-turn');
+  assert.equal(regular.threadMethod,'thread/resume');
+  assert.equal(regular.threadId,before.slice('ext:codex:'.length));
+});
+
 test('ADD_MCP: valid stdio is installed, and the existing plan renderer runs afterwards',async t=>{
   const {f,native}=await prepare(t,'claude');
   const reply=await ask(f,native,block(stdio)+'\n[КНОПКИ: plan]');

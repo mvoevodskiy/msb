@@ -50,6 +50,11 @@ function presence(){
 }
 if(argv[0]==='--version'){console.log('codex-cli 0.166.0');process.exit(0);}
 if(argv.at(-1)==='app-server'){
+ if(argv.includes('--profile')){
+  record({kind:'codex-app-profile-rejected'});
+  console.error('Error: --profile only applies to runtime commands');
+  process.exit(1);
+ }
  let openedThread,threadMethod,resumeCwd;
  createInterface({input:process.stdin}).on('line',line=>{
   const request=JSON.parse(line);
