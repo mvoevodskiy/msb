@@ -1,6 +1,21 @@
 version: "3.8"
 
 services:
+  portal-db:
+    image: postgres:16-bookworm
+    container_name: msb-portal-db
+    restart: unless-stopped
+    env_file:
+      - ${ENV_FILE:-./env}
+    volumes:
+      - ${PGDATA_DIR:-../pgdata}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U msb -d msb_portal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   msb-updates:
     build:
       context: ..
@@ -14,6 +29,9 @@ services:
       - "${PORT:-8788}:${PORT:-8788}"
     env_file:
       - ${ENV_FILE:-./env}
+    depends_on:
+      portal-db:
+        condition: service_healthy
     environment:
       HOME: /data
       MSB_UPDATES_DATA: /data
