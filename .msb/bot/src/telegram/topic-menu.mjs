@@ -9,7 +9,7 @@ import { cliSessionEntries } from '../sessions/scope.mjs';
 import { resolveSessionReference } from '../sessions/callback-key.mjs';
 import {
   CONTROL_TOPIC_NAME, bindTopicPending, clearTopicSession, commandOf, detachToGeneral,
-  dropTopicPending, isManagementCommand, isOwnerPrivate, messageThread, openTopicsPage,
+  dropTopicPending, isManagementCommand, isOwnerPrivate, isPrivateTopicChat, messageThread, openTopicsPage,
   reserveTopicCreate, sessionTopicName, topicForSession, topicRow, topicsActive,
 } from '../sessions/topic.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, writeTopicHandoff } from './topic-native.mjs';
@@ -31,6 +31,7 @@ async function rememberTopic(chatId, threadId, fields) {
   let handoff = '';
   let bound = false;
   await updateState(state => {
+    if (!isPrivateTopicChat(state, chatId)) return NO_STATE_WRITE;
     const result = bindTopicPending(state, threadId, fields.name);
     bound = result.ok;
     handoff = result.handoff || '';
@@ -81,6 +82,7 @@ export async function createDialogueTopic(api, chatId, fields) {
 export async function ensureControlTopic(api, chatId) {
   const { state } = await loadState();
   if (!topicsActive(state)) return null;
+  if (state.privateTopics?.chatId != null && !isPrivateTopicChat(state, chatId)) return null;
   if (state.privateTopics?.ready && state.privateTopics.chatId === chatId) return state.privateTopics;
   if (Date.now() - setupFailedAt < 60_000) return state.privateTopics || null;
   try {
@@ -93,6 +95,7 @@ export async function ensureControlTopic(api, chatId) {
     await api.raw.editGeneralForumTopic({ chat_id: chatId, name: CONTROL_TOPIC_NAME });
     const saved = await updateState(current => {
       if (!topicsActive(current)) return NO_STATE_WRITE;
+      if (current.privateTopics?.chatId != null && !isPrivateTopicChat(current, chatId)) return NO_STATE_WRITE;
       current.privateTopics = {
         ...(current.privateTopics || {}),
         chatId, username: me.username || '', ready: true, topics: current.privateTopics?.topics || {},
@@ -190,6 +193,7 @@ export function topicMiddleware(api, pending) {
     let state;
     try { state = (await loadState()).state; } catch { return next(); }
     if (!topicsActive(state)) return next();
+    if (state.privateTopics?.chatId != null && !isPrivateTopicChat(state, ctx.chat.id)) return next();
     await ensureControlTopic(api, ctx.chat.id);
     const thread = messageThread(ctx);
     const data = ctx.callbackQuery?.data || '';
@@ -239,6 +243,7 @@ export function topicMiddleware(api, pending) {
       let bound = false;
       let handoff = '';
       await updateState(current => {
+        if (!isPrivateTopicChat(current, ctx.chat.id)) return NO_STATE_WRITE;
         const result = bindTopicPending(current, thread, name);
         bound = result.ok;
         handoff = result.handoff || '';
@@ -257,6 +262,7 @@ export function topicMiddleware(api, pending) {
       let handoff = '';
       let bound = false;
       await updateState(current => {
+        if (!isPrivateTopicChat(current, ctx.chat.id)) return NO_STATE_WRITE;
         const result = bindTopicPending(current, thread, created);
         bound = result.ok;
         handoff = result.handoff || '';
@@ -274,7 +280,8 @@ export function topicMiddleware(api, pending) {
         await ctx.reply('Эта тема не привязана к сессии.');
         return;
       }
-      await updateState(current => clearTopicSession(current, thread) ? current : NO_STATE_WRITE);
+      await updateState(current => isPrivateTopicChat(current, ctx.chat.id) && clearTopicSession(current, thread)
+        ? current : NO_STATE_WRITE);
       await ctx.reply('Контекст этой темы сброшен.');
       return;
     }

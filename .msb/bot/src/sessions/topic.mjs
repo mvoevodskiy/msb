@@ -1,5 +1,5 @@
 /**
- * Private-topic registry: one Telegram topic is one CLI session.
+ * Private-topic registry: the registered Telegram chat and thread select a CLI session.
  * General (thread 1) is the control topic and is not a dialogue.
  * [Turn save](../agent/session-result.mjs) writes the native id back here.
  * [Telegram menu](../telegram/topic-menu.mjs) creates topics and moves settings.
@@ -31,6 +31,16 @@ export function isOwnerPrivate(ctx) {
     && ctx.chat.id === ctx.from?.id;
 }
 
+export function isPrivateTopicChat(state, chatId) {
+  return topicsActive(state) && Number.isSafeInteger(chatId) && chatId > 0 && state.privateTopics?.chatId === chatId;
+}
+
+export function privateDialogueAddress(state, ctx) {
+  if (!isOwnerPrivate(ctx) || !isPrivateTopicChat(state, ctx.chat.id)) return null;
+  const threadId = messageThread(ctx);
+  return threadId > 1 ? { chatId: ctx.chat.id, threadId } : null;
+}
+
 export function commandOf(text) {
   const match = /^\/([a-z0-9_]+)(?:@[\w_]+)?(?:\s|$)/i.exec(String(text || ''));
   return match ? match[1].toLowerCase() : '';
@@ -51,6 +61,11 @@ export function detachToGeneral(ctx) {
 export function topicRow(state, threadId) {
   const row = state?.privateTopics?.topics?.[threadId];
   return row && typeof row === 'object' && !Array.isArray(row) ? row : null;
+}
+
+export function topicRowForAddress(state, address) {
+  if (!isPrivateTopicChat(state, address?.chatId) || !Number.isSafeInteger(address.threadId) || address.threadId <= 1) return null;
+  return topicRow(state, address.threadId);
 }
 
 export function normalizeLegacyTopicSessions(state) {
@@ -104,6 +119,10 @@ export function topicForSession(state, sessionId) {
   return null;
 }
 
+export function sharedSessionBelongsToTopic(state) {
+  return topicsActive(state) && Boolean(topicForSession(state, state.ccSessionId));
+}
+
 export function sessionTopicName(row, taken = []) {
   const raw = String(row?.firstPrompt || '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
   const seed = clipUtf16(raw || 'Сессия', 80);
@@ -124,7 +143,7 @@ export function compactDecision(offered, percent) {
 }
 
 export function bindTopicResult(state, topic, result) {
-  const row = topicRow(state, topic?.threadId);
+  const row = topicRowForAddress(state, topic);
   if (!row || (row.generation || 0) !== (topic.generation || 0) || !result?.sessionId) return false;
   row.sessionId = result.sessionId;
   if (result.providerId) row.providerId = result.providerId;

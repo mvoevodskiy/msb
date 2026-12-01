@@ -25,7 +25,7 @@ import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
-import {legacyTopicBinding,topicRow,topicsActive,withTopicSession} from '../sessions/topic.mjs';
+import {legacyTopicBinding,sharedSessionBelongsToTopic,topicRowForAddress,withTopicSession} from '../sessions/topic.mjs';
 import {canResumeTopic,TOPIC_RESUME_ERROR} from '../sessions/topic-scope.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
@@ -90,12 +90,11 @@ export async function runAgentTurn({
   onIntroPendingLaunched,
   requireCodex = false,
   intervalShouldDefer,
-  topicThreadId,
+  telegramTopic,
   env = process.env,
 } = {}) {
   const aborted = () => ({ ok: false, error: 'aborted', text: 'Остановлено.' });
   if (signal?.aborted) return aborted();
-  const topicThread = Number.isSafeInteger(topicThreadId) && topicThreadId > 1 ? topicThreadId : 0;
   let bootstrapComplete = false;
   let pendingId = introPending?.status === 'prepared' ? introPending.id : undefined;
   if (pendingId) { bootstrapComplete = true; requireCodex = true; }
@@ -114,9 +113,15 @@ export async function runAgentTurn({
   let intervalDeferred = false;
   const isInterval = autonomy && typeof intervalShouldDefer === 'function';
   await updateState(async s => {
-    boundTopic = topicThread && topicsActive(s) ? topicRow(s, topicThread) : null;
+    boundTopic = topicRowForAddress(s, telegramTopic);
+    // Older private turns could leave their ID in the shared resume slot.
+    const detached = !telegramTopic && sharedSessionBelongsToTopic(s);
+    if (detached) {
+      if (s.lastCcUsage?.sessionId === s.ccSessionId) delete s.lastCcUsage;
+      delete s.ccSessionId;
+    }
     state = withTopicSession({ ...s }, boundTopic);
-    if (topicThread && !boundTopic) return NO_STATE_WRITE;
+    if (telegramTopic && !boundTopic) return NO_STATE_WRITE;
     if (isInterval) {
       if (s.costPaused || signal?.aborted || intervalShouldDefer() || await capturedCodexIsSleeping(state, env) ||
           signal?.aborted || intervalShouldDefer()) {
@@ -139,13 +144,13 @@ export async function runAgentTurn({
     if(!autonomy)mcpInstall=captureMcpInstallTarget(state,env);
     baseWorkspace = projectLocations(env).workspace;
     contextNow = Date.now();
-    if (topicThread || signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
+    if (telegramTopic || signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
     firstSession = claimFirstSession(s);
-    return firstSession ? s : NO_STATE_WRITE;
+    return firstSession || detached ? s : NO_STATE_WRITE;
   }, env);
   try {
   if (signal?.aborted) return aborted();
-  if (topicThread && !boundTopic) {
+  if (telegramTopic && !boundTopic) {
     return { ok: false, error: 'topic_unknown', text: 'Тема не привязана к сессии. Открой /sessions в Управлении.' };
   }
   if (intervalDeferred || (autonomy && typeof intervalShouldDefer === 'function' && intervalShouldDefer())) {
@@ -188,7 +193,7 @@ export async function runAgentTurn({
   const topicGeneration = boundTopic?.generation || 0;
   const resumeId = state.ccSessionId || undefined;
   const cwd = await resolveProjectCwd(state, env, baseWorkspace);
-  if (boundTopic && !await canResumeTopic(state, boundTopic, topicThread, cwd, env)) {
+  if (boundTopic && !await canResumeTopic(state, boundTopic, telegramTopic.threadId, cwd, env)) {
     return { ok: false, error: 'topic_binding', text: TOPIC_RESUME_ERROR };
   }
   if (signal?.aborted) return aborted();
@@ -242,12 +247,12 @@ export async function runAgentTurn({
           if (signal?.aborted || !handle.active) return false;
           try {
             const current = (await loadState(env)).state;
-            if (topicThread) {
-              const row = topicRow(current, topicThread);
+            if (telegramTopic) {
+              const row = topicRowForAddress(current, telegramTopic);
               return Boolean(row) && (row.sessionId || undefined) === resumeId && (row.generation || 0) === topicGeneration
                 && !signal?.aborted && handle.active;
             }
-            return !signal?.aborted && handle.active && current.engine === state.engine &&
+            return !signal?.aborted && handle.active && !sharedSessionBelongsToTopic(current) && current.engine === state.engine &&
               current.extAuthBypass === state.extAuthBypass && current.ccSessionId === state.ccSessionId &&
               (current.sessionEpoch || 0) === (state.sessionEpoch || 0) && current.activeProject === state.activeProject;
           } catch { return false; }
@@ -307,7 +312,7 @@ export async function runAgentTurn({
 
   let result = await launch(resumeId);
   await usageTracking;
-  if (result.resumeRejected && !topicThread) {
+  if (result.resumeRejected && !telegramTopic) {
     const recovery = await beginClaudeResumeRecovery(state, env, signal);
     if (recovery) {
       state = recovery.state;
@@ -331,7 +336,7 @@ export async function runAgentTurn({
   result.context = partialReply ? null : context;
   if (result.sessionId && !result.resumeRejected) {
     await updateState(s=>applySessionResult(s,{snapshot:state,reservation:firstSession,result,prompt,signal,
-      ...(topicThread ? {topic:{threadId:topicThread,generation:topicGeneration,sessionId:resumeId,
+      ...(telegramTopic ? {topic:{...telegramTopic,generation:topicGeneration,sessionId:resumeId,
         providerId:state.extAuthBypass || 'claude',project:state.activeProject}} : {}),
     }),env);
   }
