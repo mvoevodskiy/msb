@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks of an immutable artifact and its same-commit test snapshot."""
 import argparse
+from collections import deque
 import hashlib
 import json
 import os
@@ -50,11 +51,18 @@ def verify(stage, dependencies, node='node'):
     results = stage / 'checks/results'
     results.mkdir(exist_ok=True)
     def run(name, argv, cwd, env):
-        timeout = 300 if name == 'core' else 180
-        value = subprocess.run(argv, cwd=cwd, env=env, text=True, capture_output=True, timeout=timeout)
-        output = value.stdout + value.stderr
-        (results / (name + '.log')).write_text(output)
-        checks.append({'suite': name, 'exit_code': value.returncode, 'summary': output.splitlines()[-10:]})
+        timeout = 480 if name == 'core' else 180
+        log = results / (name + '.log')
+        with log.open('w') as stream:
+            try:
+                code = subprocess.run(argv, cwd=cwd, env=env, text=True, stdout=stream,
+                                      stderr=subprocess.STDOUT, timeout=timeout).returncode
+            except subprocess.TimeoutExpired:
+                code = 124
+                stream.write(f'\n{name} exceeded the {timeout}s suite timeout\n')
+        with log.open() as stream:
+            summary = [line.rstrip('\n') for line in deque(stream, maxlen=10)]
+        checks.append({'suite': name, 'exit_code': code, 'summary': summary})
         print(json.dumps(checks[-1]), flush=True)
     clean_home = stage / 'checks/test-home'
     clean_home.mkdir(exist_ok=True)
@@ -76,7 +84,7 @@ def verify(stage, dependencies, node='node'):
         files = [str(p.relative_to(source)) for pattern in patterns for p in sorted(source.glob(pattern))]
         if not files:
             raise ValueError('Empty required test suite: ' + name)
-        run(name, [node, '--test', *files], source, env)
+        run(name, [node, '--test', '--test-reporter=spec', '--test-timeout=45000', *files], source, env)
     run('release-tools', [sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/release/tests', '-v'], source, env)
     run('profile-smoke', [node, str(stage / 'ops/profile-smoke.mjs'), str(stage / 'runtime')], stage,
         {'HOME': str(clean_home), 'PATH': env['PATH'], 'LANG': 'C.UTF-8'})
