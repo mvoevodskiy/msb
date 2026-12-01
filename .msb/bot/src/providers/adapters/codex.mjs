@@ -353,9 +353,9 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
       summaryArgs,
       onThreadStarted: parsed?.resume ? undefined : onThreadStarted,
     };
-    // The control channel exists only for ordinary foreground Codex turns.
-    // Summaries and callers without one retain the existing exec route.
-    return typeof onSteerReady === 'function' && !introSummary
+    // Only exec accepts the temporary custom MCP profile. Choose the
+    // transport before starting the turn so the prompt is submitted once.
+    return typeof onSteerReady === 'function' && !introSummary && !mcpArgs.includes('--profile')
       ? runCodexAppServerTurn({ ...options, onSteerReady, signal })
       : execOnce(options);
   };
