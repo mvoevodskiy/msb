@@ -20,9 +20,9 @@ import { decodeExtSession } from '../store.mjs';
 import { providerConfigured } from '../env.mjs';
 import { getProvider } from '../providers.mjs';
 
-test('CODEX version pinned to 0.166.0', () => {
-  assert.equal(CODEX_CLI_VERSION, '0.166.0');
-  assert.equal(CODEX_NPM_SPEC, '@openai/codex@0.166.0');
+test('CODEX version pinned to 0.172.0', () => {
+  assert.equal(CODEX_CLI_VERSION, '0.172.0');
+  assert.equal(CODEX_NPM_SPEC, '@openai/codex@0.172.0');
 });
 
 test('hasNativeCodexAuth detects tokens without exposing secrets', async () => {

@@ -9,7 +9,7 @@ import { readCodexProfileConfig, resolveSelectedCodexProfileDir } from '../../sh
 import { readBotState } from './paths.mjs';
 export { parseCodexTomlScalars } from '../../shared/codex-profile.mjs';
 
-export const CODEX_CLI_VERSION = '0.166.0';
+export const CODEX_CLI_VERSION = '0.172.0';
 export const CODEX_NPM_SPEC = `@openai/codex@${CODEX_CLI_VERSION}`;
 
 const CLAUDE_MODEL_RE =
