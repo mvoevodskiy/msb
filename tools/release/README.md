@@ -121,6 +121,10 @@ python3 -E -B STAGE/ops/deploy_fleet.py --stage STAGE --release-sha SHA --plan
 python3 -E -B STAGE/ops/deploy_fleet.py --stage STAGE --release-sha SHA --apply
 ```
 
+При повторном выпуске к обеим командам добавляется `--baseline-sha` с SHA-256
+установленного `bot/release.json`. Оператор сверяет прежний инвентарь,
+затем обновляет только код. Откат сохраняет запуск через `index.js`.
+
 Оператор проверяет тишину обеих cgroup перед остановкой и убирает ровно
 одно общее переопределение `60-ext-entry.conf`. Шаблон уже запускает
 `bot/index.js`. Готовность подтверждается отдельно для каждого polling
