@@ -1,26 +1,47 @@
 /**
- * One naming form for the command and the topic button. [Menu](../topic-menu.mjs)
- * authorizes the chat. [PendingInputs](../pending-input.mjs) owns the draft,
- * [provision](../topic-provision.mjs) owns Telegram creation and reservation.
+ * Names the current and next conversation on first setup, or only the new topic.
+ * [Menu](../topic-menu.mjs) authorizes the chat. [PendingInputs](../pending-input.mjs)
+ * owns the draft, [provision](../topic-provision.mjs) creates the recorded topics.
  * [Checks](../../../tests/topic-sessions.test.mjs).
  */
 import { selectedSessionProvider } from '../../../shared/session-starts.mjs';
-import { loadState } from '../../state.mjs';
-import { createDialogueTopic, topicCreateError } from '../topic-provision.mjs';
+import { loadState, updateState, NO_STATE_WRITE } from '../../state.mjs';
+import { openTopicRows, prepareFirstTopicSetup } from '../../sessions/topic.mjs';
+import { continueFirstTopicSetup, createDialogueTopic, topicCreateError } from '../topic-provision.mjs';
 import { openTopicsScreen } from '../screens/topics.mjs';
 
 export const TOPIC_NAME_INPUT = 'topic-name';
 const READY = 'Темы готовы. Открой нужную беседу.';
+const INCOMPLETE = 'Есть незавершённое создание темы.';
+
+async function replyTopicList(ctx, text, options, focusThreadId) {
+  const { state } = await loadState();
+  const view = openTopicsScreen(state, { focusThreadId, showTransfers: false });
+  await ctx.reply(text, { ...options, reply_markup: view?.keyboard });
+}
+
+export async function finishFirstTopicSetup(api, ctx, threadId) {
+  const options = threadId > 1 ? { message_thread_id: threadId } : {};
+  let thread;
+  try { thread = await continueFirstTopicSetup(api, ctx.chat.id); }
+  catch (error) { return replyTopicList(ctx, topicCreateError(error), options); }
+  await replyTopicList(ctx, READY, options, thread);
+}
 
 export async function askTopicName(ctx, pending, state, threadId) {
   const options = threadId > 1 ? { message_thread_id: threadId } : {};
+  if (state.privateTopics?.firstTopicSetup) return replyTopicList(ctx, INCOMPLETE, options);
   if (state.privateTopics?.pending) {
     await ctx.reply(topicCreateError(new Error('pending')), options);
     return;
   }
-  await ctx.reply('Как назвать новую тему? Отправь название следующим сообщением.', options);
+  const first = !openTopicRows(state.privateTopics).length;
+  await ctx.reply(first
+    ? 'Как назвать текущую сессию? Она сохранит историю. Затем я спрошу название второй.'
+    : 'Как назвать новую тему? Отправь название следующим сообщением.', options);
   pending.advance(ctx.chat.id, TOPIC_NAME_INPUT, {
-    threadId, providerId: selectedSessionProvider(state), project: state.activeProject ?? null,
+    threadId, first, providerId: selectedSessionProvider(state), project: state.activeProject ?? null,
+    sourceSessionId: state.ccSessionId,
   });
 }
 
@@ -41,7 +62,26 @@ export async function consumeTopicName(api, ctx, pending, threadId) {
     await ctx.reply('Отправь название одной строкой длиной от 1 до 128 символов.', options);
     return true;
   }
+  if (draft.first && !draft.primaryName) {
+    await ctx.reply('Как назвать вторую сессию?', options);
+    pending.advance(chatId, TOPIC_NAME_INPUT, { ...draft, primaryName: name });
+    return true;
+  }
+  if (draft.first && draft.primaryName.toLowerCase() === name.toLowerCase()) {
+    await ctx.reply('Укажи другое название для второй сессии.', options);
+    return true;
+  }
   pending.delete(chatId);
+  if (draft.first) {
+    let prepared = false;
+    await updateState(state => {
+      prepared = prepareFirstTopicSetup(state, chatId, draft.primaryName, name, draft);
+      return prepared ? state : NO_STATE_WRITE;
+    });
+    if (prepared) await finishFirstTopicSetup(api, ctx, threadId);
+    else await replyTopicList(ctx, 'Список тем изменился. Открой /sessions.', options);
+    return true;
+  }
   let thread;
   try {
     thread = await createDialogueTopic(api, chatId, {
@@ -51,8 +91,6 @@ export async function consumeTopicName(api, ctx, pending, threadId) {
     await ctx.reply(topicCreateError(error), options);
     return true;
   }
-  const { state } = await loadState();
-  const view = openTopicsScreen(state, { focusThreadId: thread, showTransfers: false });
-  await ctx.reply(READY, { ...options, reply_markup: view?.keyboard });
+  await replyTopicList(ctx, READY, options, thread);
   return true;
 }
