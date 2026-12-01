@@ -1,112 +1,25 @@
 /**
  * Owner-only topic provisioning. Settings commands issued inside a dialogue
  * are delivered in the General control view. A saved session becomes a topic
- * only when it is chosen there. [Registry](../sessions/topic.mjs),
- * [native file](./topic-native.mjs). [Checks](../../tests/topic-sessions.test.mjs).
+ * only when it is chosen there. [Provision](./topic-provision.mjs), [menu](./screens/topics.mjs),
+ * [registry](../sessions/topic.mjs), [checks](../../tests/topic-sessions.test.mjs).
  */
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { cliSessionEntries } from '../sessions/scope.mjs';
 import { resolveSessionReference } from '../sessions/callback-key.mjs';
 import {
   bindTopicPending, clearTopicSession, commandOf, detachToGeneral,
-  dropTopicPending, isManagementCommand, isOwnerPrivate, isPrivateTopicChat, messageThread, openTopicsPage,
-  reserveTopicCreate, sessionTopicName, topicForSession, topicRow, topicsActive,
+  isManagementCommand, isOwnerPrivate, isPrivateTopicChat, messageThread,
+  sessionTopicName, topicForSession, topicRow, topicsActive,
 } from '../sessions/topic.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, writeTopicHandoff } from './topic-native.mjs';
+import { createDialogueTopic, ensureControlTopic, topicCreateError } from './topic-provision.mjs';
+import { openTopicsScreen, topicLink } from './screens/topics.mjs';
 
 const CONTROL_HINT = 'Это управление. Диалог идёт в теме.\n/newtask — новая сессия, /sessions — прежние.';
-let setupFailedAt = 0;
-
-export function topicLink(profile, threadId) {
-  const name = profile?.topics?.[threadId]?.name;
-  if (!name || !/^[A-Za-z0-9_]+$/.test(profile?.username || '')) return null;
-  return { text: name, url: `https://t.me/${profile.username}/${threadId}` };
-}
 
 function takenNames(profile) {
   return Object.values(profile?.topics || {}).map(row => row?.name).filter(Boolean);
-}
-
-async function rememberTopic(chatId, threadId, fields) {
-  let handoff = '';
-  let bound = false;
-  await updateState(state => {
-    if (!isPrivateTopicChat(state, chatId)) return NO_STATE_WRITE;
-    const result = bindTopicPending(state, threadId, fields.name);
-    bound = result.ok;
-    handoff = result.handoff || '';
-    return bound ? state : NO_STATE_WRITE;
-  });
-  if (bound && handoff) await writeTopicHandoff(threadId, handoff);
-  return bound;
-}
-
-export function topicCreateError(error) {
-  if (error?.message === 'uncertain') {
-    return 'Telegram мог создать тему. Открой её и отправь /topicbind ' + (error.nameHint || 'название');
-  }
-  if (error?.message === 'pending') return 'Сначала привяжи предыдущую тему командой /topicbind.';
-  const status = error?.error_code;
-  return 'Не удалось создать тему' + (status ? ` (код ${status})` : '') + '.';
-}
-
-export async function createDialogueTopic(api, chatId, fields) {
-  let reservation = 'inactive';
-  await updateState(state => {
-    reservation = reserveTopicCreate(state, chatId, fields);
-    return reservation === 'reserved' ? state : NO_STATE_WRITE;
-  });
-  if (reservation === 'pending') throw new Error('pending');
-  if (reservation !== 'reserved') throw new Error('topic_id');
-  let topic;
-  try {
-    topic = await api.createForumTopic(chatId, fields.name);
-  } catch (error) {
-    if (error?.error_code >= 400 && error.error_code < 500) {
-      await updateState(state => dropTopicPending(state, fields.name) ? state : NO_STATE_WRITE);
-      throw error;
-    }
-    const uncertain = new Error('uncertain');
-    uncertain.nameHint = fields.name;
-    throw uncertain;
-  }
-  const threadId = topic?.message_thread_id;
-  if (!await rememberTopic(chatId, threadId, fields)) {
-    const uncertain = new Error('uncertain');
-    uncertain.nameHint = fields.name;
-    throw uncertain;
-  }
-  return threadId;
-}
-
-export async function ensureControlTopic(api, chatId) {
-  const { state } = await loadState();
-  if (!topicsActive(state)) return null;
-  if (state.privateTopics?.chatId != null && !isPrivateTopicChat(state, chatId)) return null;
-  if (state.privateTopics?.ready && state.privateTopics.chatId === chatId) return state.privateTopics;
-  if (Date.now() - setupFailedAt < 60_000) return state.privateTopics || null;
-  try {
-    const me = await api.getMe();
-    await api.raw.setMySettings({
-      has_topics_enabled: true,
-      allows_users_to_create_topics: false,
-      has_topic_sidebar: true,
-    });
-    const saved = await updateState(current => {
-      if (!topicsActive(current)) return NO_STATE_WRITE;
-      if (current.privateTopics?.chatId != null && !isPrivateTopicChat(current, chatId)) return NO_STATE_WRITE;
-      current.privateTopics = {
-        ...(current.privateTopics || {}),
-        chatId, username: me.username || '', ready: true, topics: current.privateTopics?.topics || {},
-      };
-      return current;
-    });
-    return saved.privateTopics;
-  } catch (error) {
-    setupFailedAt = Date.now();
-    console.error('[msb/bot] topics setup failed:', error.message);
-    return null;
-  }
 }
 
 async function openSavedSession(api, ctx, reference) {
@@ -138,31 +51,9 @@ async function openSavedSession(api, ctx, reference) {
     : `Нативной сессии уже нет. Тема ${where} хранит текст и начнёт новую, когда туда напишешь.`);
 }
 
-function topicsKeyboard(profile, page) {
-  const view = openTopicsPage(profile, page);
-  const keyboard = [];
-  for (const row of view.rows) {
-    const link = topicLink(profile, row.threadId);
-    const open = link
-      ? { text: link.text, url: link.url }
-      : { text: row.name, callback_data: 'topicopen:' + row.threadId };
-    keyboard.push([open, { text: 'Перенести', callback_data: 'topicmove:' + row.threadId }]);
-  }
-  if (view.pages > 1) {
-    const nav = [];
-    if (view.page > 0) nav.push({ text: '«', callback_data: 'topicpage:' + (view.page - 1) });
-    if (view.page < view.pages - 1) nav.push({ text: '»', callback_data: 'topicpage:' + (view.page + 1) });
-    if (nav.length) keyboard.push(nav);
-  }
-  return { inline_keyboard: keyboard };
-}
-
 async function replyOpenTopics(ctx, profile, page) {
-  const view = openTopicsPage(profile, page);
-  if (!view.total) return;
-  await ctx.reply('Открытые темы. Пустая тема тоже здесь, пока в неё не написали.', {
-    reply_markup: topicsKeyboard(profile, page),
-  });
+  const view = openTopicsScreen(profile, page);
+  if (view) await ctx.reply(view.text, { reply_markup: view.keyboard });
 }
 
 async function carryTopic(api, ctx, sourceId) {
