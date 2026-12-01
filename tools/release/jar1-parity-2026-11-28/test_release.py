@@ -13,30 +13,27 @@ import verify
 class ParityReleaseTests(unittest.TestCase):
     def test_accepted_delta_becomes_the_before_inventory(self):
         rows = [{'root': 'bot', 'relative': f'src/{index}.mjs', 'sha256': '1' * 64}
-                 for index in range(351)]
+                 for index in range(352)]
         rows.extend({'root': root, 'relative': str(index), 'sha256': '1' * 64}
                     for root, size in (('bin', 1), ('engine', 11)) for index in range(size))
         existing = rows[0]
-        added = [{'root': 'bot', 'relative': f'src/topic-{index}.mjs', 'sha256': '2' * 64}
-                 for index in range(1)]
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,
                  'baseline_inventory': rows, 'support_files': list(range(6)),
-                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64},
-                           *[{**row, 'before_sha256': None, 'after_sha256': row['sha256']} for row in added]]}
+                 'files': [{**existing, 'before_sha256': '1' * 64, 'after_sha256': '3' * 64}]}
         raw = json.dumps(prior).encode()
         with patch.object(build, 'BASE_MANIFEST', build.sha(raw)):
             result, support = build.installed_inventory(raw)
-            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:], *added])
+            self.assertEqual(result, [{**existing, 'sha256': '3' * 64}, *rows[1:]])
             self.assertEqual(support, prior['support_files'])
             with self.assertRaisesRegex(ValueError, 'hash mismatch'):
                 build.installed_inventory(raw + b'\n')
 
-    def test_followup_pins_accepted_release_and_codex_adapter(self):
-        self.assertEqual(build.BASE_COMMIT, '0f59ac4a55a30899a63fe4ceec37db9c831c8d22')
-        self.assertEqual(build.SCOPE, 'jar1-codex-custom-mcp-launch-fix-2026-12-01-v1')
+    def test_followup_pins_accepted_release_and_env_form(self):
+        self.assertEqual(build.BASE_COMMIT, '7998be4200b53bb7fb48d63ffcae7bfc346c6436')
+        self.assertEqual(build.SCOPE, 'jar1-delete-env-value-message-2026-12-01-v1')
         self.assertEqual(build.ADDED, ())
-        self.assertEqual(build.FILES, ('ext/adapters/codex.mjs',))
-        self.assertIn('.msb/bot/tests/mcp-launch.test.mjs', build.REGRESSIONS)
+        self.assertEqual(build.FILES, ('src/telegram/forms/env.mjs',))
+        self.assertIn('.msb/bot/tests/env-value.test.mjs', build.REGRESSIONS)
 
     def test_proof_is_pinned_to_the_accepted_snapshot(self):
         prior = {'source_commit': build.BASE_COMMIT, 'scope': build.BASE_SCOPE,

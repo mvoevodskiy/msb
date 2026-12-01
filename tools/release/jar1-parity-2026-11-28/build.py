@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Codex custom MCP launch fix on the accepted JAR1 release."""
+"""Build the env value message deletion fix on the accepted JAR1 release."""
 import argparse
 import gzip
 import hashlib
@@ -10,27 +10,25 @@ import subprocess
 import tarfile
 import tempfile
 
-SCOPE = 'jar1-codex-custom-mcp-launch-fix-2026-12-01-v1'
-BASE_SCOPE = 'jar1-private-topic-compact-queue-2026-11-30-v1'
-BASE_COMMIT = '0f59ac4a55a30899a63fe4ceec37db9c831c8d22'
-BASE_MANIFEST = '74b2b005d82ccdb2521cf147c4fc640c0cba966b081085d62e5ec8f65bf3fe0a'
-BASE_PROOF = '73d9ac654cb0ce1ad943c8eb56fb661f11239a140ac6b48bb71805c79c64ed01'
-BASE_INVENTORY = '702f5d9f3399e3fc0ce77d580f2d4e39bf5120b19d7b8f5959daae323c9219db'
+SCOPE = 'jar1-delete-env-value-message-2026-12-01-v1'
+BASE_SCOPE = 'jar1-codex-custom-mcp-launch-fix-2026-12-01-v1'
+BASE_COMMIT = '7998be4200b53bb7fb48d63ffcae7bfc346c6436'
+BASE_MANIFEST = 'e8ef347834fe5871bdb890c4c6cd95435c222e7406e3a8f56e23c2ff26828b6e'
+BASE_PROOF = '1418f5f018e72b50921896c1a1ea5c5a7ef58bb162bfb9c12ac55c20d0ad4134'
+BASE_INVENTORY = '31a189aba1ea66aea11fea35494becae511931af51ac69feb2808a6affd7fc12'
 ROOT = 'tools/release/jar1-parity-2026-11-28/'
 UX = 'tools/release/jar1-ux/'
 ATTACHMENT = 'tools/release/jar1-attachment-delivery/'
 AUDIT = 'tools/release/jar1-audit-2026-11-20/'
 ADDED = ()
-FILES = ('ext/adapters/codex.mjs',)
+FILES = ('src/telegram/forms/env.mjs',)
 CHANGED_TESTS = (
-    '.msb/bot/tests/mcp-marker.test.mjs',
+    '.msb/bot/tests/env-description.test.mjs',
+    '.msb/bot/tests/env-value.test.mjs',
+    '.msb/bot/tests/menu-handlers.test.mjs',
 )
-REGRESSIONS = CHANGED_TESTS + (
-    '.msb/bot/tests/mcp-launch.test.mjs',
-    '.msb/bot/tests/mcp-native-remove.test.mjs',
-    'overlay/bot/ext/tests/codex-app-server.test.mjs',
-)
-SUPPORTING_SOURCES = ('.msb/bot/tests/helpers/mcp-launch-fixture.mjs',)
+REGRESSIONS = CHANGED_TESTS
+SUPPORTING_SOURCES = ('.msb/bot/tests/reference/parity-env-description-contract.txt',)
 PILOT_ACCEPTANCE = 'deployment/ops/jar1/parity-audit-2026-11-07/2026-11-30-private-topics.md'
 TOOLS = {
     'build.py': ROOT + 'build.py',

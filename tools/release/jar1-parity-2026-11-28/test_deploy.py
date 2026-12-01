@@ -289,6 +289,7 @@ class TwoBotTransactionTests(unittest.TestCase):
         for bot, path in self.host.state.items():
             state = json.loads(path.read_bytes())
             self.assertEqual(state['privateTopics']['topics']['20']['binding']['sessionId'], bot + '-topic-after-start')
+            self.assertEqual(state['ccSessionId'], bot + '-after-start')
 
     def test_opt_in_and_rollback_keep_latest_primary_topics_auth_and_unknown_data(self):
         secondary = self.host.state['mistrjarvis']

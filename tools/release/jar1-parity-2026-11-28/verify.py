@@ -15,7 +15,7 @@ REQUIRED_CORE = tuple('.msb/bot/tests/' + name + '.test.mjs' for name in (
     'service-inheritance', 'saved-prompt-action',
 ))
 REQUIRED_OVERLAY = ('overlay/bot/ext/tests/env.test.mjs', 'overlay/bot/ext/tests/openai-compat.test.mjs')
-BASELINE_COUNTS = {'core': 1858, 'overlay': 195, 'reference': 38, 'native-steer': 1, 'release': 32}
+BASELINE_COUNTS = {'core': 1859, 'overlay': 195, 'reference': 38, 'native-steer': 1, 'release': 32}
 
 
 def load(stage, name):
