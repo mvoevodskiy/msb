@@ -1,7 +1,8 @@
 /**
- * Owner-only topic provisioning. Settings commands issued inside a dialogue
- * are delivered in the General control view. A saved session becomes a topic
- * only when it is chosen there. [Provision](./topic-provision.mjs), [menu](./screens/topics.mjs),
+ * Owner-only topic routing. The naming form replies in the thread where it
+ * started. Settings go to General. A saved session becomes a topic
+ * only when it is chosen there. [Name form](./forms/topic-name.mjs),
+ * [provision](./topic-provision.mjs), [menu](./screens/topics.mjs),
  * [registry](../sessions/topic.mjs), [checks](../../tests/topic-sessions.test.mjs).
  */
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
@@ -14,6 +15,8 @@ import {
 } from '../sessions/topic.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, writeTopicHandoff } from './topic-native.mjs';
 import { createDialogueTopic, ensureControlTopic, topicCreateError } from './topic-provision.mjs';
+import { askTopicName, consumeTopicName, TOPIC_NAME_INPUT } from './forms/topic-name.mjs';
+import { sessionsScreen } from './screens/sessions.mjs';
 import { openTopicsScreen, topicLink } from './screens/topics.mjs';
 
 const CONTROL_HINT = 'Это управление. Диалог идёт в теме.\n/newtask — новая сессия, /sessions — прежние.';
@@ -51,11 +54,6 @@ async function openSavedSession(api, ctx, reference) {
     : `Нативной сессии уже нет. Тема ${where} хранит текст и начнёт новую, когда туда напишешь.`);
 }
 
-async function replyOpenTopics(ctx, profile, page) {
-  const view = openTopicsScreen(profile, page);
-  if (view) await ctx.reply(view.text, { reply_markup: view.keyboard });
-}
-
 async function carryTopic(api, ctx, sourceId) {
   const { state } = await loadState();
   const source = topicRow(state, sourceId);
@@ -88,20 +86,22 @@ export function topicMiddleware(api, pending) {
     const thread = messageThread(ctx);
     const data = ctx.callbackQuery?.data || '';
     const text = ctx.message?.text || '';
-    if (thread > 1 && (data === 'menu:newtask' || data.startsWith('session:') || isManagementCommand(text))) {
+    if (data === 'menu:newtask' || commandOf(text) === 'newtask') {
+      const target = /^\/newtask@(\w+)/i.exec(text)?.[1];
+      if (target && target.toLowerCase() !== ctx.me?.username?.toLowerCase()) return next();
+      if (data === 'menu:newtask') await ctx.answerCallbackQuery().catch(() => {});
+      await askTopicName(ctx, pending, state, thread);
+      return;
+    }
+    if (await consumeTopicName(api, ctx, pending, thread)) return;
+    if (thread > 1 && (data === 'topics:archive' || data === 'menu:sessions' || data.startsWith('session:') || isManagementCommand(text))) {
       detachToGeneral(ctx);
     }
-    if (data === 'menu:newtask' || commandOf(text) === 'newtask') {
-      if (data === 'menu:newtask') await ctx.answerCallbackQuery().catch(() => {});
-      const profile = (await loadState()).state.privateTopics;
-      const name = sessionTopicName({ firstPrompt: 'Новая сессия' }, takenNames(profile));
-      try {
-        const threadId = await createDialogueTopic(api, ctx.chat.id, { name, placeholder: true });
-        const link = topicLink((await loadState()).state.privateTopics, threadId);
-        await ctx.reply(link ? `Новая сессия: ${link.url}` : `Новая сессия «${name}».`);
-      } catch (error) {
-        await ctx.reply(topicCreateError(error));
-      }
+    if (data === 'topics:archive') {
+      await ctx.answerCallbackQuery().catch(() => {});
+      const view = await sessionsScreen(state, process.env, 0, { fromMenu: false });
+      await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard,
+        ...(view.disablePreview ? { link_preview_options: { is_disabled: true } } : {}) });
       return;
     }
     if (data.startsWith('session:')) {
@@ -112,8 +112,9 @@ export function topicMiddleware(api, pending) {
     }
     if (data.startsWith('topicpage:')) {
       await ctx.answerCallbackQuery().catch(() => {});
-      const profile = (await loadState()).state.privateTopics;
-      await replyOpenTopics(ctx, profile, Number(data.slice(9)));
+      const { state: latest } = await loadState();
+      const view = openTopicsScreen(latest, { page: Number(data.slice('topicpage:'.length)) });
+      if (view) await ctx.reply(view.text, { reply_markup: view.keyboard });
       return;
     }
     if (data.startsWith('topicopen:')) {
@@ -162,8 +163,13 @@ export function topicMiddleware(api, pending) {
       return;
     }
     if (commandOf(text) === 'sessions' || data === 'menu:sessions') {
-      const profile = (await loadState()).state.privateTopics;
-      await replyOpenTopics(ctx, profile, 0);
+      const { state: latest } = await loadState();
+      const view = openTopicsScreen(latest);
+      if (view) {
+        if (data === 'menu:sessions') await ctx.answerCallbackQuery().catch(() => {});
+        await ctx.reply(view.text, { reply_markup: view.keyboard });
+        return;
+      }
     }
     if (commandOf(text) === 'clear' && thread > 1) {
       if (!topicRow(state, thread)) {
@@ -179,7 +185,8 @@ export function topicMiddleware(api, pending) {
       await ctx.reply('Сжатие выполняется в теме диалога.');
       return;
     }
-    if (thread <= 1 && text && pending?.read(ctx.chat.id)?.kind) return next();
+    const form = pending.get(ctx.chat.id);
+    if (thread <= 1 && text && form && form !== TOPIC_NAME_INPUT) return next();
     if (thread <= 1 && ctx.message && !text.startsWith('/') && !ctx.message.forum_topic_created
         && (text || ctx.message.voice || ctx.message.audio || ctx.message.video_note || ctx.message.photo || ctx.message.document)) {
       await ctx.reply(CONTROL_HINT);

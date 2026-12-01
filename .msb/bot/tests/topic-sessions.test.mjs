@@ -35,19 +35,25 @@ async function until(check) {
   }
 }
 
+const topicNamePrompt = 'Как назвать новую тему? Отправь название следующим сообщением.';
 const newTaskCases = [
-  { input: 'command', ready: true, label: 'opens a new topic via command' },
-  { input: 'button', ready: true, label: 'opens a new topic via button' },
-  { input: 'command', ready: false, label: 'opens a new topic in a fresh profile' },
+  { botId: 'default', input: 'command', ready: true, threadId: undefined },
+  { botId: 'mistrjarvis', input: 'button', ready: true, threadId: 17 },
+  { botId: 'mistrjarvis', input: 'command', ready: false, threadId: undefined },
 ];
-for (const { input, ready, label } of newTaskCases) test(`private topic: /newtask ${label}`, async t => {
+for (const { botId, input, ready, threadId } of newTaskCases) test(`private topic: /newtask asks for a name (${botId}, ${input}, ready=${ready})`, async t => {
   const { workspace } = await fixture(t);
-  const existing = { name: 'Existing dialogue', providerId: 'codex', sessionId: codex };
-  const existingTopics = ready ? { 17: existing } : {};
-  await saveState({ engine: 'cc', extAuthBypass: 'codex', privateTopicPilot: true, ccSessionId: codex,
-    ...(ready ? { privateTopics: { ready: true, chatId: 42, username: 'fixture_bot', topics: existingTopics } } : {}),
+  process.env.MSB_BOT_ID = botId;
+  const username = `fixture_${botId}_bot`;
+  const existingTopics = ready ? {
+    17: { name: 'Сергей', providerId: 'codex', sessionId: codex },
+    18: { name: 'Женя', providerId: 'codex', sessionId: thirdCodex },
+  } : {};
+  const sessionHistory = [{ id: otherCodex, engine: 'cc', providerId: 'codex', firstPrompt: 'Saved archive fixture' }];
+  await saveState({ engine: 'cc', extAuthBypass: 'codex', privateTopicPilot: true, ccSessionId: otherCodex, sessionHistory,
+    ...(ready ? { privateTopics: { ready: true, chatId: 42, username, topics: existingTopics } } : {}),
   });
-  const botInfo = { id: 99, is_bot: true, first_name: 'Fixture', username: 'fixture_bot' };
+  const botInfo = { id: 99, is_bot: true, first_name: 'Fixture', username };
   const bot = new Bot('42:fixture', { botInfo });
   const calls = [];
   bot.api.config.use(async (_previous, method, payload) => {
@@ -55,33 +61,97 @@ for (const { input, ready, label } of newTaskCases) test(`private topic: /newtas
     calls.push([method, JSON.parse(JSON.stringify(payload))]);
     if (method === 'getMe') return { ok: true, result: botInfo };
     if (method === 'editGeneralForumTopic') return { ok: false, error_code: 400, description: 'Bad Request: TOPIC_ID_INVALID' };
-    return { ok: true, result: method === 'createForumTopic' ? { message_thread_id: 18 } : true };
+    return { ok: true, result: method === 'createForumTopic' ? { message_thread_id: 22 } : true };
   });
-  createBot({ botToken: '42:fixture', botId: 'default', adminId: 42, workspace }, { bot });
+  createBot({ botToken: '42:fixture', botId, adminId: 42, workspace }, { bot });
   t.after(() => bot.stop());
 
   const owner = { id: 42, is_bot: false, first_name: 'Owner' };
-  const message = { message_id: 1, date: 1, chat: { id: 42, type: 'private' } };
-  const content = input === 'command'
-    ? { message: { ...message, from: owner, text: '/newtask', entities: [{ type: 'bot_command', offset: 0, length: 8 }] } }
-    : { callback_query: { id: 'new-task', from: owner, chat_instance: 'fixture', data: 'menu:newtask',
-      message: { ...message, is_topic_message: true, message_thread_id: 17 } } };
-  await bot.handleUpdate({ update_id: 1, ...content });
+  const chat = { id: 42, type: 'private' };
+  let update = 0;
+  const message = thread => ({
+    message_id: update, date: 1, chat,
+    ...(thread ? { is_topic_message: true, message_thread_id: thread } : {}),
+  });
+  const send = (text, thread) => bot.handleUpdate({ update_id: ++update,
+    message: { ...message(thread), from: owner, text,
+      ...(text.startsWith('/') ? { entities: [{ type: 'bot_command', offset: 0, length: text.length }] } : {}) },
+  });
+  const click = (data, thread) => bot.handleUpdate({ update_id: ++update,
+    callback_query: { id: `cb-${update}`, from: owner, chat_instance: 'fixture', data, message: message(thread) },
+  });
+  if (input === 'button') await click('menu:newtask', threadId);
+  else await send('/newtask', threadId);
 
   assert.deepEqual(calls, [
-    ...(input === 'button' ? [['answerCallbackQuery', { callback_query_id: 'new-task' }]] : []),
     ...(ready ? [] : [
       ['getMe', {}],
       ['setMySettings', { has_topics_enabled: true, allows_users_to_create_topics: false, has_topic_sidebar: true }],
     ]),
-    ['createForumTopic', { chat_id: 42, name: 'Новая сессия' }],
-    ['sendMessage', { chat_id: 42, text: 'Новая сессия: https://t.me/fixture_bot/18' }],
+    ...(input === 'button' ? [['answerCallbackQuery', { callback_query_id: 'cb-1' }]] : []),
+    ['sendMessage', { chat_id: 42, ...(threadId ? { message_thread_id: threadId } : {}), text: topicNamePrompt }],
   ]);
-  const { state } = await loadState();
-  assert.deepEqual(state.privateTopics, { ready: true, chatId: 42, username: 'fixture_bot',
-    topics: { ...existingTopics, 18: { name: 'Новая сессия', placeholder: true } },
+  if (threadId) {
+    await send('Другой раздел');
+    assert.match(calls.at(-1)[1].text, /Это управление/);
+  }
+  await send('Две\nстроки', threadId);
+  assert.equal(calls.at(-1)[1].text, 'Отправь название одной строкой длиной от 1 до 128 символов.');
+  assert.equal(calls.filter(([method]) => method === 'createForumTopic').length, 0);
+
+  await send('  Макс  ', threadId);
+  assert.deepEqual(calls.find(([method]) => method === 'createForumTopic'), ['createForumTopic', { chat_id: 42, name: 'Макс' }]);
+  const expectedTopics = [
+    ...Object.entries(existingTopics).map(([id, row]) => [{ text: row.name + ' · Codex', url: `https://t.me/${username}/${id}` }]),
+    [{ text: 'Макс · Codex', url: `https://t.me/${username}/22` }],
+    [{ text: '🆕 Новая тема', callback_data: 'menu:newtask' }],
+    [{ text: 'Архив сессий', callback_data: 'topics:archive' }],
+  ];
+  assert.deepEqual(calls.at(-1), ['sendMessage', {
+    chat_id: 42, ...(threadId ? { message_thread_id: threadId } : {}),
+    text: 'Темы готовы. Открой нужную беседу.', reply_markup: { inline_keyboard: expectedTopics },
+  }]);
+  let state = (await loadState()).state;
+  assert.deepEqual(state.privateTopics, { ready: true, chatId: 42, username,
+    topics: { ...existingTopics, 22: { name: 'Макс', providerId: 'codex', project: null } },
   });
-  assert.equal(state.ccSessionId, codex);
+
+  await click('menu:newtask', threadId);
+  await send('МАКС', threadId);
+  assert.equal(calls.filter(([method]) => method === 'createForumTopic').length, 1);
+  assert.deepEqual(calls.at(-1)[1].reply_markup.inline_keyboard, expectedTopics);
+
+  await send('/sessions');
+  const list = calls.at(-1)[1].reply_markup.inline_keyboard.flat();
+  assert.ok(list.some(button => button.callback_data === 'topicmove:22'));
+  assert.ok(list.some(button => button.callback_data === 'topics:archive'));
+  await click('topics:archive', threadId);
+  assert.match(calls.at(-1)[1].text, /Saved archive fixture/);
+  assert.equal(calls.at(-1)[1].message_thread_id, undefined);
+  assert.ok(calls.at(-1)[1].reply_markup.inline_keyboard.flat().some(button => button.callback_data?.startsWith('session:')));
+  state = (await loadState()).state;
+  assert.equal(state.ccSessionId, otherCodex);
+  assert.deepEqual(state.sessionHistory, sessionHistory);
+});
+
+test('private topics: opening a topic page keeps the newest topics reachable', async t => {
+  const f = await fixture(t);
+  const chat = { id: 42, type: 'private' };
+  const topics = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [
+    10 + index, { name: `Тема ${index + 1}`, providerId: 'codex' },
+  ]));
+  await saveState({ privateTopicPilot: true, engine: 'cc', extAuthBypass: 'codex',
+    privateTopics: { chatId: 42, ready: true, username: 'fixture_bot', topics },
+  });
+  await f.bot.handleUpdate({ message: { message_id: 81, from: { id: 42 }, chat, text: '/sessions' } });
+  assert.ok(f.messageOptions.at(-1).reply_markup.inline_keyboard.flat().some(button => button.callback_data === 'topicpage:1'));
+  await f.bot.handleUpdate({ callback_query: { id: 'page', from: { id: 42 }, data: 'topicpage:1',
+    message: { message_id: 82, chat },
+  } });
+  const second = f.messageOptions.at(-1).reply_markup.inline_keyboard;
+  assert.equal(second[0][0].text, 'Тема 9 · Codex');
+  assert.ok(second.flat().some(button => button.callback_data === 'topicpage:0'));
+  assert.equal(openTopicsPage({ topics }, 0, 18).page, 1);
 });
 
 test('messages and compact in a group cannot use the private topic registry', async t => {
@@ -419,7 +489,7 @@ test('an empty topic is listed before anyone writes in it', () => {
   } };
   const page = openTopicsPage(profile, 0);
   assert.equal(page.total, 2);
-  assert.deepEqual(page.rows.map(row => row.name), ['Живая', 'Пустая']);
+  assert.deepEqual(page.rows.map(row => row.name), ['Пустая', 'Живая']);
 });
 
 test('a queued compact is not merged into the dialogue', async () => {
