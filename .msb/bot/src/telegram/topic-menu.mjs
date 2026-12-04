@@ -20,9 +20,9 @@ import { askTopicName, consumeTopicName, finishFirstTopicSetup, TOPIC_NAME_INPUT
 import { sessionsScreen } from './screens/sessions.mjs';
 import { openTopicsScreen, topicLink } from './screens/topics.mjs';
 import {
-  attachTopicThread, clearGeneralPark, isGeneralDialogueIngress, openRouteCard, openRouteMoreScreen,
-  parkGeneralIngress, peekGeneralPark, ROUTE_EXPIRED_TEXT, ROUTE_FORM_HINT, ROUTE_MISSING_TEXT,
-  takeGeneralPark,
+  attachTopicThread, clearGeneralPark, forwardParkedToTopic, isGeneralDialogueIngress, openRouteCard,
+  openRouteMoreScreen, parkGeneralIngress, peekGeneralPark, ROUTE_EXPIRED_TEXT, ROUTE_FORM_HINT,
+  ROUTE_MISSING_TEXT, takeGeneralPark,
 } from './topic-route.mjs';
 
 function takenNames(profile) {
@@ -90,7 +90,16 @@ async function deliverRoutedPark(ctx, threadId, admit) {
     await ctx.reply(taken.reason === 'expired' ? ROUTE_EXPIRED_TEXT : ROUTE_MISSING_TEXT);
     return false;
   }
-  if (!attachTopicThread(taken.park.ctx.message, threadId)) {
+  const parkedMessage = taken.park.ctx.message;
+  const placed = await forwardParkedToTopic(ctx.api, parkedMessage, threadId);
+  if (!placed.ok) {
+    parkGeneralIngress(taken.park.ctx);
+    await ctx.reply('Не удалось показать сообщение в теме. Выбери тему ещё раз или открой её и отправь заново.');
+    const card = openRouteCard((await loadState()).state.privateTopics);
+    await ctx.reply(card.text, { reply_markup: card.keyboard });
+    return false;
+  }
+  if (!attachTopicThread(parkedMessage, threadId)) {
     await ctx.reply(ROUTE_MISSING_TEXT);
     return false;
   }
@@ -100,8 +109,8 @@ async function deliverRoutedPark(ctx, threadId, admit) {
   });
   const link = topicLink((await loadState()).state.privateTopics, threadId);
   await ctx.reply(link
-    ? `Отправлено в «${row.name}». Открыть: ${link.url}`
-    : `Отправлено в «${row.name}».`);
+    ? `Перенесено в «${row.name}». Открыть: ${link.url}`
+    : `Перенесено в «${row.name}».`);
   if (typeof admit === 'function') await admit(taken.park.ctx);
   return true;
 }

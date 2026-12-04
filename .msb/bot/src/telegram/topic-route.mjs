@@ -27,6 +27,26 @@ export function attachTopicThread(message, threadId) {
   return true;
 }
 
+/**
+ * Place the parked General message into the chosen topic via Bot API forward.
+ * Telegram does not let a bot relocate a user message as a native topic post;
+ * forward keeps the original author in the topic timeline.
+ */
+export async function forwardParkedToTopic(api, message, threadId) {
+  const chatId = message?.chat?.id;
+  const messageId = message?.message_id;
+  if (!api?.forwardMessage || !Number.isSafeInteger(chatId) || !Number.isSafeInteger(messageId) || messageId <= 0) {
+    return { ok: false, reason: 'bad_message' };
+  }
+  if (!Number.isSafeInteger(threadId) || threadId <= 1) return { ok: false, reason: 'bad_topic' };
+  try {
+    const sent = await api.forwardMessage(chatId, chatId, messageId, { message_thread_id: threadId });
+    return { ok: true, message: sent };
+  } catch (error) {
+    return { ok: false, reason: 'forward_failed', error };
+  }
+}
+
 export function isGeneralDialogueIngress(message) {
   if (!message || message.forum_topic_created) return false;
   const text = message.text || '';

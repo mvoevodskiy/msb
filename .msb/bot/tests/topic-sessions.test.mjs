@@ -19,7 +19,7 @@ import {
 import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript, transcriptPath } from '../src/telegram/topic-native.mjs';
 import {
-  openRouteCard, resetGeneralParks, ROUTE_CARD_TEXT, ROUTE_FORM_HINT,
+  forwardParkedToTopic, openRouteCard, resetGeneralParks, ROUTE_CARD_TEXT, ROUTE_FORM_HINT,
 } from '../src/telegram/topic-route.mjs';
 import { createBot } from '../src/telegram/bot.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
@@ -705,9 +705,30 @@ test('private topics: General ingress parks and routes into the chosen topic', a
     callback_query: { id: 'route', data: 'topicroute:18', from, message: { chat, from, message_id: ++id } },
   });
   await until(() => turns.length === 1);
-  await until(() => f.messages.some(text => text.includes('Отправлено в «Женя»')));
+  await until(() => f.messages.some(text => text.includes('Перенесено в «Женя»')));
+  assert.deepEqual(f.forwards, [{
+    chatId: 42, fromChatId: 42, messageId: 301, options: { message_thread_id: 18 },
+  }]);
   assert.deepEqual(turns[0], { prompt: 'из списка', threadId: 18 });
   assert.equal((await loadState()).state.privateTopics.topics[18].lastActiveAt > 100, true);
+});
+
+test('lobby routing forwards the parked message into the chosen topic', async () => {
+  const calls = [];
+  const api = {
+    forwardMessage: async (chatId, fromChatId, messageId, options) => {
+      calls.push({ chatId, fromChatId, messageId, options });
+      return { message_id: 9, message_thread_id: options.message_thread_id };
+    },
+  };
+  const placed = await forwardParkedToTopic(api, { chat: { id: 7 }, message_id: 15 }, 44);
+  assert.equal(placed.ok, true);
+  assert.deepEqual(calls, [{ chatId: 7, fromChatId: 7, messageId: 15, options: { message_thread_id: 44 } }]);
+  const failed = await forwardParkedToTopic({
+    forwardMessage: async () => { throw new Error('protected'); },
+  }, { chat: { id: 7 }, message_id: 15 }, 44);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.reason, 'forward_failed');
 });
 
 test('a queued compact is not merged into the dialogue', async () => {
