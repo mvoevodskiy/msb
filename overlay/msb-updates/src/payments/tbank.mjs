@@ -105,8 +105,10 @@ export function createTbank({ terminalId, password, sandbox = true, fetchImpl = 
       return call('GetState', { PaymentId: String(paymentId) });
     },
 
-    cancel(paymentId) {
-      return call('Cancel', { PaymentId: String(paymentId) });
+    cancel(paymentId, amount) {
+      const payload = { PaymentId: String(paymentId) };
+      if (amount) payload.Amount = Number(amount);
+      return call('Cancel', payload);
     },
   };
 

@@ -8,6 +8,7 @@ import { isInstallerAdmin } from '../config.mjs';
 import { readJsonBody, sendJson } from '../util.mjs';
 import { filesForToken } from './archive.mjs';
 import { readNotices } from './clock.mjs';
+import { acceptGrant } from '../payments/access.mjs';
 
 export function serviceActor(ctx, req) {
   const expected = String(ctx.config?.portalServiceToken || '');
@@ -25,6 +26,20 @@ export async function handleJobs(req, res, url, ctx) {
   if (!jobs) return false;
   const { pathname } = url;
   if (!pathname.startsWith('/v1/jobs') && !pathname.startsWith('/v1/service/')) return false;
+
+  if (req.method === 'POST' && pathname === '/v1/jobs/grants') {
+    if (!serviceActor(ctx, req)) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return true;
+    }
+    try {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, await acceptGrant(ctx, body));
+    } catch (err) {
+      sendJson(res, err.status || 400, { error: err.code || 'bad_grant' });
+    }
+    return true;
+  }
 
   if (req.method === 'GET' && pathname === '/v1/jobs/numbers') {
     sendJson(res, 200, await jobs.readNumbers());

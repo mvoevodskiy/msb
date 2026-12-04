@@ -1,5 +1,6 @@
 // Продление подписки по правилам lead-finder: две попытки, третьей нет.
-// Нет RebillId — повторный Init, не Charge. Тишина банка попытку не тратит.
+// Сохранённая карта списывается сама. Без неё в окне продления открывается разовая ссылка.
+// Отвязка не зовёт банк: RebillId стирается из этой записи и не копируется обратно.
 // Проверка: tests/charge.test.mjs.
 
 import path from 'node:path';
@@ -16,14 +17,16 @@ export function renewalStep({
   pending = false,
   renewBeforeHours = 24,
 }) {
-  if (autoRenew === false || pending || Number(attempts) >= 2) return 'not_due';
+  if (pending || Number(attempts) >= 2) return 'not_due';
   const end = new Date(periodEnd).getTime();
   const current = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const window = Number(renewBeforeHours) * HOUR_MS;
   const first = current >= end - window && current < end && Number(attempts) === 0;
   const second = current >= end && current < end + window && Number(attempts) === 1;
   if (!first && !second) return 'not_due';
-  return hasRebill ? 'charge' : 'parent_init';
+  if (autoRenew !== false && hasRebill) return 'charge';
+  if (autoRenew !== false) return 'parent_init';
+  return 'pay_link';
 }
 
 export function createChargeState(dataDir) {
@@ -42,6 +45,9 @@ export function createChargeState(dataDir) {
       auto_renew: true,
       pending_payment_id: null,
       paid_payment_id: null,
+      bound_payment_id: null,
+      forgotten_payment_id: null,
+      rebill_forgotten: false,
     };
   }
 
@@ -59,4 +65,15 @@ export function createChargeState(dataDir) {
       return row;
     },
   };
+}
+
+export async function forgetRebill(charges, installationId) {
+  const state = await charges.get(installationId);
+  state.forgotten_payment_id = state.bound_payment_id || state.paid_payment_id || state.forgotten_payment_id || '';
+  state.rebill_id = null;
+  state.bound_payment_id = null;
+  state.auto_renew = false;
+  state.rebill_forgotten = true;
+  await charges.save(state);
+  return { forgotten: true };
 }

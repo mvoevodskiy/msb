@@ -25,6 +25,7 @@ function cardOf(rec) {
     providerServerId: rec.provider_server_id || null,
     adminTgUserId: rec.admin_tg_user_id || null,
     adminKeyInstalled: rec.admin_key_installed === true,
+    botInstalled: rec.bot_installed === true,
     seatUser: rec.seat_user || null,
     origin: rec.origin || '',
     channels: channelsFor('client'),
@@ -192,7 +193,8 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
       ? input.provider
       : '';
     if (!provider) throw fail('bad_provider');
-    if (!isTelegramBotToken(input.botToken)) throw fail('bad_token');
+    const botToken = String(input.botToken || '').trim();
+    if (botToken && !isTelegramBotToken(botToken)) throw fail('bad_token');
     const actor = actorId();
     await clients.upsertFromTelegram({ id: actor });
     let account;
@@ -210,7 +212,7 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
       status: 'creating',
       name: String(input.name || '').trim().slice(0, 120) || null,
     });
-    secretBox.put(installation.id, String(input.botToken).trim());
+    if (botToken) secretBox.put(installation.id, botToken);
     const queued = await queue(installation, 'system_setup', {
       ssh_user: 'root',
       platform_account_id: account.id,
@@ -224,9 +226,9 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
     if (!where) throw fail('bad_host');
     const username = sshUser(input.sshUser);
     if (!username) throw fail('bad_user');
-    const owner = adminId(input.ownerId);
-    if (!owner) throw fail('bad_admin');
-    if (!isTelegramBotToken(input.botToken)) throw fail('bad_token');
+    const owner = adminId(input.ownerId) || actorId();
+    const botToken = String(input.botToken || '').trim();
+    if (botToken && !isTelegramBotToken(botToken)) throw fail('bad_token');
     const installation = await clients.createInstallation({
       owner_tg_user_id: owner,
       origin: 'setup',
@@ -237,7 +239,7 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
       shared: input.shared === true,
       name: String(input.name || '').trim().slice(0, 120) || null,
     });
-    secretBox.put(installation.id, String(input.botToken).trim());
+    if (botToken) secretBox.put(installation.id, botToken);
     return queue(installation, 'system_setup', { ssh_user: username, host: where.host, port: installation.port });
   }
 

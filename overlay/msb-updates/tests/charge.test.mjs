@@ -122,8 +122,10 @@ test('a missing terminal and a switched-off renewal do not call the bank', async
   state.rebill_id = '77';
   state.auto_renew = false;
   await charges.save(state);
-  const { api, calls: live } = bank(() => ({ Success: true, Status: 'CONFIRMED' }));
+  const { api, calls: live } = bank(() => ({ Success: true, Status: 'NEW', PaymentURL: 'https://pay.example/once' }));
   await collectRenewals({ jobs, bank: api, ledger: createPaymentLedger(root), charges, now });
   assert.equal(calls, 0);
-  assert.equal(live.length, 0);
+  const once = live.find((item) => item.url.endsWith('/Init'));
+  assert.equal(once.body.Recurrent, undefined);
+  assert.equal(live.some((item) => item.url.endsWith('/Charge')), false);
 });

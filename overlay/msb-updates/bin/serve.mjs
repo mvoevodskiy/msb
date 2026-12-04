@@ -18,10 +18,16 @@ import { createInstallationOps } from '../src/portal/installation-ops.mjs';
 import { createSupportBot } from '../src/bot/support.mjs';
 import { ensureDir } from '../src/util.mjs';
 import { createJobService } from '../src/jobs/service.mjs';
-import { collectDue } from '../src/jobs/clock.mjs';
+import { createGrants } from '../src/jobs/grants.mjs';
+import { createContacts } from '../src/notify/contacts.mjs';
+import { createBus } from '../src/notify/bus.mjs';
+import { createTelegramTransport } from '../src/notify/telegram.mjs';
+import { createEmailTransport } from '../src/notify/email.mjs';
+import { deliverDue, deliverRenewals } from '../src/notify/deliver.mjs';
 import { createChargeState } from '../src/payments/charge.mjs';
 import { createPaymentLedger } from '../src/payments/ledger.mjs';
 import { collectRenewals } from '../src/payments/renew.mjs';
+import { settleReady } from '../src/payments/access.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
 
 const config = loadConfig();
@@ -43,7 +49,25 @@ await clients.init();
 await directory.backfill(clients);
 
 const jobs = createJobService(config.dataDir);
-const worker = createSshWorker({ config, auth, releases, intents, clients, secretBox, jobs });
+const grants = createGrants(config.dataDir);
+const charges = createChargeState(config.dataDir);
+const ledger = createPaymentLedger(config.dataDir);
+const contacts = createContacts(config.dataDir);
+const bank = createTbank(config.tbank || {});
+const bus = createBus({
+  dataDir: config.dataDir,
+  transports: [
+    createTelegramTransport({ token: process.env.TG_CRM_BOT || '', contacts }),
+    createEmailTransport({ smtpUrl: process.env.SMTP_URL || '' }),
+  ],
+});
+function paymentCtx() {
+  return { jobs, grants, charges, ledger, bank, clients, config };
+}
+const worker = createSshWorker({
+  config, auth, releases, intents, clients, secretBox, jobs,
+  onBotReady: (installationId) => settleReady({ ...paymentCtx(), installationId, at: new Date() }),
+});
 await worker.start();
 const access = createAccess({
   policy: config.accessPolicy,
@@ -55,25 +79,21 @@ const backups = tickets ? createBackupService(tickets.store) : null;
 const ops = createInstallationOps({
   run: (installation, options) => worker.runAdmin(installation, options),
 });
-const dueTimer = setInterval(() => { collectDue(jobs, config.dataDir).catch(() => {}); }, 15 * 60 * 1000);
+const dueTimer = setInterval(() => {
+  deliverDue({ jobs, charges, bus, dataDir: config.dataDir }).catch(() => {});
+}, 15 * 60 * 1000);
 dueTimer.unref();
-collectDue(jobs, config.dataDir).catch(() => {});
+deliverDue({ jobs, charges, bus, dataDir: config.dataDir }).catch(() => {});
 const renewTimer = setInterval(() => {
-  collectRenewals({
-    jobs,
-    bank: createTbank(config.tbank || {}),
-    ledger: createPaymentLedger(config.dataDir),
-    charges: createChargeState(config.dataDir),
-  }).catch(() => {});
+  collectRenewals({ jobs, bank, ledger, charges })
+    .then((rows) => deliverRenewals(rows, bus))
+    .catch(() => {});
 }, 15 * 60 * 1000);
 renewTimer.unref();
-collectRenewals({
-  jobs,
-  bank: createTbank(config.tbank || {}),
-  ledger: createPaymentLedger(config.dataDir),
-  charges: createChargeState(config.dataDir),
-}).catch(() => {});
-const ctx = { config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops, jobs };
+collectRenewals({ jobs, bank, ledger, charges })
+  .then((rows) => deliverRenewals(rows, bus))
+  .catch(() => {});
+const ctx = { config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops, jobs, grants, charges, ledger, contacts };
 const botApp = createInstallerBot(ctx);
 if (botApp) ctx.botHandleUpdate = botApp.handleUpdate;
 const supportBot = createSupportBot(ctx);
@@ -94,4 +114,18 @@ server.listen(config.port, '0.0.0.0', () => {
 const starts = [];
 if (botApp) starts.push(botApp.start());
 if (supportBot) starts.push(supportBot.start());
+if (config.crmBotToken && config.botMode === 'webhook') {
+  const crmUrl = `${config.baseUrl}/telegram/crm`;
+  const body = { url: crmUrl, allowed_updates: ['message'] };
+  if (config.crmWebhookSecret) body.secret_token = config.crmWebhookSecret;
+  starts.push(fetch(`https://api.telegram.org/bot${config.crmBotToken}/setWebhook`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  }).then((response) => {
+    console.log(`[crm-bot] webhook → ${crmUrl} ${response.ok ? 'ok' : 'failed'}`);
+  }).catch(() => {
+    console.log(`[crm-bot] webhook → ${crmUrl} failed`);
+  }));
+}
 if (starts.length) await Promise.all(starts);

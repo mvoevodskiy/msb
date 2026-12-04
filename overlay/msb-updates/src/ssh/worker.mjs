@@ -23,7 +23,7 @@ import { createSshRunner } from './remote.mjs';
 import { vmSize } from '../jobs/limits.mjs';
 import { driveJobs } from '../jobs/drive.mjs';
 
-export function createSshWorker({ config, intents, clients = null, secretBox = null, jobs = null }) {
+export function createSshWorker({ config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null }) {
   let runner = null;
   let busy = false;
   let pubKey = '';
@@ -570,6 +570,9 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     }
     await intents.setStatus(intent.id, 'done', { error: null, host: intent.host });
     await intents.appendLog(intent.id, `msb-bot@default active @ ${intent.host}`);
+    if (onBotReady && intent.installation_id) {
+      try { await onBotReady(intent.installation_id); } catch { /* срок включит следующий проход */ }
+    }
   }
 
   async function setBotToken(installationId, botToken) {

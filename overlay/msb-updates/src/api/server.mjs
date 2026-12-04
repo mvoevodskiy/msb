@@ -10,6 +10,7 @@ import { normalizeBackupReport, publicBackup } from '../portal/backups.mjs';
 import { handleJobs } from '../jobs/http.mjs';
 import { handleInstaller } from '../installer/http.mjs';
 import { handlePayments } from '../payments/http.mjs';
+import { acceptCrmUpdate } from '../notify/bind.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '../../web/public');
@@ -58,6 +59,16 @@ export function createServer(ctx) {
         }
         const body = await readJsonBody(req);
         if (ctx.botHandleUpdate) await ctx.botHandleUpdate(body);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (req.method === 'POST' && pathname === '/telegram/crm') {
+        if (config.crmWebhookSecret) {
+          const got = req.headers['x-telegram-bot-api-secret-token'];
+          if (got !== config.crmWebhookSecret) return sendJson(res, 401, { error: 'bad webhook secret' });
+        }
+        const body = await readJsonBody(req);
+        if (ctx.contacts) await acceptCrmUpdate({ token: config.crmBotToken, contacts: ctx.contacts, update: body });
         return sendJson(res, 200, { ok: true });
       }
 
