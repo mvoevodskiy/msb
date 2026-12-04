@@ -389,6 +389,8 @@
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || 'Заявку не удалось создать.');
         sessionStorage.setItem('aide-order', result.installationId);
+        const botLink = document.getElementById('crm-bot');
+        if (botLink && result.installationId) botLink.href = 'https://t.me/aide_assistantbot?start=' + encodeURIComponent(result.installationId);
         if (result.paymentUrl) {
           location.href = result.paymentUrl;
           return;
@@ -404,6 +406,8 @@
   const syncBox = $('#pay-sync');
   if (syncBox) {
     const orderId = new URLSearchParams(location.search).get('id') || sessionStorage.getItem('aide-order') || '';
+    const botLink = document.getElementById('crm-bot');
+    if (botLink && orderId) botLink.href = 'https://t.me/aide_assistantbot?start=' + encodeURIComponent(orderId);
     const retry = $('#pay-retry');
     if (retry && orderId) retry.href = '/checkout?plan=' + plan;
     if (!orderId) {

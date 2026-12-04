@@ -34,11 +34,12 @@
 <label>Контакт для чека и поддержки<input name="contact" required maxlength="200" placeholder="Почта или Telegram"></label>
 <label class="cx-check"><input type="checkbox" name="offer" required> Принимаю <a href="/offer">оферту</a> редакции 28 ноября 2026</label>
 <label class="cx-check"><input type="checkbox" name="privacy" required> Принимаю <a href="/privacy">политику</a> и <a href="/consent">согласие</a></label>
-<label class="cx-check"><input type="checkbox" name="subscription" required> Соглашаюсь на подписку: <span data-cx-plan-price>6 000 ₽</span> каждый месяц. Списание повторяется, пока я не отменю его до даты следующего платежа.</label>
+<label class="cx-check"><input type="checkbox" name="subscription"> Согласен на ежемесячное списание: <span data-cx-plan-price>6 000 ₽</span> каждый месяц. Без этой отметки оплата разовая, карта не сохраняется.</label>
 <p class="cx-small">Возврат и отмена подписки: <a href="/refund">форма обращения</a> или <a href="https://t.me/aide_assistantbot">@aide_assistantbot</a>.</p>
 <button class="cx-button cx-accent" type="submit">Создать заявку и перейти к оплате</button>
 </form>
 <p class="cx-status" id="pay-status" role="status"></p>
+<p class="cx-small"><a id="crm-bot" href="https://t.me/aide_assistantbot">Открыть бота и привязать заявку</a></p>
 <a class="cx-text-button" href="/#pricing">← Вернуться к тарифам</a>
 </div>
 <aside class="cx-ticket">

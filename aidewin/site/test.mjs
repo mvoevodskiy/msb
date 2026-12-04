@@ -30,8 +30,12 @@ test('pages come from the yaml and the cookie notice links the drafts', async ()
     assert.match(html, /не является офертой/);
   const checkout = await (await fetch(base + '/checkout')).text();
   assert.match(checkout, /name="subscription"/);
+  assert.equal(checkout.includes('name="subscription" required'), false);
   assert.equal(checkout.includes('name="subscription" checked'), false);
   assert.match(checkout, /каждый месяц/);
+  assert.match(checkout, /id="crm-bot" href="https:\/\/t\.me\/aide_assistantbot"/);
+  const success = await (await fetch(base + '/success')).text();
+  assert.match(success, /id="crm-bot" href="https:\/\/t\.me\/aide_assistantbot"/);
   const refund = await (await fetch(base + '/refund')).text();
   assert.match(refund, /id="refund-form"/);
   assert.match(refund, /Отменить подписку/);
