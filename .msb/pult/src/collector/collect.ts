@@ -22,6 +22,7 @@ import { buildTimerTask } from './sources/timers.ts';
 import { GitCache } from './sources/git.ts';
 import { buildProject, toAsk } from './sources/projects.ts';
 import { apifyBalance, DeepgramBalance, proxyapiBalance } from './sources/balances.ts';
+import { httpHealth } from './sources/http.ts';
 
 export interface CollectorOptions {
   procRoot?: string;
@@ -115,7 +116,7 @@ export class Collector {
       return r.state;
     }, null);
     const unitNames = [
-      ...cfg.bots.map(b => b.unit), ...cfg.services.map(s => s.unit), ...cfg.platformUnits,
+      ...cfg.bots.map(b => b.unit), ...cfg.services.map(s => s.unit).filter((u): u is string => !!u), ...cfg.platformUnits,
       ...cfg.timers.flatMap(t => [t.timer, t.service]),
     ];
     const unitsP = problems.guardAsync('systemd', () => showUnits(this.exec, unitNames), new Map<string, Props>());
@@ -207,11 +208,39 @@ export class Collector {
     }
     const tasks = sortTasks(all.map(t => t.task));
 
-    // ---- службы и платформа ----
+    // ---- службы и платформа (systemd и/или HTTP) ----
     const serviceStatus: ServiceStatus[] = [];
     const services: Service[] = [];
-    for (const s of cfg.services) {
-      const h = unitHealth(units.get(s.unit), this.cgroupRoot, nowMs);
+    const httpResults = await Promise.all(
+      cfg.services.map(async s => {
+        if (!s.http) return null;
+        return httpHealth({
+          url: s.http.url,
+          expectStatus: s.http.expectStatus,
+          timeoutMs: s.http.timeoutMs,
+        });
+      }),
+    );
+    for (let i = 0; i < cfg.services.length; i++) {
+      const s = cfg.services[i]!;
+      const http = httpResults[i];
+      if (http) {
+        serviceStatus.push({ id: s.id, name: s.name, optional: s.optional, loaded: http.loaded, state: http.state, since: http.since });
+        if (!http.loaded && s.optional) continue;
+        services.push({
+          id: s.id,
+          name: s.name,
+          project: s.project,
+          heavy: false,
+          state: http.state,
+          since: http.since,
+          restarts: http.restarts,
+          memMb: http.memMb,
+          cpuCores: http.cpuCores,
+        });
+        continue;
+      }
+      const h = unitHealth(units.get(s.unit!), this.cgroupRoot, nowMs);
       serviceStatus.push({ id: s.id, name: s.name, optional: s.optional, loaded: h.loaded, state: h.state, since: h.since });
       if (!h.loaded && s.optional) continue;
       const heavy = (h.memMb !== null && h.memMb > cfg.thresholds.heavyServiceMemMb) || (h.cpuCores !== null && h.cpuCores > cfg.thresholds.heavyServiceCores);

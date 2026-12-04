@@ -202,7 +202,8 @@ test('проекты, вопросы, подписка, остатки, ближ
 test('что требует внимания: по важности, со ссылками', async () => {
   const s = await snapshot();
   const dev = s.tasks[0].id;
-  assert.deepEqual(s.attention.map(a => [a.key, a.level, a.text]), [
+  // server:disk зависит от заполнения раздела хоста под фикстурой — из сравнения убираем.
+  assert.deepEqual(s.attention.filter(a => a.key !== 'server:disk').map(a => [a.key, a.level, a.text]), [
     ['bot:gamma:down', 'crit', 'Бот «Гамма» не работает (состояние: failed)'],
     ['service:down:down', 'crit', 'Служба «Почта» не работает (состояние: failed)'],
     [`task:${dev}:error`, 'crit', '«Разработка демо» последний ход закончился ошибкой: упал на шаге 2: нет файла …'],
@@ -283,4 +284,25 @@ test('процессор: второй тик считает по разнице
   const second = await c.collect();
   assert.equal(second.server.cpuPct, 0);
   assert.equal(second.balances.find(b => b.id === 'deepgram')?.value, '$199,90', 'из памяти процесса');
+});
+
+test('служба с http: снимок по URL, без systemd-юнита', async () => {
+  const prev = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('ok', { status: 200 })) as typeof fetch;
+  try {
+    const cfg = fixtureConfig({
+      services: [
+        { id: 'remote', name: 'Сайт на другом сервере', http: { url: 'https://example.com/health', expectStatus: 200, timeoutMs: 1000 }, project: 'Демо' },
+      ],
+    });
+    const s = await collector(fakeExec(), cfg).collect();
+    const remote = s.services.find(x => x.id === 'remote');
+    assert.ok(remote);
+    assert.equal(remote.state, 'active');
+    assert.equal(remote.memMb, null);
+    assert.equal(remote.heavy, false);
+    assert.ok(!s.attention.some(a => a.key.startsWith('service:remote')));
+  } finally {
+    globalThis.fetch = prev;
+  }
 });

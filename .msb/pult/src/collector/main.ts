@@ -12,6 +12,7 @@ import { execCmd, firstLine, readJsonFile, scrub } from './util.ts';
 import { readServer } from './sources/system.ts';
 import { journalRuns, showUnits, unitHealth } from './sources/systemd.ts';
 import { readBotData } from './sources/journal.ts';
+import { httpHealth } from './sources/http.ts';
 import { apifyBalance, DeepgramBalance, proxyapiBalance } from './sources/balances.ts';
 import { Problems } from './util.ts';
 import { IngestWatch } from './watch.ts';
@@ -203,8 +204,8 @@ async function check(asJson: boolean, env: NodeJS.ProcessEnv): Promise<number> {
 
     const units = await (async () => {
       try {
-        const u = await showUnits(execCmd, [...c.bots.map(b => b.unit), ...c.services.map(s => s.unit), ...c.platformUnits, ...c.timers.flatMap(t => [t.timer, t.service])]);
-        const missing = c.services.filter(s => !unitHealth(u.get(s.unit), '/sys/fs/cgroup', Date.now()).loaded).map(s => `«${s.name}»${s.optional ? ' (необязательная)' : ''}`);
+        const u = await showUnits(execCmd, [...c.bots.map(b => b.unit), ...c.services.map(s => s.unit).filter((x): x is string => !!x), ...c.platformUnits, ...c.timers.flatMap(t => [t.timer, t.service])]);
+        const missing = c.services.filter(s => s.unit && !unitHealth(u.get(s.unit), '/sys/fs/cgroup', Date.now()).loaded).map(s => `«${s.name}»${s.optional ? ' (необязательная)' : ''}`);
         add(true, 'systemd', `юнитов ${u.size}${missing.length ? `; не установлены: ${missing.join(', ')}` : ''}`);
         return u;
       } catch (e) {
@@ -212,6 +213,18 @@ async function check(asJson: boolean, env: NodeJS.ProcessEnv): Promise<number> {
         return null;
       }
     })();
+
+    for (const s of c.services.filter(x => x.http)) {
+      await attempt(`HTTP «${s.name}»`, async () => {
+        const h = await httpHealth({
+          url: s.http!.url,
+          expectStatus: s.http!.expectStatus,
+          timeoutMs: s.http!.timeoutMs,
+        });
+        if (h.state !== 'active') throw new Error(h.detail);
+        return h.detail;
+      });
+    }
 
     for (const b of c.bots) {
       await attempt(`бот «${b.name}»`, () => {

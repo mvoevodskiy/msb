@@ -38,10 +38,34 @@ test('сток-конфиг MSB проходит проверку', () => {
   assert.ok(c.bots.some(b => b.id === 'default' && b.unit === 'msb-bot@default.service'));
   assert.equal(c.services.find(s => s.id === 'pult-web')?.optional, true);
   assert.equal(c.services.find(s => s.id === 'nginx')?.optional, true);
+  assert.ok(c.services.every(s => s.unit && s.http === null), 'сток — только systemd, без http');
   assert.deepEqual(c.timers, []);
   assert.deepEqual(c.taskRules, []);
   assert.ok(c.platformUnits.every(u => u.startsWith('msb-')), 'платформенные юниты MSB');
   assert.equal(c.balances.proxyapi, null);
+});
+
+test('служба: unit или http; http проверяется', () => {
+  const d = base();
+  d.services.push({
+    id: 'remote-site',
+    name: 'Сайт',
+    http: { url: 'https://example.com/', expectStatus: 200, timeoutMs: 3000 },
+    project: 'x',
+  });
+  const c = validateConfig(d);
+  const remote = c.services.find(s => s.id === 'remote-site');
+  assert.equal(remote?.unit, null);
+  assert.equal(remote?.http?.url, 'https://example.com/');
+  assert.equal(remote?.http?.expectStatus, 200);
+
+  const bad = base();
+  bad.services.push({ id: 'empty', name: 'Пусто', project: null });
+  assert.ok(problems(bad).some(x => /нужен unit или http/.test(x)));
+
+  const badUrl = base();
+  badUrl.services.push({ id: 'bad', name: 'Плохой', http: { url: 'ftp://x' }, project: null });
+  assert.ok(problems(badUrl).some(x => /http\.url/.test(x)));
 });
 
 test('discoverExtraBots: каталог без записи в конфиге → карточка бота', () => {

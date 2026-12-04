@@ -53,10 +53,21 @@ export interface BotConfig {
   projects: string[];
 }
 
+export interface HttpCheckConfig {
+  url: string;
+  /** Ожидаемый HTTP-статус; по умолчанию 200. */
+  expectStatus: number;
+  /** Таймаут запроса, мс; по умолчанию 5000. */
+  timeoutMs: number;
+}
+
 export interface ServiceConfig {
   id: string;
   name: string;
-  unit: string;
+  /** Юнит systemd на этом сервере; null — только HTTP-проверка. */
+  unit: string | null;
+  /** HTTP-проверка (сайт/сервис на другой машине); null — только systemd. */
+  http: HttpCheckConfig | null;
   project: string | null;
   /** Необязательная: не тревожить, если не установлена; в снимке — только если юнит существует. */
   optional: boolean;
@@ -253,7 +264,30 @@ export function validateConfig(data: unknown, source = 'pult.config.json'): Pult
 
   const services: ServiceConfig[] = c.items(data, 'services', '').map(([s, at]) => {
     if (s.optional !== undefined && typeof s.optional !== 'boolean') c.fail(`${at}optional`, 'должно быть true или false');
-    return { id: c.str(s, 'id', at), name: c.str(s, 'name', at), unit: c.unit(s, 'unit', at), project: c.strOrNull(s, 'project', at), optional: s.optional === true };
+    const hasUnit = s.unit !== undefined && s.unit !== null && s.unit !== '';
+    const hasHttp = s.http !== undefined && s.http !== null;
+    if (!hasUnit && !hasHttp) c.fail(`${at}check`, 'нужен unit или http');
+    let http: HttpCheckConfig | null = null;
+    if (hasHttp) {
+      if (!isObj(s.http)) {
+        c.fail(`${at}http`, 'должно быть объектом');
+      } else {
+        const url = c.str(s.http, 'url', `${at}http.`);
+        if (url) {
+          try {
+            const u = new URL(url);
+            if (u.protocol !== 'http:' && u.protocol !== 'https:') c.fail(`${at}http.url`, 'нужен адрес http:// или https://');
+          } catch {
+            c.fail(`${at}http.url`, `не похоже на URL: «${url}»`);
+          }
+        }
+        const expectStatus = s.http.expectStatus === undefined ? 200 : c.num(s.http, 'expectStatus', `${at}http.`, 100, 599);
+        const timeoutMs = s.http.timeoutMs === undefined ? 5000 : c.num(s.http, 'timeoutMs', `${at}http.`, 100, 60_000);
+        http = { url, expectStatus, timeoutMs };
+      }
+    }
+    const unit = hasUnit ? c.unit(s, 'unit', at) : null;
+    return { id: c.str(s, 'id', at), name: c.str(s, 'name', at), unit, http, project: c.strOrNull(s, 'project', at), optional: s.optional === true };
   });
   c.unique(services.map(s => s.id), 'services', 'id');
 
