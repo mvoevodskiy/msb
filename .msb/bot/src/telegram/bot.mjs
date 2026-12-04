@@ -25,7 +25,9 @@ import { randomUUID } from 'node:crypto';
  * [checks](../../tests/legacy-timer-dispatch.test.mjs) cover the queue, failed promotion and late status.
  * Final [reminder](./reminder-markers.mjs) and [owner pause](./pause-markers.mjs), then installation markers.
  * Private topics, when `privateTopicPilot` is set, map one dialogue topic to one session.
- * General is «Управление» ([topic menu](./topic-menu.mjs)); checks: [topic sessions](../../tests/topic-sessions.test.mjs).
+ * General is «Управление»; misplaced ingress is parked and routed by buttons
+ * ([topic menu](./topic-menu.mjs), [lobby park](./topic-route.mjs)).
+ * Checks: [topic sessions](../../tests/topic-sessions.test.mjs).
  * Model skill markers → [processor](../skills/response-markers.mjs) before plan/delivery/history, never UI metadata.
  * Prepared skills views/chunks → [view delivery](./view-delivery.mjs), context reply retained.
  * Skills command read options/OC loading → [read presentation](./skills-read.mjs), native OC reader is injectable.
@@ -316,7 +318,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     if (/^\/start(?:@[\w_]+)?(?:\s|$)/.test(ctx.message?.text || '')) pending.delete(ctx.chat?.id);
     return next();
   });
-  bot.use(topicMiddleware(bot.api, pending));
+  const topicHooks = { admit: null };
+  bot.use(topicMiddleware(bot.api, pending, topicHooks));
 
   bot.command('start', async (ctx) => {
     const state = await updateState((s, { exists }) => {
@@ -1203,6 +1206,79 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
     inbox.push(build(false));
   }
+
+  // Lobby routing reuses the same admit paths after the owner picks a topic.
+  topicHooks.admit = async (ctx) => {
+    if (stopping || !ctx?.message) return;
+    if (ctx.message.voice) {
+      await acceptVoice(ctx);
+      return;
+    }
+    if (voiceNoteFile(ctx.message)?.kind === 'file' && (isForwarded(ctx.message) || inbox.isCollecting(ctx))) {
+      await acceptVoice(ctx);
+      return;
+    }
+    const photos = ctx.message.photo;
+    if (photos?.length) {
+      const best = photos[photos.length - 1];
+      await acceptAttachment(ctx, 'photo', (album) => album
+        ? { ctx, photos: [{ fileId: best.file_id, fileSize: best.file_size }], caption: ctx.message.caption }
+        : { ctx, text: '', attachment: 'photo' });
+      return;
+    }
+    const video = ctx.message.video || ctx.message.video_note;
+    if (video) {
+      await acceptAttachment(ctx, 'video', (album) => album
+        ? {
+          ctx,
+          videos: [{
+            fileId: video.file_id,
+            fileSize: video.file_size,
+            duration: video.duration || 0,
+            isNote: Boolean(ctx.message.video_note),
+          }],
+          caption: ctx.message.caption,
+        }
+        : { ctx, text: '', attachment: 'video' });
+      return;
+    }
+    if (ctx.message.animation) {
+      await acceptAttachment(ctx, 'animation', () => ({ ctx, text: '', attachment: 'animation' }));
+      return;
+    }
+    if (ctx.message.document) {
+      const doc = ctx.message.document;
+      await acceptAttachment(ctx, 'document', (album) => album
+        ? {
+          ctx,
+          docs: [{
+            fileId: doc.file_id,
+            fileName: doc.file_name || 'document',
+            fileSize: doc.file_size || 0,
+            mimeType: doc.mime_type || '',
+          }],
+          caption: ctx.message.caption,
+        }
+        : { ctx, text: '', attachment: 'document' });
+      return;
+    }
+    if (ctx.message.sticker) {
+      await acceptAttachment(ctx, 'sticker', () => ({ ctx, text: '', attachment: 'sticker' }));
+      return;
+    }
+    if (ctx.message.audio) {
+      await acceptAttachment(ctx, 'audio', () => ({ ctx, text: '', attachment: 'audio' }));
+      return;
+    }
+    const text = ctx.message.text || ctx.message.caption || '';
+    if (!text && !isForwarded(ctx.message)) return;
+    const { state } = await loadState();
+    if (isSetupMode(state)) {
+      await ctx.reply('Сначала подключи AI: /start');
+      return;
+    }
+    inbox.push({ ctx, text, voice: false });
+  };
 
   bot.on('message:photo', async ctx => {
     const photos = ctx.message?.photo;

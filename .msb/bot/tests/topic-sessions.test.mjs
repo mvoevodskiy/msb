@@ -13,10 +13,14 @@ import { applySessionResult } from '../src/agent/session-result.mjs';
 import { loadState, NO_STATE_WRITE, saveState, updateState } from '../src/state.mjs';
 import {
   bindTopicPending, clearTopicSession, compactDecision, commandOf, isManagementCommand,
-  openTopicsPage, prepareFirstTopicSetup, reserveTopicCreate, sessionTopicName, topicForSession, withTopicSession,
+  openTopicsPage, prepareFirstTopicSetup, rankTopicsByActivity, reserveTopicCreate, routeTopicPicks,
+  sessionTopicName, topicForSession, touchTopicActivity, withTopicSession,
 } from '../src/sessions/topic.mjs';
 import { canResumeTopic } from '../src/sessions/topic-scope.mjs';
 import { nativeSessionPresent, readTopicTranscriptTail, appendTopicTranscript, transcriptPath } from '../src/telegram/topic-native.mjs';
+import {
+  openRouteCard, resetGeneralParks, ROUTE_CARD_TEXT, ROUTE_FORM_HINT,
+} from '../src/telegram/topic-route.mjs';
 import { createBot } from '../src/telegram/bot.mjs';
 import { createInbox } from '../src/telegram/inbox.mjs';
 import { fixture } from './helpers/menu-fixture.mjs';
@@ -92,7 +96,7 @@ for (const { botId, input, ready, threadId, first } of newTaskCases) test(`priva
   ]);
   if (threadId) {
     await send('Другой раздел');
-    assert.match(calls.at(-1)[1].text, /Это управление/);
+    assert.equal(calls.at(-1)[1].text, ROUTE_FORM_HINT);
   }
   await send('Две\nстроки', threadId);
   assert.equal(calls.at(-1)[1].text, 'Отправь название одной строкой длиной от 1 до 128 символов.');
@@ -633,6 +637,77 @@ test('an empty topic is listed before anyone writes in it', () => {
   const page = openTopicsPage(profile, 0);
   assert.equal(page.total, 2);
   assert.deepEqual(page.rows.map(row => row.name), ['Пустая', 'Живая']);
+});
+
+test('route picks put the freshest topic first and fill five slots', () => {
+  const profile = { topics: {
+    11: { name: 'A', lastActiveAt: 10 },
+    12: { name: 'B', lastActiveAt: 50 },
+    13: { name: 'C', lastActiveAt: 40 },
+    14: { name: 'D', lastActiveAt: 30 },
+    15: { name: 'E', lastActiveAt: 20 },
+    16: { name: 'F', lastActiveAt: 5 },
+  } };
+  assert.deepEqual(rankTopicsByActivity(profile).map(row => row.name), ['B', 'C', 'D', 'E', 'A', 'F']);
+  const { picks, total } = routeTopicPicks(profile, 5);
+  assert.equal(total, 6);
+  assert.deepEqual(picks.map(row => row.name), ['B', 'C', 'D', 'E', 'A']);
+  const card = openRouteCard(profile);
+  assert.equal(card.text, ROUTE_CARD_TEXT);
+  assert.deepEqual(card.keyboard.inline_keyboard, [
+    [{ text: 'B', callback_data: 'topicroute:12' }],
+    [{ text: 'C', callback_data: 'topicroute:13' }, { text: 'D', callback_data: 'topicroute:14' }],
+    [{ text: 'E', callback_data: 'topicroute:15' }, { text: 'A', callback_data: 'topicroute:11' }],
+    [
+      { text: 'Другие темы', callback_data: 'topics:route-more' },
+      { text: 'Новая тема', callback_data: 'menu:newtask' },
+    ],
+  ]);
+  const state = { privateTopics: { topics: { 7: { name: 'Живая' } } } };
+  assert.equal(touchTopicActivity(state, 7, 123), true);
+  assert.equal(state.privateTopics.topics[7].lastActiveAt, 123);
+});
+
+test('private topics: General ingress parks and routes into the chosen topic', async t => {
+  resetGeneralParks();
+  t.after(() => resetGeneralParks());
+  const turns = [];
+  const f = await fixture(t, async ({ prompt, telegramTopic }) => {
+    turns.push({ prompt, threadId: telegramTopic?.threadId });
+    return { ok: true, text: 'routed fixture' };
+  });
+  await saveState({
+    engine: 'cc',
+    extAuthBypass: 'codex',
+    privateTopicPilot: true,
+    ccSessionId: codex,
+    privateTopics: {
+      ready: true,
+      chatId: 42,
+      username: 'fixture_bot',
+      topics: {
+        17: { name: 'Сергей', providerId: 'codex', sessionId: codex, lastActiveAt: 200 },
+        18: { name: 'Женя', providerId: 'codex', sessionId: otherCodex, lastActiveAt: 100 },
+        19: { name: 'Макс', providerId: 'codex', sessionId: thirdCodex, lastActiveAt: 50 },
+      },
+    },
+  });
+  const chat = { id: 42, type: 'private' };
+  const from = { id: 42 };
+  let id = 300;
+  await f.bot.handleUpdate({ message: { text: 'из списка', chat, from, message_id: ++id } });
+  assert.equal(f.messages.at(-1), ROUTE_CARD_TEXT);
+  assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard[0],
+    [{ text: 'Сергей', callback_data: 'topicroute:17' }]);
+  assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard.at(-1),
+    [{ text: 'Новая тема', callback_data: 'menu:newtask' }]);
+  await f.bot.handleUpdate({
+    callback_query: { id: 'route', data: 'topicroute:18', from, message: { chat, from, message_id: ++id } },
+  });
+  await until(() => turns.length === 1);
+  await until(() => f.messages.some(text => text.includes('Отправлено в «Женя»')));
+  assert.deepEqual(turns[0], { prompt: 'из списка', threadId: 18 });
+  assert.equal((await loadState()).state.privateTopics.topics[18].lastActiveAt > 100, true);
 });
 
 test('a queued compact is not merged into the dialogue', async () => {

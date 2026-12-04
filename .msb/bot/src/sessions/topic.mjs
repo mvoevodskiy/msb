@@ -1,8 +1,9 @@
 /**
  * Private-topic registry: the registered Telegram chat and thread select a CLI session.
  * After the first topic is bound, General (thread 1) is the control view.
+ * lastActiveAt ranks lobby route picks; [Telegram menu](../telegram/topic-menu.mjs)
+ * and [lobby park](../telegram/topic-route.mjs) consume those picks.
  * [Turn save](../agent/session-result.mjs) writes the native id back here.
- * [Telegram menu](../telegram/topic-menu.mjs) creates topics and moves settings.
  * [State](../state.mjs) reads older bindings into this registry's row format.
  * [Checks](../../tests/topic-sessions.test.mjs).
  */
@@ -225,6 +226,30 @@ export function openTopicRows(profile) {
     .map(([id, row]) => ({ threadId: Number(id), name: row?.name || '' }))
     .filter(row => Number.isSafeInteger(row.threadId) && row.threadId > 1 && typeof row.name === 'string' && row.name)
     .sort((a, b) => a.threadId - b.threadId);
+}
+
+/** Newest inbound/outbound activity first; missing stamps fall back to newer thread ids. */
+export function rankTopicsByActivity(profile) {
+  const topics = profile?.topics || {};
+  return openTopicRows(profile).sort((a, b) => {
+    const left = Number(topics[a.threadId]?.lastActiveAt) || 0;
+    const right = Number(topics[b.threadId]?.lastActiveAt) || 0;
+    if (right !== left) return right - left;
+    return b.threadId - a.threadId;
+  });
+}
+
+export function routeTopicPicks(profile, limit = 5) {
+  const size = Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : 5;
+  const ranked = rankTopicsByActivity(profile);
+  return { picks: ranked.slice(0, size), total: ranked.length, ranked };
+}
+
+export function touchTopicActivity(state, threadId, at = Date.now()) {
+  const row = topicRow(state, threadId);
+  if (!row || !Number.isSafeInteger(threadId) || threadId <= 1 || !Number.isFinite(at)) return false;
+  row.lastActiveAt = at;
+  return true;
 }
 
 export function openTopicsPage(profile, page = 0, focusThreadId) {

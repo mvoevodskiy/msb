@@ -45,7 +45,7 @@ export async function askTopicName(ctx, pending, state, threadId) {
   });
 }
 
-export async function consumeTopicName(api, ctx, pending, threadId) {
+export async function consumeTopicName(api, ctx, pending, threadId, { afterCreate } = {}) {
   const text = ctx.message?.text;
   const chatId = ctx.chat.id;
   if (!text || pending.get(chatId) !== TOPIC_NAME_INPUT) return false;
@@ -91,6 +91,7 @@ export async function consumeTopicName(api, ctx, pending, threadId) {
     await ctx.reply(topicCreateError(error), options);
     return true;
   }
+  if (typeof afterCreate === 'function' && await afterCreate(thread)) return true;
   await replyTopicList(ctx, READY, options, thread);
   return true;
 }
