@@ -16,6 +16,7 @@ const password = 'Portal-test-password!';
 async function portalMock() {
   const subs = new Map();
   const jobs = [];
+  const grants = [];
   const actions = [];
   const server = http.createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer portal-test-token') {
@@ -48,6 +49,13 @@ async function portalMock() {
       }));
       return;
     }
+    if (req.method === 'POST' && url.pathname === '/v1/jobs/grants') {
+      grants.push(body);
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+        status: 'waiting', tariffId: '', periodEnd: '',
+      }));
+      return;
+    }
     if (req.method === 'POST' && url.pathname === '/v1/payments/tbank/init') {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         paymentUrl: 'https://pay.example/sandbox', sandbox: true, paymentId: '1', orderId: 'p1',
@@ -67,6 +75,7 @@ async function portalMock() {
   return {
     server,
     jobs,
+    grants,
     actions,
     url: `http://127.0.0.1:${server.address().port}`,
   };
@@ -127,13 +136,19 @@ test('a manual tariff uses the same job and does not store a card', async (t) =>
   const { call, portal } = await fixture(t);
   const refused = await call('/api/portal/installations', { method: 'POST', body: JSON.stringify({ name: 'Анна', tariffId: 'full', pan: '4111' }) });
   assert.equal(refused.status, 400);
-  const opened = await call('/api/portal/installations', { method: 'POST', body: JSON.stringify({ name: 'Анна', tariffId: 'full' }) });
+  const opened = await call('/api/portal/installations', { method: 'POST', body: JSON.stringify({ name: 'Анна' }) });
   assert.equal(opened.status, 201);
   const created = await opened.json();
-  assert.equal(created.tariffId, 'full');
+  assert.equal(created.tariffId, '');
   assert.equal(created.cardPayment, false);
-  assert.equal(portal.jobs[0].type, 'tariff_activate');
-  assert.equal(portal.jobs[0].source, 'manual');
+  assert.equal(portal.jobs.length, 0);
+  const tariff = await call(`/api/portal/installations/${created.installationId}/tariff`, {
+    method: 'POST', body: JSON.stringify({ tariffId: 'full', term: 'month', pay: false }),
+  });
+  assert.equal(tariff.status, 200);
+  assert.equal((await tariff.json()).status, 'waiting');
+  assert.equal(portal.grants[0].tariff_id, 'full');
+  assert.equal(portal.grants[0].pay, false);
   const desk = await (await call('/api/portal')).json();
   assert.equal(desk.installations[0].tariffId, 'full');
   assert.equal(desk.journal[0].cardPayment, 0);

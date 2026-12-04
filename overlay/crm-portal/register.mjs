@@ -17,8 +17,14 @@ export async function register(app, ctx) {
   app.get('/api/portal/access-script', auth, async (req, res) => {
     res.json(await portalDesk.accessScript(req.query.user));
   });
+  app.post('/api/portal/customers', auth, (req, res) => {
+    res.status(201).json(portalDesk.openCustomer({ ...req.body, actor: req.user.name }));
+  });
   app.post('/api/portal/installations', auth, async (req, res) => {
     res.status(201).json(await portalDesk.openInstallation({ ...req.body, actor: req.user.name }));
+  });
+  app.post('/api/portal/installations/:id/tariff', auth, async (req, res) => {
+    res.json(await portalDesk.startTariff({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
   app.post('/api/portal/servers', auth, async (req, res) => {
     res.status(201).json(await portalDesk.openServer({ ...req.body, actor: req.user.name }));
@@ -33,7 +39,10 @@ export async function register(app, ctx) {
     res.json(await portalDesk.syncPayment({ installationId: req.params.id, actor: req.user.name }));
   });
   app.post('/api/portal/installations/:id/refund', auth, async (req, res) => {
-    res.json(await portalDesk.refundPayment({ installationId: req.params.id, actor: req.user.name }));
+    res.json(await portalDesk.refundPayment({ ...req.body, installationId: req.params.id, actor: req.user.name }));
+  });
+  app.post('/api/portal/installations/:id/unbind', auth, async (req, res) => {
+    res.json(await portalDesk.unbindCard({ installationId: req.params.id, actor: req.user.name }));
   });
   app.post('/api/portal/installations/:id/actions', auth, async (req, res) => {
     res.json(await portalDesk.act({ ...req.body, installationId: req.params.id, actor: req.user.name }));

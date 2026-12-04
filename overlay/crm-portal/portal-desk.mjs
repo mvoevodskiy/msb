@@ -41,8 +41,21 @@ const TEXT = {
   tbank_ca: 'На сервере нет российского корневого сертификата для Т-Банка.',
   tbank_unreachable: 'Т-Банк сейчас не отвечает.',
   unknown_tariff: 'Неизвестный тариф.',
+  zero_months: 'Срок короче половины месяца. Запустите без оплаты или выберите более длинный срок.',
+  past: 'Дата конца уже прошла.',
+  bad_date: 'Нужна дата конца срока.',
+  bad_amount: 'Сумма возврата — рубли, не больше двух знаков после запятой.',
+  amount_too_large: 'Сумма больше остатка этого платежа.',
+  nothing_to_refund: 'Подтверждённого платежа для возврата нет.',
   PORTAL_OFF: 'Сервис заданий не подключён.',
 };
+
+function kopecks(value) {
+  if (value == null || value === '') return null;
+  const text = String(value).trim().replace(',', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(text) || Number(text) <= 0) throw apiError(400, 'bad_amount', TEXT.bad_amount);
+  return Math.round(Number(text) * 100);
+}
 
 export function createPortalDesk({ db, config, fetchImpl }) {
   const portal = config.portalJobsUrl
@@ -96,40 +109,76 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         }
       }
       for (const row of installations) {
-        row.notices = notices.filter((item) => item.installation_id === row.id).map((item) => ({ kind: item.kind, mark: item.mark }));
+        row.notices = notices.filter((item) => item.installation_id === row.id).map((item) => ({
+          kind: item.kind,
+          mark: item.mark,
+          tariffId: item.tariff_id || '',
+          periodEnd: item.period_end || '',
+        }));
+        const changed = [...row.notices].reverse().find((item) => item.kind === 'subscription' && item.tariffId);
+        if (changed && row.customerId) {
+          row.tariffId = changed.tariffId;
+          row.periodEnd = changed.periodEnd;
+          db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=? WHERE id=?').run(changed.tariffId, changed.periodEnd, row.id);
+        }
       }
       return { customers, installations, journal: journalRows, paymentRequests, installerError };
     },
 
+    openCustomer(body) {
+      rejectCard(body);
+      const title = String(body.name || '').trim().slice(0, 120);
+      if (!title) throw apiError(400, 'BAD_NAME', 'Нужно имя клиента.');
+      const customer = db.prepare('INSERT INTO portal_customers(name, created_at) VALUES(?, ?)').run(title, now());
+      return { customerId: Number(customer.lastInsertRowid), name: title };
+    },
+
     async openInstallation(body) {
+      rejectCard(body);
+      const title = String(body.name || '').trim().slice(0, 120);
+      const customerId = Number(body.customerId);
+      let owner = Number.isInteger(customerId) && customerId > 0
+        ? db.prepare('SELECT id FROM portal_customers WHERE id=?').get(customerId)
+        : null;
+      if (!owner) {
+        if (!title) throw apiError(400, 'BAD_NAME', 'Нужно имя клиента.');
+        const customer = db.prepare('INSERT INTO portal_customers(name, created_at) VALUES(?, ?)').run(title, now());
+        owner = { id: Number(customer.lastInsertRowid) };
+      }
+      const installationId = `srv_${randomBytes(8).toString('hex')}`;
+      db.prepare('INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, created_at) VALUES(?, ?, ?, ?, ?, ?)').run(
+        installationId, owner.id, '', '', 'new', now(),
+      );
+      journal(installationId, 'installation', '', body.actor);
+      return { installationId, customerId: owner.id, tariffId: '', cardPayment: false };
+    },
+
+    async startTariff(body) {
       requirePortal();
       rejectCard(body);
-      const { name, tariffId, actor } = body;
-      const title = String(name || '').trim().slice(0, 120);
-      const tariff = String(tariffId || '');
-      if (!title) throw apiError(400, 'BAD_NAME', 'Нужно имя клиента.');
-      if (!TARIFFS.has(tariff)) throw apiError(400, 'BAD_TARIFF', 'Неизвестный тариф.');
-      const customer = db.prepare('INSERT INTO portal_customers(name, created_at) VALUES(?, ?)').run(title, now());
-      const installationId = `srv_${randomBytes(8).toString('hex')}`;
-      const periodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-      db.prepare('INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, created_at) VALUES(?, ?, ?, ?, ?, ?)').run(
-        installationId, customer.lastInsertRowid, '', '', 'queued', now(),
-      );
-      const posted = await portal.enqueue({
-        type: 'tariff_activate',
-        installation_id: installationId,
-        source: 'manual',
-        actor,
-        payload: { tariff_id: tariff, period_end: periodEnd },
-      });
-      const sub = await portal.subscription(installationId);
+      const id = String(body.installationId || '');
+      const tariffId = String(body.tariffId || '');
+      if (!TARIFFS.has(tariffId)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
+      const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      let result;
+      try {
+        result = await portal.grant({
+          installation_id: id,
+          tariff_id: tariffId,
+          term: body.term || 'month',
+          until: body.until || '',
+          pay: body.pay === true,
+        });
+      } catch (err) { fail(err); }
+      const tariff = result.tariffId || result.tariff_id || '';
+      const period = result.periodEnd || result.period_end || '';
+      const status = result.status === 'active' ? 'active' : result.status === 'awaiting_payment' ? 'awaiting_payment' : 'waiting';
       db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=?, status=? WHERE id=?').run(
-        sub.tariff_id || '', sub.period_end || '', sub.tariff_id ? 'active' : 'queued', installationId,
+        tariff || tariffId, period, status, id,
       );
-      db.prepare('INSERT INTO portal_journal(installation_id, job_type, job_id, actor, card_payment, created_at) VALUES(?, ?, ?, ?, 0, ?)').run(
-        installationId, posted.job.type, posted.job.id, actor, now(),
-      );
-      return { installationId, tariffId: sub.tariff_id || '', cardPayment: posted.job.card_payment };
+      journal(id, 'tariff_grant', '', body.actor);
+      return { status, paymentUrl: result.paymentUrl || '', tariffId: tariff, periodEnd: period, cardPayment: false };
     },
 
     askOtherPayment(body) {
@@ -169,24 +218,7 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         installationId, customer.lastInsertRowid, '', '', 'creating', now(),
       );
       journal(installationId, action, remote.intentId, body.actor);
-      let tariffId = '';
-      if (action !== 'migrate' && TARIFFS.has(String(body.tariffId || ''))) {
-        const periodEnd = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-        const posted = await portal.enqueue({
-          type: 'tariff_activate',
-          installation_id: installationId,
-          source: 'manual',
-          actor: body.actor,
-          payload: { tariff_id: body.tariffId, period_end: periodEnd },
-        });
-        const sub = await portal.subscription(installationId);
-        tariffId = sub.tariff_id || '';
-        db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=?, status=? WHERE id=?').run(
-          tariffId, sub.period_end || '', tariffId ? 'active' : 'creating', installationId,
-        );
-        journal(installationId, posted.job.type, posted.job.id, body.actor);
-      }
-      return { installationId, tariffId, intentId: remote.intentId || '' };
+      return { installationId, tariffId: '', intentId: remote.intentId || '' };
     },
 
     async syncPayment(body) {
@@ -211,7 +243,8 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', 'Установка не найдена.');
       let result;
-      try { result = await portal.refund({ installation_id: id }); }
+      const amount = kopecks(body.amount);
+      try { result = await portal.refund({ installation_id: id, amount }); }
       catch (err) { fail(err); }
       const sub = result.subscription || await portal.subscription(id);
       db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=?, status=? WHERE id=?').run(
@@ -219,6 +252,17 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       );
       journal(id, 'tbank_refund', '', body.actor);
       return { status: result.status || 'refunded', tariffId: sub?.tariff_id || '' };
+    },
+
+    async unbindCard(body) {
+      requirePortal();
+      const id = String(body.installationId || '');
+      const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', 'Установка не найдена.');
+      try { await portal.unbind({ installation_id: id }); }
+      catch (err) { fail(err); }
+      journal(id, 'card_unbind', '', body.actor);
+      return { forgotten: true };
     },
 
     async payment(body) {
@@ -301,9 +345,6 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       if (kind !== 'appeal' && (body.offerAccepted !== true || body.privacyAccepted !== true)) {
         throw apiError(400, 'CONSENT_REQUIRED', 'Нужны оферта и политика.');
       }
-      if (kind === 'payment' && body.subscriptionAccepted !== true) {
-        throw apiError(400, 'SUBSCRIPTION_REQUIRED', 'Нужно согласие на подписку.');
-      }
       if (kind === 'payment' && !TARIFFS.has(tariffId)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
       const customer = db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(name, now());
       const installationId = `site_${randomBytes(8).toString('hex')}`;
@@ -315,7 +356,11 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       const note = String(body.note || '').trim().slice(0, 500);
       const requestBody = [
         kind === 'business' ? 'Заявка с сайта, для бизнеса' : kind === 'appeal' ? 'Обращение: возврат или отмена подписки' : `Заявка на оплату тарифа ${tariffId}`,
-        kind === 'payment' ? 'Согласие на подписку: ежемесячное списание подтверждено плательщиком, чекбокс не был отмечен заранее.' : '',
+        kind === 'payment'
+          ? (body.subscriptionAccepted === true
+            ? 'Согласие на подписку: ежемесячное списание подтверждено плательщиком.'
+            : 'Подписка не выбрана: платёж разовый, карта не сохраняется.')
+          : '',
         `Контакт: ${contact}`,
         `Установка: ${installationId}`,
         note ? `Комментарий: ${note}` : '',
@@ -331,6 +376,10 @@ export function createPortalDesk({ db, config, fetchImpl }) {
           const link = await portal.pay({
             tariff_id: tariffId,
             installation_id: installationId,
+            recurrent: body.subscriptionAccepted === true,
+            defer: true,
+            days: 30,
+            contact: contact,
             success_url: config.sitePublicUrl ? `${config.sitePublicUrl}/success?id=${installationId}` : '',
             fail_url: config.sitePublicUrl ? `${config.sitePublicUrl}/error?id=${installationId}` : '',
           });

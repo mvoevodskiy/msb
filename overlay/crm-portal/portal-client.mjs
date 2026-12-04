@@ -29,7 +29,9 @@ export function createPortalClient({ baseUrl, token, fetchImpl = fetch }) {
     installer: (body) => call('/v1/install/actions', { method: 'POST', body: JSON.stringify(body) }),
     accessScript: (user) => call(`/v1/install/access-script?user=${encodeURIComponent(user || 'root')}`),
     pay: (body) => call('/v1/payments/tbank/init', { method: 'POST', body: JSON.stringify(body) }),
+    grant: (body) => call('/v1/jobs/grants', { method: 'POST', body: JSON.stringify(body) }),
     syncPayment: (body) => call('/v1/payments/tbank/sync', { method: 'POST', body: JSON.stringify(body) }),
     refund: (body) => call('/v1/payments/tbank/refund', { method: 'POST', body: JSON.stringify(body) }),
+    unbind: (body) => call('/v1/payments/tbank/unbind', { method: 'POST', body: JSON.stringify(body) }),
   };
 }

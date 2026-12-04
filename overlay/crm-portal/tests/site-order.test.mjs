@@ -17,6 +17,7 @@ const siteToken = 'site-intake-test-token';
 async function portalMock() {
   let confirmed = false;
   const calls = [];
+  const inits = [];
   const server = http.createServer(async (req, res) => {
     if (req.headers.authorization !== 'Bearer portal-test-token') {
       res.writeHead(401).end(JSON.stringify({ error: 'unauthorized' }));
@@ -28,6 +29,7 @@ async function portalMock() {
     const url = new URL(req.url, 'http://127.0.0.1');
     calls.push(url.pathname);
     if (req.method === 'POST' && url.pathname === '/v1/payments/tbank/init') {
+      inits.push(body);
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
         paymentUrl: 'https://pay.example/sandbox', sandbox: true, paymentId: '1', orderId: 'p1',
       }));
@@ -54,6 +56,7 @@ async function portalMock() {
   return {
     server,
     calls,
+    inits,
     confirm() { confirmed = true; },
     url: `http://127.0.0.1:${server.address().port}`,
   };
@@ -113,8 +116,11 @@ test('a site payment creates a CRM request before the bank confirms', async (t) 
   assert.equal(missing.status, 400);
   const noSub = await order({
     name: 'Анна', contact: 'anna@example.test', tariffId: 'full', offerAccepted: true, privacyAccepted: true,
+    subscriptionAccepted: false,
   });
-  assert.equal(noSub.status, 400);
+  assert.equal(noSub.status, 201);
+  assert.equal(portal.inits[0].recurrent, false);
+  assert.equal(portal.inits[0].defer, true);
   const opened = await order({
     name: 'Анна', contact: 'anna@example.test', tariffId: 'full',
     offerAccepted: true, privacyAccepted: true, subscriptionAccepted: true,
@@ -124,9 +130,10 @@ test('a site payment creates a CRM request before the bank confirms', async (t) 
   assert.equal(created.status, 'awaiting_payment');
   assert.equal(created.bank, 'sandbox');
   assert.equal(created.paymentUrl, 'https://pay.example/sandbox');
+  assert.equal(portal.inits[1].recurrent, true);
   assert.equal(portal.calls.includes('/v1/jobs'), false);
   const listed = await desk();
-  assert.equal(listed.paymentRequests.length, 1);
+  assert.equal(listed.paymentRequests.length, 2);
   assert.equal(listed.installations[0].status, 'awaiting_payment');
   assert.match(listed.paymentRequests[0].body, /full/);
   const pending = await fetch(base + `/api/site/orders/${created.installationId}/sync`, {
