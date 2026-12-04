@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aide · Для себя (макет)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="aide.css" />
+</head>
+<body>
+  <div class="wrap top">
+    <div class="brand">Aide <span>aide.win</span></div>
+    <nav class="switch" aria-label="Аудитория">
+      <a class="is-on" href="personal.html">Для себя</a>
+      <a href="business.html">Для бизнеса</a>
+    </nav>
+    <a class="btn btn-primary" href="#tariffs">Выбрать тариф</a>
+  </div>
+
+  <header class="wrap hero" id="top">
+    <div>
+      <p class="brand-hero">Aide<em>.</em></p>
+      <h1>Личный ассистент, который держит хвосты</h1>
+      <p class="lead">Работает в мессенджере с любого телефона. Считает и помнит на сервере — не на вашем устройстве.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#tariffs">Выбрать тариф</a>
+      </div>
+      <p class="hero-note">Нужна установка под задачи компании? Переключитесь на «Для бизнеса».</p>
+    </div>
+    <div class="device" aria-label="Превью чата и место под запись экрана">
+      <div class="device-screen">
+        <div class="bubble me"><div class="who">Вы</div>Собери, что горит сегодня, и напомни про счёт до 14:00</div>
+        <div class="bubble"><div class="who">Aide</div>Горит: 1) ответ поставщику 2) черновик КП. Напоминание на 13:45 поставлено.</div>
+        <div class="bubble me"><div class="who">Вы</div>[голосовое] …разбор созвона…</div>
+        <div class="bubble"><div class="who">Aide</div>Вытащил 4 задачи. Добавить в список «Клиенты»?</div>
+        <div class="video-slot">Место под запись экрана 60–90 сек<br />(видео к релизу)</div>
+      </div>
+    </div>
+  </header>
+
+  <section class="wrap" id="why">
+    <h2>Зачем это</h2>
+    <p class="sec-lead">Чаты, голоса, файлы и «не забыть» расползаются по всему дню. Aide собирает это в один пульт с правилами, которые задаёте вы.</p>
+    <div class="grid-3">
+      <article class="card">
+        <h3>Пульт, а не ещё одно приложение</h3>
+        <p>Мессенджер уже на телефоне. Тяжёлая работа уходит на сервер — даже скромный аппарат справляется.</p>
+      </article>
+      <article class="card">
+        <h3>Память между днями</h3>
+        <p>Договорённости и проекты не обнуляются каждое утро.</p>
+      </article>
+      <article class="card">
+        <h3>Сам настраиваете</h3>
+        <p>Это инструмент, не «внедрение под ключ». Поддержка зависит от тарифа.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap" id="features">
+    <h2>Возможности</h2>
+    <p class="sec-lead">Короткий список того, что обещаем публично. Детали правятся в content/features.yaml.</p>
+    <div class="grid-4">
+      <article class="card"><h3>Мессенджер</h3><p>Пульт с телефона и компьютера.</p></article>
+      <article class="card"><h3>Память</h3><p>Контекст задач и ваши правила.</p></article>
+      <article class="card"><h3>Голос и файлы</h3><p>Голос без урезания; файлы по тарифу.</p></article>
+      <article class="card"><h3>Фон</h3><p>Напоминания и задачи по расписанию.</p></article>
+      <article class="card"><h3>Несколько ролей</h3><p>Отдельные боты в лимите тарифа.</p></article>
+      <article class="card"><h3>Расширения</h3><p>На «Полном» и «Максимуме».</p></article>
+      <article class="card"><h3>Границы</h3><p>Что сам, что только после «да».</p></article>
+      <article class="card"><h3>Любой телефон</h3><p>Мощность снаружи, не в кармане.</p></article>
+    </div>
+  </section>
+
+  <section class="wrap" id="scenarios">
+    <h2>Как этим пользуются</h2>
+    <p class="sec-lead">Семь живых ситуаций — не витрина обещаний.</p>
+    <div class="grid-2">
+      <article class="card"><p class="eyebrow">Одиночный предприниматель</p><h3>День без расползания задач</h3><p>Собирает входящее, напоминает, готовит черновики. Вы решаете — бот держит мелочи.</p></article>
+      <article class="card"><p class="eyebrow">Фрилансер</p><h3>Несколько заказчиков — один пульт</h3><p>Память по проектам, сроки, разбор голосовых в задачи.</p></article>
+      <article class="card"><p class="eyebrow">Руководитель МСБ</p><h3>Личный слой над операционкой</h3><p>Сводки и контроль обещаний без замены всей CRM.</p></article>
+      <article class="card"><p class="eyebrow">Дом и работа</p><h3>Семья, быт и работа в одном потоке</h3><p>Напоминания, списки, память о договорённостях.</p></article>
+      <article class="card"><p class="eyebrow">Несколько окон</p><h3>Команда из нескольких ботов</h3><p>Личное, продажи, контент — разные правила.</p></article>
+      <article class="card"><p class="eyebrow">Рваный день</p><h3>Догнать день вечером</h3><p>Сводка: сделано, горит, перенести на утро.</p></article>
+      <article class="card"><p class="eyebrow">Сам настроил</p><h3>Инструмент растёт с вами</h3><p>Без обязательного интегратора на каждую мелочь.</p></article>
+    </div>
+  </section>
+
+  <section class="wrap" id="roles">
+    <h2>Несколько ролей — один хозяин</h2>
+    <p class="sec-lead">Личное и рабочее лучше не мешать в одном чате. В лимите тарифа — отдельные боты.</p>
+    <div class="roles">
+      <div class="role"><strong>Личный</strong><span style="color:var(--muted)">Быт, напоминания, разбор дня</span></div>
+      <div class="role"><strong>Продажи</strong><span style="color:var(--muted)">Черновики, контроль обещаний</span></div>
+      <div class="role"><strong>Контент</strong><span style="color:var(--muted)">Идеи, черновики, ритм</span></div>
+    </div>
+  </section>
+
+  <section class="wrap" id="how">
+    <h2>Как запускается</h2>
+    <p class="sec-lead">«Старт» и «Полный» ставятся одинаково. Разница — в лимитах и скорости поддержки.</p>
+    <div class="steps">
+      <div class="step"><h3>Оплата</h3><p>Карта или СБП, Т-Банк, чек онлайн.</p></div>
+      <div class="step"><h3>Токен</h3><p>Создаёте бота и передаёте токен.</p></div>
+      <div class="step"><h3>Хостинг</h3><p>Serveroid.com из разрешённых.</p></div>
+      <div class="step"><h3>Мы поднимаем</h3><p>Сервер и дистрибутив автоматически.</p></div>
+      <div class="step"><h3>Модель</h3><p>На 1–2 вводите сами; на Максимуме — мы.</p></div>
+    </div>
+    <article class="card" style="margin-top:1rem">
+      <h3>Максимум</h3>
+      <p>Оплата → токен или создаём бота за вас → за минуты рабочий ассистент. Сервер, доступ к модели, обновления и мониторинг — наши.</p>
+    </article>
+  </section>
+
+  <section class="wrap" id="tariffs">
+    <h2>Тарифы</h2>
+    <p class="sec-lead">Без пробного периода. Возврат только с подтверждённым основанием.</p>
+    <div class="plans">
+      <article class="plan">
+        <div><span class="tag">инструмент</span></div>
+        <h3 style="margin:0">Старт</h3>
+        <div class="price">2 500&nbsp;<small>₽/мес</small></div>
+        <p class="meta">До 3 ботов · файл до 20 МБ · без расширений · поддержка с увеличенным сроком · без внешних бэкапов</p>
+        <ul style="color:var(--muted);font-size:0.9rem;margin:0;padding-left:1.1rem">
+          <li>Установка и обновления</li>
+          <li>Голос без урезания</li>
+          <li>Базовый набор провайдеров</li>
+        </ul>
+        <a class="btn btn-primary" href="pay-success.html">Оплатить Старт</a>
+      </article>
+      <article class="plan featured">
+        <div><span class="tag">рекомендуем</span></div>
+        <h3 style="margin:0">Полный</h3>
+        <div class="price">6 000&nbsp;<small>₽/мес</small></div>
+        <p class="meta">До 7 ботов · файл до 50 МБ · расширения · ответ ≤ 1 суток · бэкапы каждые 5 дней (3 копии)</p>
+        <ul style="color:var(--muted);font-size:0.9rem;margin:0;padding-left:1.1rem">
+          <li>Полный функционал</li>
+          <li>Баги и «как настроить»</li>
+          <li>Доработки — отдельно</li>
+        </ul>
+        <a class="btn btn-primary" href="pay-success.html">Оплатить Полный</a>
+      </article>
+      <article class="plan">
+        <div><span class="tag">всё ведём мы</span></div>
+        <h3 style="margin:0">Максимум</h3>
+        <div class="price">25 000&nbsp;<small>₽/мес</small></div>
+        <p class="meta">Без лимита ботов · файл до 500 МБ · сервер · обслуживаем доступ к модели · ежедневные бэкапы</p>
+        <ul style="color:var(--muted);font-size:0.9rem;margin:0;padding-left:1.1rem">
+          <li>Можно создать бота за вас</li>
+          <li>Мониторинг и обновления</li>
+          <li>Кастом под бизнес — отдельно / «Для бизнеса»</li>
+        </ul>
+        <a class="btn btn-primary" href="pay-success.html">Оплатить Максимум</a>
+      </article>
+    </div>
+    <div class="footnotes">
+      <p>Суточного лимита сообщений с нашей стороны нет; на тяжёлых запросах действуют лимиты провайдера модели.</p>
+      <p>Размер файла — предельный для загрузки. Фактическая обработка зависит от типа файла и задачи.</p>
+      <p>Возврат: только подтверждённое основание. «Не понравилось» — не основание.</p>
+    </div>
+  </section>
+
+  <section class="wrap" id="boundaries">
+    <h2>Границы</h2>
+    <p class="sec-lead">Чтобы ожидания были честными — и было куда ткнуть при необоснованных требованиях.</p>
+    <div class="grid-2">
+      <article class="card"><p>Это ИИ: может ошибаться. Важные решения проверяйте.</p></article>
+      <article class="card"><p>Не замена врачу, юристу, бухгалтеру, финансовому советнику.</p></article>
+      <article class="card"><p>Деньги, публикации и сообщения клиентам — в рамках ваших правил (часто после подтверждения).</p></article>
+      <article class="card"><p>Не обходит законы и правила площадок.</p></article>
+    </div>
+  </section>
+
+  <section class="wrap faq" id="faq">
+    <h2>Частые вопросы</h2>
+    <details><summary>Это только Telegram?</summary><p>Сейчас основной канал — Telegram. В планах как минимум ВКонтакте.</p></details>
+    <details><summary>Чем тарифы отличаются при установке?</summary><p>«Старт» и «Полный» ставятся одинаково. На «Максимуме» сервер и доступ к модели ведём мы.</p></details>
+    <details><summary>Есть пробный период?</summary><p>Нет. Возврат только при подтверждённом основании.</p></details>
+    <details><summary>Нужен свой сервер?</summary><p>На 1–2 — Serveroid из списка. На Максимуме — мы.</p></details>
+    <details><summary>Можно доработать под мой бизнес?</summary><p>Отдельная услуга или контур «Для бизнеса».</p></details>
+    <details><summary>Aide заменит сотрудника?</summary><p>Нет. Это усиление одного человека.</p></details>
+  </section>
+
+  <footer class="wrap footer" id="contacts">
+    <div class="cols">
+      <div>
+        <h3>Остались вопросы</h3>
+        <p>Напишите — ответим в срок вашего тарифа. Это не главный призыв сайта: оплата выше.</p>
+        <p>support@aide.win · Telegram поддержки (плейсхолдер)</p>
+      </div>
+      <div>
+        <h3>Документы</h3>
+        <ul>
+          <li><a href="#">Оферта</a> (черновик)</li>
+          <li><a href="#">Конфиденциальность</a> (черновик)</li>
+          <li><a href="#">Возвраты</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Реквизиты</h3>
+        <p>ИП Воеводский Михаил Сергеевич<br />ИНН / ОГРНИП — перед публикацией</p>
+        <p style="margin-top:0.75rem"><a href="onboarding.html">Макет: мастер после оплаты →</a><br /><a href="pay-error.html">Макет: ошибка оплаты →</a></p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="mock-badge">MAKET · personal · P01–P10</div>
+</body>
+</html>

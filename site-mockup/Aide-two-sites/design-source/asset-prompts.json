@@ -1,0 +1,66 @@
+[
+  {
+    "key": "obsidian-hero",
+    "ref": "references/obsidian-reference.png",
+    "transparent": false,
+    "prompt": "Use case: precise-object-edit. Asset type: isolated photographic website hero scene to reproduce the supplied exact reference as live HTML.\nInput image: whole landing-page reference. Extract and recreate ONLY the photograph in its FIRST DARK HERO, approximately reference pixels x0–724 y250–642. Output one landscape 1450×800 raster scene, never a web page.\nKeep the identical perspective, material, geometry and positions: deep nearly black teal background #080f11, rough black volcanic rocks entering left edge and along bottom, a realistic upright chrome-edge black smartphone centered at x42% with its top at3% and bottom84%, standing on wide low brushed-silver round plinth spanning x17–70% near bottom; to its right a thin rounded transparent dark-glass panel spanning x59–91%, y12–73%, softly lit emerald edges. Keep two smaller inset blank rounded cards on that glass panel. The phone screen is empty uniform dark #091419 with NO UI, NO letters, NO icons. Panel and inset cards empty: NO text, NO icons. Keep original photographic lighting, warm metallic reflections, emerald glow far right. Preserve the reference's tightly framed rock/plinth scene and no extra objects. Remove all webpage headings/nav/text. No outer border, no logo, no watermark. This is the actual compositional scene from the reference, not a new artistic interpretation.",
+    "asset": "assets/obsidian-hero.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "obsidian-voice",
+    "ref": "references/obsidian-reference.png",
+    "transparent": false,
+    "prompt": "Use case: precise-object-edit. Asset type: photographic section background.\nInput image is a long webpage. Reproduce ONLY the silver second section background, reference y642–913 and x0–724, as one landscape image 1536×576. Preserve cool brushed aluminum texture, pale silver lighting, and the subtle translucent flowing glass/silk waveform crossing from center-left toward center-right in the lower half. REMOVE every text, player, task card, check mark, branching line, and all UI. Output just a continuous realistic brushed-metal surface and its faint sculptural wave, brightest top-left, slightly darker bottom-right. No objects not in reference, no text, no frame, no watermark. Must match the reference so HTML can be overlaid.",
+    "asset": "assets/obsidian-voice.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "obsidian-memory",
+    "ref": "references/obsidian-reference.png",
+    "transparent": false,
+    "prompt": "Use case: precise-object-edit. Asset type: photographic website section background, exact object reconstruction.\nFrom the supplied long webpage reference, reproduce ONLY the third dark 'memory between days' section, source x0–724 y913–1158. Output a wide 3:1 scene 1536×512. Same nearly black teal #080f11 background, slab of rough dark volcanic rock along bottom across x23–100%; two upright dark-glass rounded calendar panels on the rock at x43–60% and x75–93%, y13–84%, transparent pale green edges, connected by thin luminous emerald horizontal line at about y46% with a round emerald node. Keep reference's perspective and exact object placement. Entire LEFT42% is empty dark background for HTML headline. IMPORTANT calendar panels are COMPLETELY BLANK: remove all letters/numbers/dates/rules. Remove all webpage text. Keep glass and stone photorealistic and almost identical to original. No new elements, no border, no watermark.",
+    "asset": "assets/obsidian-memory.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "obsidian-roles",
+    "ref": "references/obsidian-reference.png",
+    "transparent": false,
+    "prompt": "Use case: precise-object-edit. Asset type: isolated photoreal product-object shelf for web.\nRecreate only the sculptural shelf from 'Три роли для ваших задач' in the supplied landing-page reference. Wide 3:1 landscape 1536×512. Same deep black teal #080f11 backdrop with very restrained blurred teal light on left. A thin dark glass and polished steel shelf runs x4–96% horizontally near y83%. On shelf exactly three objects: left at22% a brushed polished dark-chrome sphere sitting on a rough small square basalt pedestal; center at50% a substantial brushed-metal cube with brighter silver top and darker right face; right at80% three stacked short flat dark-metal cylinders. Preserve original materials, scale, light, camera and spacing. Keep all objects entirely visible, tops around22%, bases at80%. NO words, NO labels, NO headings, NO webpage UI, NO extra objects. Reproduce reference exactly, not reimagine.",
+    "asset": "assets/obsidian-roles.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "index-hero",
+    "ref": "references/index-reference.png",
+    "transparent": true,
+    "prompt": "Use case: background-extraction. Asset type: transparent photographic collage asset for exact HTML landing reconstruction.\nThe input is a whole landing screenshot. Isolate and accurately recreate ONLY the hero collage occupying its upper-right: oversized glossy orange-red paperclip leaning diagonally, two physical white paper Telegram message cards, realistic adult human right hand holding the lower card from right side. Output a tallish portrait PNG transparent background, about960×1120. Preserve reference arrangement: paperclip tall from top-left down to mid-height, first white card behind atupper-middle tilted counterclockwise about10degrees, secondcardlowerinfront tilted counterclockwise5degrees, handentering rightloweredge with thumb onupper-rightoflowercard, fingersbeneath, lowerwrist croppedatbottom/right. Keep realistic skin/paper/glossyclip, subtle natural paper shadow, exact warm neutral lighting. Paper cards must be BLANK WHITE with NO text, NO icon, NO interface; their shapes remain as in reference for HTML overlay. Remove heading, allbackground, handwrittenblueannotation,andwebpage; actual transparentbackground all around subject. Do not add a phone or any new objects. Tight composition with whole paperclip and message cards visible.",
+    "asset": "assets/index-hero.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "index-memory",
+    "ref": "references/index-reference.png",
+    "transparent": true,
+    "prompt": "Use case: background-extraction. Asset type: transparent photographic object for HTML section.\nFrom supplied long website reference, isolate and recreate ONLY the closed black textured hardcover notebook with bright orange elastic band resting on rough gray rectangular stone block, found at bottom of the 'Память между днями' section. Output wide landscape about1400×500 transparent PNG. Preserve low front camera view, notebook diagonal lower-left toward upper-right with visible thick cream paper page edges, round blackcovercorners, orangeelasticnear rightthird, rough palegraystoneplinth beneath left. Notebook extends beyond right edge as in reference; plinth sits along loweredge; whole topoftheblacknotebook visible. Same realistic sunlight/materials. Remove all text/UI/background; actual transparency, no captions, no extra objects.",
+    "asset": "assets/index-memory.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "index-start",
+    "ref": "references/index-reference.png",
+    "transparent": false,
+    "prompt": "Use case: precise-object-edit. Asset type: section photograph.\nRecreate ONLY the photograph in lower-left of the 'Как начать' section of the supplied long landing-page screenshot: overhead angled close view of open silver laptop entering from upper-left/left edge with black keyboard visible, offwhite/beige speckled ceramic coffee mug full of black coffee near center-right on a warm pale rough stone desk, strong soft afternoon sunlight from upper-left casting diagonal window shadows. Landscape crop 4:3 about1200×900. Same composition, mug handle points right, thin paper/notebook at bottom-left if visible inreference. Realistic texture, quietwarmgraypalette. No added people, no words, no webpageUI, no branding. This must accurately match the reference photograph.",
+    "asset": "assets/index-start.png",
+    "engine": "built-in image_gen"
+  },
+  {
+    "key": "index-stone",
+    "ref": "references/index-reference.png",
+    "transparent": true,
+    "prompt": "Use case: background-extraction. Asset type: transparent small photographic corner decoration.\nFrom the supplied long landing screenshot, isolate and recreate ONLY the rough angular gray rock with a broad irregular orange-red paint streak over its top, visible at the bottom-right of the pricing section just above FAQ. Output one wide landscape PNG actual transparent background. Rock wedge rises toward right edge; gray granular stone, vivid orange painted diagonal top surface, same warm light as reference. Crop at right and bottom edges exactly like a corner decoration. No text, no UI, no other objects, no ground background.",
+    "asset": "assets/index-stone.png",
+    "engine": "built-in image_gen"
+  }
+]

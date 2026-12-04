@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080f11">
+  <meta name="description" content="Aide — личный ассистент в Telegram. Помнит договорённости, разбирает голосовые и возвращает к важному.">
+  <title>Aide — личный ассистент в Telegram</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="../assets/app.js" defer></script>
+</head>
+<body class="theme-obsidian">
+<a class="skip-link" href="#main">К содержимому</a>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="personal.html" aria-label="Aide — главная">Aide<span>.</span></a>
+    <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav" aria-label="Открыть меню"><span></span><span></span></button>
+    <nav class="main-nav" id="primary-nav" data-mobile-menu aria-label="Основная навигация">
+      <a class="is-current" href="personal.html" aria-current="page">Для себя</a>
+      <a href="business.html">Для бизнеса</a>
+      <a href="#features">Возможности</a>
+      <a href="#pricing">Тарифы</a>
+    </nav>
+    <a class="button button-green header-cta" href="#pricing">Выбрать тариф</a>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-intro wrap">
+      <h1 id="hero-title">Ваши дела.<br>Под присмотром.</h1>
+      <p class="hero-subtitle">Личный ассистент в Telegram</p>
+      <p class="hero-description">Помнит договорённости. Разбирает голосовые. Возвращает к важному.</p>
+    </div>
+    <div class="hero-art" aria-label="Иллюстративный пример диалога с Aide">
+      <div class="hero-scene-wrap">
+        <img class="hero-scene" src="../assets/obsidian-hero.png" width="1688" height="932" fetchpriority="high" alt="Телефон и стеклянная панель на металлическом основании среди тёмных скал">
+        <div class="phone-ui">
+          <div class="phone-status" aria-hidden="true"><span>13:42</span><span class="phone-status-icons">▰ <svg viewBox="0 0 20 14" fill="none"><path d="M2 5a12 12 0 0 1 16 0M5 8a7 7 0 0 1 10 0m-7 3a3 3 0 0 1 4 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="battery"></span></span></div>
+          <div class="phone-header"><svg class="phone-back" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m12 4-6 6 6 6M6 10h11"/></svg><span class="telegram-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m20.8 4-3 15.1c-.2 1.1-.9 1.4-1.8.8l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.3-4.7 8.6-7.8c.4-.3-.1-.5-.6-.2L5.9 13.1 1.3 11.7c-1-.3-1-1 .2-1.5L19.7 3.2c.9-.3 1.6.2 1.1.8Z"/></svg></span><div><strong>Aide.</strong><span>бот</span></div><span class="phone-more" aria-hidden="true">⋮</span></div>
+          <div class="phone-conversation">
+            <div class="chat-bubble chat-user"><span class="chat-author">Вы</span><p>Напомни про счёт<br>до 14:00</p><span class="chat-time">13:36 <i>✓✓</i></span></div>
+            <div class="chat-bubble chat-aide"><span class="chat-author">Aide.</span><p>Вернёмся к нему<br>в 13:45.</p><span class="chat-time">13:36</span></div>
+          </div>
+          <div class="phone-input" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><path d="m8 14 6-6a3 3 0 0 0-4-4L3 11a4.2 4.2 0 0 0 6 6l7-7M6 12l6-6"/></svg><span>Сообщение…</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="7" y="2" width="6" height="11" rx="3"/><path d="M4 9v1a6 6 0 0 0 12 0V9m-6 7v3"/></svg></div>
+        </div>
+        <div class="hero-panel"><span class="example-tag">Пример</span><div class="hero-task"><span class="task-check" aria-hidden="true">✓</span><p>Напомни про счёт<br>до 14:00</p></div><svg class="task-arrow" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M12 2v25m-6-7 6 7 6-7"/></svg><div class="hero-task"><svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5l-2 3Z"/><path d="M10 20h4M12 2v2"/></svg><p>Вернёмся к нему<br>в 13:45.</p></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="voice-section" id="features" aria-labelledby="voice-title">
+    <img class="voice-background" src="../assets/obsidian-voice.png" width="2048" height="768" loading="lazy" alt="" aria-hidden="true">
+    <div class="wrap voice-content"><div class="voice-copy"><h2 id="voice-title">Из голоса —<br>в понятные задачи</h2><p>Отправьте голосовое — Aide разберёт<br class="desktop-break"> смысл и превратит его в конкретные дела.</p></div>
+      <button class="voice-player" type="button" data-voice-demo aria-pressed="false" aria-label="Слушать пример голосового"><span class="play-button" aria-hidden="true"><svg viewBox="0 0 20 22"><path d="m4 2 14 9-14 9Z" fill="currentColor"/></svg></span><svg class="audio-wave" viewBox="0 0 160 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M2 20v8m5-11v14m5-10v6m5-14v22m5-17v12m5-25v38m5-28v18m5-23v28m5-20v12m5-24v36m5-31v26m5-23v20m5-28v36m5-21v6m5-19v32m5-28v24m5-20v16m5-22v28m5-16v4m5-10v16m5-25v34m5-25v16m5-12v8m5-18v28m5-16v4m5-13v22m5-15v8m5-11v14m5-9v4m5-8v12m5-8v4"/></svg><span class="voice-duration" aria-hidden="true">0:36</span></button>
+      <svg class="voice-connector" viewBox="0 0 52 146" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M50 6H31c-14 0-19 6-19 20v94c0 14 5 20 19 20h19M12 73h38"/></svg>
+      <ul class="voice-tasks"><li><span aria-hidden="true">✓</span>Созвониться с партнёром</li><li><span aria-hidden="true">✓</span>Подготовить презентацию</li><li><span aria-hidden="true">✓</span>Отправить материалы</li></ul>
+      <p class="voice-status" data-voice-status role="status" aria-live="polite"></p>
+    </div>
+  </section>
+  <section class="memory-section" aria-labelledby="memory-title">
+    <div class="memory-scene"><img src="../assets/obsidian-memory.png" width="2172" height="724" loading="lazy" alt="Два стеклянных календаря на тёмной каменной полке"><div class="calendar-card calendar-yesterday"><span class="calendar-day">ВТ</span><strong class="calendar-number">14</strong><span class="calendar-month">ЯНВАРЯ</span><p>Обсудили детали<br>и наметили план</p></div><div class="calendar-connection" aria-hidden="true"></div><div class="calendar-card calendar-today"><span class="calendar-day">СР</span><strong class="calendar-number">15</strong><span class="calendar-month">ЯНВАРЯ</span><p>Продолжаем<br>с того же места</p></div></div>
+    <div class="wrap memory-content"><h2 id="memory-title">Память<br>между днями</h2><p>Aide помнит договорённости, задачи<br class="desktop-break"> и контекст — и продолжает помогать<br class="desktop-break"> на следующий день.</p></div>
+  </section>
+  <section class="roles-section" aria-labelledby="roles-title"><div class="wrap"><h2 id="roles-title">Три роли для ваших задач</h2><p class="section-lead">Один ассистент — под разные сценарии. Выберите роль под свой ритм.</p></div><div class="roles-art"><img src="../assets/obsidian-roles.png" width="2172" height="724" loading="lazy" alt="Сфера, куб и три диска из полированного металла на стеклянной полке"></div><div class="wrap"><div class="role-options" role="group" aria-label="Выберите роль ассистента"><div><button type="button" data-role="personal" aria-pressed="true">Личный</button><p>Дела, напоминания,<br>разбор голосовых.</p></div><div><button type="button" data-role="sales" aria-pressed="false">Продажи</button><p>Общение с клиентами,<br>контроль договорённостей.</p></div><div><button type="button" data-role="content" aria-pressed="false">Контент</button><p>Идеи, черновики,<br>план публикаций.</p></div></div><div class="role-demo" data-role-demo hidden><div><span class="eyebrow">Пример выбранной роли</span><h3 data-role-title>Личный ассистент</h3><p data-role-text>Дела и договорённости возвращаются в нужный момент.</p></div><div class="role-dialog"><p class="role-user" data-role-user>Напомни про счёт до 14:00.</p><p class="role-assistant" data-role-assistant>Вернёмся к нему в 13:45.</p></div><p class="role-status" data-role-status role="status" aria-live="polite"></p></div></div></section>
+  <section class="setup-section"><div class="wrap"><h2>Как начать</h2><p class="section-lead">Выберите тариф и подготовьте ассистента к работе.</p><ol class="setup-steps"><li><span>01</span><p>Выберите<br>тариф</p></li><li><span>02</span><p>Настройте бота,<br>сервер и модель</p></li><li><span>03</span><p>Начните диалог<br>в Telegram</p></li></ol></div></section>
+  <span id="tariffs" class="anchor-alias" aria-hidden="true"></span>
+  <section class="pricing-section" id="pricing"><div class="wrap"><h2>Ваш Aide</h2><p class="section-lead">Выберите тариф под свои задачи.</p><div class="price-plans"><article class="price-plan"><h3>Старт</h3><p class="plan-price">2 500 <span>₽/мес</span></p><p class="plan-limit">До 3 ботов · 20 МБ</p><a class="button button-outline" href="onboarding.html?plan=start">Выбрать тариф</a></article><article class="price-plan price-featured"><h3>Полный</h3><p class="plan-price">6 000 <span>₽/мес</span></p><p class="plan-limit">До 7 ботов · 50 МБ</p><a class="button button-green" href="onboarding.html?plan=full">Выбрать тариф</a></article><article class="price-plan"><h3>Максимум</h3><p class="plan-price">25 000 <span>₽/мес</span></p><p class="plan-limit">Без лимита ботов · 500 МБ</p><a class="button button-outline" href="onboarding.html?plan=max">Выбрать тариф</a></article></div><div class="pricing-notes"><p>Без пробного периода.</p><p>Старт и Полный: ваш сервер и доступ к модели.<br>Максимум: сервер и обслуживание включены.</p></div></div></section>
+  <section class="cta-band"><div class="wrap"><h2>Начните с подходящего тарифа</h2><a class="button button-dark" href="#pricing">Выбрать тариф <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></a></div></section>
+  <section class="faq-section"><div class="wrap"><h2>Частые вопросы</h2><div class="faq-list"><details><summary>Нужен свой сервер?<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></summary><div class="faq-answer"><p>На «Старте» и «Полном» сервер и доступ к модели обеспечиваете вы. Для установки предусмотрен Serveroid.com из разрешённых. На «Максимуме» сервер включён: доступ к модели, обновления и мониторинг ведём мы.</p><p>Суточного лимита сообщений со стороны Aide нет. На тяжёлых запросах действуют лимиты провайдера модели. Лимит файла обозначает размер загрузки; фактическая обработка зависит от формата и задачи.</p></div></details><details><summary>Как настроить ассистента?<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg></summary><div class="faq-answer"><p>Выберите тариф, создайте бота и подготовьте сервер и доступ к модели. После установки задайте правила работы и переходите в Telegram. На «Максимуме» бота можно создать за вас.</p><p>«Старт» — до 3 ботов, файлы до 20 МБ, без расширений и внешних бэкапов; поддержка с увеличенным сроком. «Полный» — до 7 ботов, до 50 МБ, расширения, ответ поддержки не позднее суток, бэкапы каждые 5 дней — 3 копии. «Максимум» — без лимита ботов, до 500 МБ, ежедневные бэкапы, мониторинг и обновления. Доработки под бизнес обсуждаются отдельно.</p><p>ИИ может ошибаться. Проверяйте важные решения и задавайте границы действий. Денежные операции, публикации и сообщения клиентам — по вашим правилам, часто после подтверждения.</p><p>Пробного периода нет. Возврат — при подтверждённом основании. Документы и контакты доступны внизу страницы.</p></div></details></div></div></section>
+</main>
+<footer class="site-footer"><div class="wrap footer-inner"><a class="brand" href="personal.html">Aide<span>.</span></a><div class="footer-links"><a href="mailto:support@aide.win">support@aide.win</a><a href="offer.html">Оферта</a><a href="privacy.html">Конфиденциальность</a></div></div></footer>
+</body>
+</html>
