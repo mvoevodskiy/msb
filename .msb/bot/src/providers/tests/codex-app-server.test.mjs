@@ -29,6 +29,27 @@ if(m.method==='turn/start'){
   if(scenario==='close-websocket')process.stderr.write('websocket closed before completion');
   return setTimeout(()=>process.exit(1),30);
  }
+ if (scenario === 'active-turn' || scenario === 'unrelated-progress') {
+  event('item/completed', {threadId:tid, turnId:'turn-1',
+   item:{id:'draft', type:'agentMessage', text:'finished fragment'}});
+  let ticks = 0;
+  const progress = setInterval(() => {
+   if (++ticks === 5) {
+    clearInterval(progress);
+    event('turn/completed', {threadId:tid, turn:{id:'turn-1', status:'completed',
+     items:[{id:'answer', type:'agentMessage', text:'finished after the deadline'}]}});
+    return;
+   }
+   const unrelated = scenario === 'unrelated-progress';
+   event('item/commandExecution/outputDelta', {
+    threadId:unrelated && ticks % 2 ? other : tid,
+    turnId:unrelated && !(ticks % 2) ? 'another-turn' : 'turn-1',
+    itemId:'command', delta:'test progress',
+   });
+  }, 300);
+  progress.unref();
+  return;
+ }
  if(scenario==='same-usage'){event('thread/tokenUsage/updated',{threadId:tid,turnId:'turn-1',tokenUsage:{total:usage(100)}});event('thread/tokenUsage/updated',{threadId:tid,turnId:'turn-1',tokenUsage:{total:usage(100)}})}
  else if(scenario==='one-usage')event('thread/tokenUsage/updated',{threadId:tid,turnId:'turn-1',tokenUsage:{total:usage(300)}});
  else if(scenario==='resume'){event('thread/tokenUsage/updated',{threadId:tid,turnId:'turn-1',tokenUsage:{total:usage(100)}});event('thread/tokenUsage/updated',{threadId:tid,turnId:'turn-1',tokenUsage:{total:usage(300)}})}
@@ -55,6 +76,23 @@ test('resume rejects foreign thread',async()=>{const out=await run('wrong',{resu
 test('failed turn retains partial text and reports error',async()=>{const out=await run('failed');assert.equal(out.parsedOut.assistantText,'answer');assert.equal(out.parsedOut.turnFailed,'failed fixture');assert.equal(out.res.code,1)});
 test('a refused resume gives existing recovery guidance without starting a replacement thread',async()=>{const out=await run('resume-error',{resumeId:id});assert.equal(out.parsedOut.resumeRejected,true);const result=finalizeParsed({...out,resumeRequested:id});assert.match(result.text,/\/sessions/);assert.match(result.text,/\/newtask/);assert.equal(result.ok,false)});
 test('ordinary process failure preserves partial text; only evidenced websocket errors use the interruption notice',async()=>{const ordinary=await run('close-partial',{resumeId:id});const first=finalizeParsed({...ordinary,resumeRequested:id});assert.equal(first.partial,true);assert.equal(first.text,'finished fragment');const cut=await run('close-websocket',{resumeId:id});const second=finalizeParsed({...cut,resumeRequested:id});assert.match(second.text,/связь с моделью оборвалась/);assert.match(second.text,/finished fragment/)});
+test('progress from the active Codex turn lets it finish past the original timer', async () => {
+  const out = await run('active-turn', { resumeId: id, timeoutMs: 1200 });
+  const result = finalizeParsed({ ...out, resumeRequested: id });
+  assert.equal(result.ok, true, result.text);
+  assert.equal(result.text, 'finished after the deadline');
+  assert.equal(result.nativeSessionId, id);
+});
+
+test('idle Codex turn times out with a draft despite progress from other threads or turns', async () => {
+  const out = await run('unrelated-progress', { resumeId: id, timeoutMs: 1200 });
+  const result = finalizeParsed({ ...out, resumeRequested: id });
+  assert.equal(result.ok, false);
+  assert.match(result.text, /^Codex: таймаут ожидания ответа/);
+  assert.equal(result.draft?.text, 'finished fragment');
+  assert.doesNotMatch(result.text, /websocket|Codex timeout/i);
+});
+
 test('steer binds thread and turn, then invalidates handle',async()=>{let handle, cleared=false, status;const out=await run('steer',{onSteerReady:h=>{if(!h){cleared=true;return}handle=h;h.steer('correction').then(x=>status=x.status)}});assert.equal(status,'accepted');assert.equal(out.parsedOut.text,'steered');assert.ok(cleared);assert.deepEqual(await handle.steer('late'),{status:'rejected'})});
 test('mismatching ack is unknown and timeout closes',async()=>{let status;const out=await run('unknown',{timeoutMs:700,onSteerReady:h=>{if(h)h.steer('x').then(x=>status=x.status)}});assert.equal(status,'unknown');assert.equal(out.res.code,1)});
 test('unsupported server request fails closed',async()=>{const out=await run('server');assert.equal(out.res.code,1);assert.match(out.parsedOut.turnFailed,/server request unsupported/i)});

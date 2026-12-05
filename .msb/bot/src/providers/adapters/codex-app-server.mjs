@@ -2,6 +2,7 @@
  * [Adapter](./codex.mjs), [shim signals](../shim/run-turn.mjs), [protocol tests](../tests/codex-app-server.test.mjs).
  * [Group stop regression](../../../../../.msb/bot/tests/codex-steer-stop.test.mjs).
  * Caller owns the process group and session persistence. An unanswered RPC may already have been accepted.
+ * The idle timer follows progress from the acknowledged thread and turn.
  */
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -10,6 +11,16 @@ import { isValidCodexThreadId } from '../codex-native.mjs';
 import { isCodexStreamCutMessage } from './codex-stream-cut.mjs';
 
 const input = text => [{ type: 'text', text, text_elements: [] }];
+const turnProgressNotifications = new Set([
+  'item/started',
+  'item/completed',
+  'item/agentMessage/delta',
+  'item/reasoning/summaryTextDelta',
+  'item/reasoning/textDelta',
+  'item/commandExecution/outputDelta',
+  'item/mcpToolCall/progress',
+  'thread/tokenUsage/updated',
+]);
 const usageFields = { inputTokens: 'input_tokens', cachedInputTokens: 'cached_input_tokens', cacheWriteInputTokens: 'cache_write_input_tokens', outputTokens: 'output_tokens', reasoningOutputTokens: 'reasoning_output_tokens' };
 const normalizeUsage = value => {
   if (!value || Object.keys(usageFields).some(key => !Number.isFinite(value[key]) || value[key] < 0)) return null;
@@ -21,7 +32,7 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
   const parsedOut = { text: '', assistantText: '', lastAssistantText: '', threadId: null,
     usage: null, turnCompleted: false, turnFailed: null, streamCut: false };
   let child, closed = false, terminal = false, threadId, turnId, ready = false, serverFailure = false, stderrTail = '';
-  let nextId = 1, terminalResolve, finishTimer, lastUsage;
+  let nextId = 1, terminalResolve, idleTimer, lastUsage, timedOut = false;
   const pending = new Map(), buffered = [], messages = new Map();
   const done = new Promise(resolve => { terminalResolve = resolve; });
   const invalidate = () => { if (ready) { ready = false; try { onSteerReady?.(null); } catch {} } };
@@ -36,16 +47,17 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
     try { send({ id, method, params }); } catch { clearTimeout(timer); pending.delete(id); reject(Error('RPC outcome unknown')); }
   });
   const observe = ({ method, params: p }) => {
-    if (!p || p.threadId !== threadId || !turnId) return;
-    if (method === 'item/completed' && p.turnId === turnId && p.item?.type === 'agentMessage' && typeof p.item.text === 'string') {
+    if (terminal || !p || p.threadId !== threadId || !turnId) return;
+    const sameTurn = p.turnId === turnId;
+    if (sameTurn && turnProgressNotifications.has(method)) idleTimer.refresh();
+    if (method === 'item/completed' && sameTurn && p.item?.type === 'agentMessage' && typeof p.item.text === 'string') {
       messages.set(p.item.id, p.item.text);
     }
-    if (method === 'thread/tokenUsage/updated' && p.turnId === turnId) {
+    if (method === 'thread/tokenUsage/updated' && sameTurn) {
       const total = normalizeUsage(p.tokenUsage?.total);
       if (total) lastUsage = total;
     }
     if (method === 'turn/completed' && p.turn?.id === turnId) {
-      if (terminal) return;
       terminal = true; invalidate();
       const items = Array.isArray(p.turn.items) ? p.turn.items : [];
       for (const item of items) if (item.type === 'agentMessage' && typeof item.text === 'string') messages.set(item.id, item.text);
@@ -80,7 +92,11 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
       if (msg.error) p.reject(Object.assign(Error('RPC error'), { rejected: true })); else p.resolve(msg.result);
     });
     signal?.addEventListener('abort', onAbort, { once: true });
-    finishTimer = setTimeout(() => fail('Codex timeout', true), timeoutMs);
+    idleTimer = setTimeout(() => {
+      if (terminal) return;
+      timedOut = true;
+      fail('Codex timeout');
+    }, timeoutMs);
     await request('initialize', { clientInfo: { name: 'msb_codex', version: '1' } });
     send({ method: 'initialized' });
     const config = { cwd, sandbox: 'danger-full-access', approvalPolicy: 'never', ...(model ? { model } : {}) };
@@ -109,7 +125,7 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
   } catch { fail(signal?.aborted ? 'Codex stopped' : 'Codex app-server request failed'); }
   finally {
     signal?.removeEventListener('abort', onAbort);
-    clearTimeout(finishTimer); invalidate(); failPending();
+    clearTimeout(idleTimer); invalidate(); failPending();
     if (child && !closed) {
       child.stdin.end();
       const exited = () => new Promise(resolve => {
@@ -124,5 +140,5 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
       }
     }
   }
-  return { res: { code: parsedOut.turnCompleted ? 0 : 1 }, parsedOut, model };
+  return { res: { code: parsedOut.turnCompleted ? 0 : 1, timedOut }, parsedOut, model };
 }
