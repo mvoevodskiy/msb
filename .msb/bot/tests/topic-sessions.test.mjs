@@ -660,7 +660,7 @@ test('route picks put the freshest topic first and fill five slots', () => {
     [{ text: 'E', callback_data: 'topicroute:15' }, { text: 'A', callback_data: 'topicroute:11' }],
     [
       { text: 'Другие темы', callback_data: 'topics:route-more' },
-      { text: 'Новая тема', callback_data: 'menu:newtask' },
+      { text: 'Новая тема', callback_data: 'topics:route-new' },
     ],
   ]);
   const state = { privateTopics: { topics: { 7: { name: 'Живая' } } } };
@@ -686,9 +686,9 @@ test('private topics: General ingress parks and routes into the chosen topic', a
       chatId: 42,
       username: 'fixture_bot',
       topics: {
-        17: { name: 'Сергей', providerId: 'codex', sessionId: codex, lastActiveAt: 200 },
-        18: { name: 'Женя', providerId: 'codex', sessionId: otherCodex, lastActiveAt: 100 },
-        19: { name: 'Макс', providerId: 'codex', sessionId: thirdCodex, lastActiveAt: 50 },
+        17: { name: 'Тема 1', providerId: 'codex', sessionId: codex, lastActiveAt: 200 },
+        18: { name: 'Тема 2', providerId: 'codex', sessionId: otherCodex, lastActiveAt: 100 },
+        19: { name: 'Тема 3', providerId: 'codex', sessionId: thirdCodex, lastActiveAt: 50 },
       },
     },
   });
@@ -696,16 +696,17 @@ test('private topics: General ingress parks and routes into the chosen topic', a
   const from = { id: 42 };
   let id = 300;
   await f.bot.handleUpdate({ message: { text: 'из списка', chat, from, message_id: ++id } });
+  const pickerId = f.messages.length;
   assert.equal(f.messages.at(-1), ROUTE_CARD_TEXT);
   assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard[0],
-    [{ text: 'Сергей', callback_data: 'topicroute:17' }]);
+    [{ text: 'Тема 1', callback_data: 'topicroute:17' }]);
   assert.deepEqual(f.messageOptions.at(-1).reply_markup.inline_keyboard.at(-1),
-    [{ text: 'Новая тема', callback_data: 'menu:newtask' }]);
+    [{ text: 'Новая тема', callback_data: 'topics:route-new' }]);
   await f.bot.handleUpdate({
-    callback_query: { id: 'route', data: 'topicroute:18', from, message: { chat, from, message_id: ++id } },
+    callback_query: { id: 'route', data: 'topicroute:18', from, message: { chat, from, message_id: pickerId } },
   });
   await until(() => turns.length === 1);
-  await until(() => f.messages.some(text => text.includes('Перенесено в «Женя»')));
+  assert.ok(f.deleted.includes(301) && f.deleted.includes(pickerId));
   assert.deepEqual(f.forwards, [{
     chatId: 42, fromChatId: 42, messageId: 301, options: { message_thread_id: 18 },
   }]);
@@ -725,10 +726,9 @@ test('lobby routing forwards the parked message into the chosen topic', async ()
   assert.equal(placed.ok, true);
   assert.deepEqual(calls, [{ chatId: 7, fromChatId: 7, messageId: 15, options: { message_thread_id: 44 } }]);
   const failed = await forwardParkedToTopic({
-    forwardMessage: async () => { throw new Error('protected'); },
+    forwardMessage: async () => { throw Object.assign(new Error('protected'), { error_code: 400 }); },
   }, { chat: { id: 7 }, message_id: 15 }, 44);
-  assert.equal(failed.ok, false);
-  assert.equal(failed.reason, 'forward_failed');
+  assert.deepEqual(failed, { ok: false, reason: 'forward_rejected' });
 });
 
 test('a queued compact is not merged into the dialogue', async () => {

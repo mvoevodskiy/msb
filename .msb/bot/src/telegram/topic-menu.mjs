@@ -3,7 +3,7 @@
  * started. General routes ordinary messages before the first binding;
  * after that it hosts management and algorithmic lobby routing for misplaced
  * ingress. [Name form](./forms/topic-name.mjs), [provision](./topic-provision.mjs),
- * [menu](./screens/topics.mjs), [lobby park](./topic-route.mjs),
+ * [menu](./screens/topics.mjs), [lobby park](./topic-route.mjs), [delivery](./topic-delivery.mjs),
  * [registry](../sessions/topic.mjs), [checks](../../tests/topic-sessions.test.mjs).
  */
 import { loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
@@ -20,10 +20,11 @@ import { askTopicName, consumeTopicName, finishFirstTopicSetup, TOPIC_NAME_INPUT
 import { sessionsScreen } from './screens/sessions.mjs';
 import { openTopicsScreen, topicLink } from './screens/topics.mjs';
 import {
-  attachTopicThread, clearGeneralPark, forwardParkedToTopic, isGeneralDialogueIngress, openRouteCard,
-  openRouteMoreScreen, parkGeneralIngress, peekGeneralPark, ROUTE_EXPIRED_TEXT, ROUTE_FORM_HINT,
-  ROUTE_MISSING_TEXT, takeGeneralPark,
+  clearGeneralPark, closeRoutePanels, isGeneralDialogueIngress, isOldRouteNewCallback, openRouteCard,
+  openRouteMoreScreen, parkGeneralIngress, peekGeneralPark, routeParkForCallback, showRoutePanel,
+  ROUTE_EXPIRED_TEXT, ROUTE_FORM_HINT, ROUTE_MISSING_TEXT, ROUTE_NEW_CALLBACK,
 } from './topic-route.mjs';
+import { deliverRoutedPark } from './topic-delivery.mjs';
 
 function takenNames(profile) {
   return Object.values(profile?.topics || {}).map(row => row?.name).filter(Boolean);
@@ -79,40 +80,11 @@ async function carryTopic(api, ctx, sourceId) {
     : 'Новая тема «' + name + '» хранит справку. Исходная сессия не открывалась.');
 }
 
-async function deliverRoutedPark(ctx, threadId, admit) {
-  const row = topicRow((await loadState()).state, threadId);
-  if (!row) {
-    await ctx.reply('Этой темы уже нет.');
-    return false;
-  }
-  const taken = takeGeneralPark(ctx.chat.id);
-  if (!taken.ok) {
-    await ctx.reply(taken.reason === 'expired' ? ROUTE_EXPIRED_TEXT : ROUTE_MISSING_TEXT);
-    return false;
-  }
-  const parkedMessage = taken.park.ctx.message;
-  const placed = await forwardParkedToTopic(ctx.api, parkedMessage, threadId);
-  if (!placed.ok) {
-    parkGeneralIngress(taken.park.ctx);
-    await ctx.reply('Не удалось показать сообщение в теме. Выбери тему ещё раз или открой её и отправь заново.');
-    const card = openRouteCard((await loadState()).state.privateTopics);
-    await ctx.reply(card.text, { reply_markup: card.keyboard });
-    return false;
-  }
-  if (!attachTopicThread(parkedMessage, threadId)) {
-    await ctx.reply(ROUTE_MISSING_TEXT);
-    return false;
-  }
-  await updateState(current => {
-    if (!isPrivateTopicChat(current, ctx.chat.id)) return NO_STATE_WRITE;
-    return touchTopicActivity(current, threadId) ? current : NO_STATE_WRITE;
-  });
-  const link = topicLink((await loadState()).state.privateTopics, threadId);
-  await ctx.reply(link
-    ? `Перенесено в «${row.name}». Открыть: ${link.url}`
-    : `Перенесено в «${row.name}».`);
-  if (typeof admit === 'function') await admit(taken.park.ctx);
-  return true;
+async function readRouteChoice(ctx) {
+  const park = routeParkForCallback(ctx);
+  const text = !park ? ROUTE_EXPIRED_TEXT : park.busy ? 'Перенаправление уже обрабатывается.' : null;
+  await ctx.answerCallbackQuery(text ? { text } : {}).catch(() => {});
+  return text ? null : park;
 }
 
 export function topicMiddleware(api, pending, hooks = {}) {
@@ -132,17 +104,21 @@ export function topicMiddleware(api, pending, hooks = {}) {
       await finishFirstTopicSetup(api, ctx, thread);
       return;
     }
-    if (data === 'menu:newtask' || commandOf(text) === 'newtask') {
+    const routeNew = data === ROUTE_NEW_CALLBACK || isOldRouteNewCallback(ctx);
+    if (routeNew || data === 'menu:newtask' || commandOf(text) === 'newtask') {
       const target = /^\/newtask@(\w+)/i.exec(text)?.[1];
       if (target && target.toLowerCase() !== ctx.me?.username?.toLowerCase()) return next();
-      if (data === 'menu:newtask') await ctx.answerCallbackQuery().catch(() => {});
-      await askTopicName(ctx, pending, state, thread);
+      const park = routeNew ? await readRouteChoice(ctx) : thread <= 1 ? peekGeneralPark(ctx.chat.id) : null;
+      if (routeNew && (!park || peekGeneralPark(ctx.chat.id) !== park || park.busy)) return;
+      if (!routeNew && data === 'menu:newtask') await ctx.answerCallbackQuery().catch(() => {});
+      await askTopicName(ctx, pending, state, thread, { routeSourceId: park?.sourceId });
       return;
     }
     if (await consumeTopicName(api, ctx, pending, thread, {
-      afterCreate: async (createdId) => {
-        if (!peekGeneralPark(ctx.chat.id) || !Number.isSafeInteger(createdId)) return false;
-        await deliverRoutedPark(ctx, createdId, hooks.admit);
+      afterCreate: async (createdId, routeSourceId) => {
+        const park = peekGeneralPark(ctx.chat.id);
+        if (!park || park.sourceId !== routeSourceId || !Number.isSafeInteger(createdId)) return false;
+        await deliverRoutedPark(ctx, park, createdId, hooks.admit);
         return true;
       },
     })) return;
@@ -173,25 +149,23 @@ export function topicMiddleware(api, pending, hooks = {}) {
       return;
     }
     if (data === 'topics:route-more' || data.startsWith('topics:route-more:')) {
-      await ctx.answerCallbackQuery().catch(() => {});
-      if (!peekGeneralPark(ctx.chat.id)) {
-        await ctx.reply(ROUTE_MISSING_TEXT);
-        return;
-      }
+      const park = await readRouteChoice(ctx);
+      if (!park) return;
       const page = data === 'topics:route-more' ? 0 : Number(data.slice('topics:route-more:'.length));
       const { state: latest } = await loadState();
       const view = openRouteMoreScreen(latest.privateTopics, { page });
-      await ctx.reply(view.text, { reply_markup: view.keyboard });
+      await showRoutePanel(ctx, park, view, { more: true });
       return;
     }
     if (data.startsWith('topicroute:')) {
-      await ctx.answerCallbackQuery().catch(() => {});
+      const park = await readRouteChoice(ctx);
+      if (!park) return;
       const threadId = Number(data.slice('topicroute:'.length));
       if (!Number.isSafeInteger(threadId) || threadId <= 1) {
         await ctx.reply(ROUTE_MISSING_TEXT);
         return;
       }
-      await deliverRoutedPark(ctx, threadId, hooks.admit);
+      await deliverRoutedPark(ctx, park, threadId, hooks.admit);
       return;
     }
     if (data.startsWith('topicopen:')) {
@@ -269,9 +243,10 @@ export function topicMiddleware(api, pending, hooks = {}) {
         await ctx.reply(ROUTE_FORM_HINT);
         return;
       }
-      parkGeneralIngress(ctx);
-      const card = openRouteCard((await loadState()).state.privateTopics);
-      await ctx.reply(card.text, { reply_markup: card.keyboard });
+      const request = parkGeneralIngress(ctx);
+      if (!request) return;
+      await showRoutePanel(ctx, request.park, openRouteCard(state.privateTopics));
+      await closeRoutePanels(request.previous, api);
       return;
     }
     if (thread > 1 && ctx.message && !ctx.message.forum_topic_created && topicRow(state, thread)) {

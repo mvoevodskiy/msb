@@ -50,7 +50,7 @@ export async function fixture(t, runTurn = async () => ({ ok: true, text: 'fixtu
       editMessageText: async (_chat, _id, text, options, signal) => { edits.push(text); editOptions.push(options); editSignals.push(signal); },
       editMessageReplyMarkup: async (chatId, messageId, options) => { markupEdits.push({ chatId, messageId, options }); },
       answerCallbackQuery: async (...args) => { callbackAnswers.push(args); },
-      deleteMessage: async (_chat, id) => { deleted.push(id); },
+      deleteMessage: async (_chat, id) => { deleted.push(id); return true; },
       getFile: async () => ({ file_path: 'photos/x.jpg', file_size: 4 }),
       sendVoice: async (chatId, media, options) => { mediaSends.push({ method: 'sendVoice', chatId, media, options }); return { message_id: 900 + mediaSends.length }; },
       sendPhoto: async (chatId, media, options) => { mediaSends.push({ method: 'sendPhoto', chatId, media, options }); return { message_id: 900 + mediaSends.length }; },
