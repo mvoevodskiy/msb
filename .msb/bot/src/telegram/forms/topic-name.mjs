@@ -28,7 +28,7 @@ export async function finishFirstTopicSetup(api, ctx, threadId) {
   await replyTopicList(ctx, READY, options, thread);
 }
 
-export async function askTopicName(ctx, pending, state, threadId) {
+export async function askTopicName(ctx, pending, state, threadId, { routeSourceId } = {}) {
   const options = threadId > 1 ? { message_thread_id: threadId } : {};
   if (state.privateTopics?.firstTopicSetup) return replyTopicList(ctx, INCOMPLETE, options);
   if (state.privateTopics?.pending) {
@@ -41,7 +41,7 @@ export async function askTopicName(ctx, pending, state, threadId) {
     : 'Как назвать новую тему? Отправь название следующим сообщением.', options);
   pending.advance(ctx.chat.id, TOPIC_NAME_INPUT, {
     threadId, first, providerId: selectedSessionProvider(state), project: state.activeProject ?? null,
-    sourceSessionId: state.ccSessionId,
+    sourceSessionId: state.ccSessionId, routeSourceId,
   });
 }
 
@@ -91,7 +91,7 @@ export async function consumeTopicName(api, ctx, pending, threadId, { afterCreat
     await ctx.reply(topicCreateError(error), options);
     return true;
   }
-  if (typeof afterCreate === 'function' && await afterCreate(thread)) return true;
+  if (typeof afterCreate === 'function' && await afterCreate(thread, draft.routeSourceId)) return true;
   await replyTopicList(ctx, READY, options, thread);
   return true;
 }

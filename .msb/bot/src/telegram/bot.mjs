@@ -41,6 +41,7 @@ import { contextUsagePercent } from '../agent/context.mjs';
 import { compactDecision, messageThread, privateDialogueAddress, sessionTopicName,
   sharedSessionBelongsToTopic, topicRowForAddress, withTopicSession } from '../sessions/topic.mjs';
 import { topicMiddleware } from './topic-menu.mjs';
+import { routedTopicInput } from './topic-delivery.mjs';
 import { appendTopicTranscript, readTopicTranscriptTail } from './topic-native.mjs';
 import { autoRetry } from '@grammyjs/auto-retry';
 import { presentationAwareRetry, presentationSignal } from './presentation-api.mjs';
@@ -914,10 +915,13 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         ({ state } = await loadState());
         signal.throwIfAborted();
       }
-      const telegramTopic = privateDialogueAddress(state, ctx);
+      // A queued lobby forward stays bound to its confirmed topic even after a reset.
+      const placements = [ctx, ...(entry.items ?? []).map(item => item.ctx)].map(routedTopicInput).filter(Boolean);
+      const telegramTopic = placements[0]?.address ?? privateDialogueAddress(state, ctx);
       const row = topicRowForAddress(state, telegramTopic);
       if (telegramTopic) {
-        if (!row) {
+        if (!row || placements.some(({ address, generation }) => address.chatId !== telegramTopic.chatId ||
+            address.threadId !== telegramTopic.threadId || generation !== (row.generation ?? 0))) {
           outcome = 'error';
           await ctx.reply('Тема не привязана к сессии. Открой /sessions в Управлении.',
             { message_thread_id: thread });
