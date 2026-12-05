@@ -136,6 +136,11 @@ function failureWithDraft(before, text, after = '') {
   return { text: before + text + after, ...(text ? { draft: { text, before, after } } : {}) };
 }
 
+function timeoutFailure(text, isDraft) {
+  const before = 'Codex: таймаут ожидания ответа' + (text ? '\n\nЧерновик:\n' : '');
+  return isDraft ? failureWithDraft(before, text) : { text: before + text };
+}
+
 function streamCutFailure(raw, partial) {
   const notice = 'Codex: связь с моделью оборвалась (websocket). Если повтор не помог — напиши ещё раз.';
   const before = notice + (partial ? '\n\nЧерновик до обрыва:\n' : '');
@@ -181,12 +186,9 @@ async function execOnce({
   }
   if (res.timedOut) {
     const text = resumeId && parsedOut.threadId && parsedOut.threadId !== resumeId ? '' : parsedOut.text;
-    const before = 'Codex: таймаут ожидания ответа' + (text ? '\n\nЧерновик:\n' : '');
-    const failure = text && text.trim() === parsedOut.lastAssistantText
-      ? failureWithDraft(before, text) : { text: before + text };
     return {
       ok: false,
-      ...failure,
+      ...timeoutFailure(text, text.trim() === parsedOut.lastAssistantText),
       model: model || undefined,
       streamCut: true,
       nativeSessionId: isValidCodexThreadId(parsedOut.threadId) ? parsedOut.threadId : undefined,
@@ -206,6 +208,10 @@ export function finalizeParsed({ res, parsedOut, model, resumeRequested }) {
   const text = (parsedOut.text || '').trim();
   let threadId = parsedOut.threadId;
   const foreignThread = resumeRequested && threadId && threadId !== resumeRequested;
+  if (res.timedOut) {
+    const draft = foreignThread ? '' : (parsedOut.lastAssistantText || '').trim();
+    return { ok: false, ...timeoutFailure(draft, true), model: model || undefined };
+  }
   const interrupted = parsedOut.streamCut || isCodexStreamCutMessage(parsedOut.turnFailed) || isCodexStreamCutMessage(text);
   const contextLimit = /ran out of room in the model's context window/i.test(parsedOut.turnFailed || '');
   if (parsedOut.assistantText && (parsedOut.turnFailed || res.code !== 0) && !foreignThread && !interrupted && !contextLimit) {
