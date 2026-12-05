@@ -15,14 +15,44 @@ const scenario=process.env.SCENARIO; const tid='${id}', other='${other}';
 const send=x=>process.stdout.write(JSON.stringify(x)+'\\n');
 const usage=n=>({inputTokens:n,cachedInputTokens:10,cacheWriteInputTokens:0,outputTokens:20,reasoningOutputTokens:0});
 const event=(method,params)=>send({method,params});
+const goal = (status, turnId = null, threadId = tid) => event('thread/goal/updated', {
+  threadId, turnId, goal:{threadId, status},
+});
+const finish = (turnId, text) => event('turn/completed', {threadId:tid, turn:{
+  id:turnId, status:'completed', items:[{id:'msg', type:'agentMessage', text}],
+}});
+let starts = 0;
 const reader=readline.createInterface({input:process.stdin});
 reader.on('close',()=>{if(scenario==='graceful')setTimeout(()=>require('node:fs').writeFileSync(process.env.MARKER,'flushed'),150)});
 reader.on('line',line=>{const m=JSON.parse(line); if(!m.id)return;
 if(m.method==='initialize')send({id:m.id,result:{}});
-if(m.method==='thread/start'||m.method==='thread/resume'){if(scenario==='server')return send({id:999,method:'item/tool/requestUserInput',params:{}}); if(scenario==='resume-error')return send({id:m.id,error:{code:-32600,message:'no rollout'}}); send({id:m.id,result:{thread:{id:scenario==='wrong'?other:tid}}});}
+if(m.method==='thread/start'||m.method==='thread/resume'){if(scenario==='server')return send({id:999,method:'item/tool/requestUserInput',params:{}}); if(scenario==='resume-error')return send({id:m.id,error:{code:-32600,message:'no rollout'}}); send({id:m.id,result:{thread:{id:scenario==='wrong'?other:tid}}});
+ if (m.method === 'thread/resume' && scenario.startsWith('goal-')) goal('active');
+}
 if(m.method==='turn/start'){
+ if (++starts !== 1) process.exit(9);
  if(scenario==='record-start')require('node:fs').writeFileSync(process.env.MARKER,'started');
  send({id:m.id,result:{turn:{id:'turn-1'}}});
+ if (scenario.startsWith('goal-')) {
+  setTimeout(() => {
+   if (scenario === 'goal-new') goal('active', 'turn-1');
+   finish('turn-1', 'intermediate progress');
+   if (scenario === 'goal-idle') return;
+   if (scenario === 'goal-paused') return goal('paused', 'turn-1');
+   const next = {id:'turn-2', status:'inProgress'};
+   setTimeout(() => {
+    event('turn/started', {threadId:other, turn:{...next, id:'foreign'}});
+    goal('blocked', null, other);
+    event('turn/started', {threadId:tid, turn:next});
+    finish('turn-1', 'late duplicate');
+    if (scenario === 'goal-new') {
+     goal('complete', 'turn-2');
+     finish('turn-2', 'goal finished');
+    }
+   }, 35).unref();
+  }, 20).unref();
+  return;
+ }
  if(scenario==='steer'||scenario==='unknown'||scenario==='stopped')return;
  if(scenario==='close-partial'||scenario==='close-websocket'){
   event('item/completed',{threadId:tid,turnId:'turn-1',item:{id:'msg',type:'agentMessage',text:'finished fragment'}});
@@ -58,6 +88,14 @@ if(m.method==='turn/start'){
  event('turn/completed',{threadId:tid,turn:{id:'turn-1',status:scenario==='failed'?'failed':'completed',error:scenario==='failed'?{message:'failed fixture'}:null,items:[]}});
 }
 if(m.method==='turn/steer'){
+ if (scenario === 'goal-resume') {
+  if (m.params.threadId !== tid || m.params.expectedTurnId !== 'turn-2') process.exit(9);
+  send({id:m.id,result:{turnId:'turn-2'}});
+  event('thread/tokenUsage/updated', {threadId:tid, turnId:'turn-2', tokenUsage:{total:usage(540)}});
+  finish('turn-2', 'goal finished with correction');
+  goal('complete', 'turn-2');
+  return;
+ }
  if(m.params.threadId!==tid||m.params.expectedTurnId!=='turn-1')process.exit(9);
  if(scenario==='unknown')return send({id:m.id,result:{turnId:'wrong'}});
  send({id:m.id,result:{turnId:'turn-1'}});
@@ -91,6 +129,71 @@ test('idle Codex turn times out with a draft despite progress from other threads
   assert.match(result.text, /^Codex: таймаут ожидания ответа/);
   assert.equal(result.draft?.text, 'finished fragment');
   assert.doesNotMatch(result.text, /websocket|Codex timeout/i);
+});
+
+test('resumed goal keeps the process and steers only the next native turn', async () => {
+  const readiness = [];
+  let first, correction, rejected;
+  const out = await run('goal-resume', {
+    resumeId: id,
+    onSteerReady: handle => {
+      readiness.push(handle?.turnId ?? null);
+      if (handle?.turnId === 'turn-1') first = handle;
+      if (handle?.turnId === 'turn-2') {
+        first.invalidate();
+        rejected = first.steer('stale correction');
+        correction = handle.steer('current correction');
+      }
+    },
+  });
+  const result = finalizeParsed({ ...out, resumeRequested: id });
+  assert.equal(result.text, 'goal finished with correction');
+  assert.equal(result.nativeSessionId, id);
+  assert.equal(result.usage.input_tokens, 540);
+  assert.deepEqual(readiness, ['turn-1', null, 'turn-2', null]);
+  assert.deepEqual(await rejected, { status: 'rejected' });
+  assert.deepEqual(await correction, { status: 'accepted' });
+});
+
+test('a goal created in the first turn returns the final turn of the same thread', async () => {
+  let started;
+  const out = await run('goal-new', { onThreadStarted: thread => { started = thread; } });
+  const result = finalizeParsed(out);
+  assert.equal(started, id);
+  assert.equal(result.nativeSessionId, id);
+  assert.equal(result.text, 'goal finished');
+});
+
+test('an active goal with no next turn times out with its checkpoint', async () => {
+  const out = await run('goal-idle', { resumeId: id, timeoutMs: 750 });
+  const result = finalizeParsed({ ...out, resumeRequested: id });
+  assert.equal(out.res.timedOut, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.draft?.text, 'intermediate progress');
+});
+
+test('a pause between native turns ends the goal wait with an explicit status', async () => {
+  const out = await run('goal-paused', { resumeId: id });
+  const result = finalizeParsed({ ...out, resumeRequested: id });
+  assert.equal(result.nativeSessionId, id);
+  assert.equal(result.text, 'intermediate progress\n\nЦель Codex на паузе.');
+});
+
+test('stop during the gap between native turns aborts the goal wait', async () => {
+  const controller = new AbortController();
+  let wasReady = false;
+  const out = await run('goal-idle', {
+    resumeId: id,
+    signal: controller.signal,
+    onSteerReady: handle => {
+      if (handle) wasReady = true;
+      else if (wasReady) controller.abort();
+    },
+  });
+  assert.equal(wasReady, true);
+  assert.equal(out.parsedOut.turnFailed, 'Codex stopped');
+  assert.equal(out.parsedOut.turnCompleted, false);
+  assert.equal(out.res.timedOut, false);
 });
 
 test('steer binds thread and turn, then invalidates handle',async()=>{let handle, cleared=false, status;const out=await run('steer',{onSteerReady:h=>{if(!h){cleared=true;return}handle=h;h.steer('correction').then(x=>status=x.status)}});assert.equal(status,'accepted');assert.equal(out.parsedOut.text,'steered');assert.ok(cleared);assert.deepEqual(await handle.steer('late'),{status:'rejected'})});

@@ -94,6 +94,7 @@ shim; поздняя смена меню не направляет начаты�
 |---|---|---|
 | Claude passthrough / alternate dispatch | [`shim/run-turn.mjs`](shim/run-turn.mjs): `runAlternate` и ветка Claude | [provider-switch](tests/reference/provider-switch.test.mjs) |
 | Codex exec, resume, stream parsing | [`adapters/codex.mjs`](adapters/codex.mjs): `runCodexTurn`, `buildCodexExecArgs`, `parseCodexStdout` | [provider-switch](tests/reference/provider-switch.test.mjs); ограничения ниже |
+| Нативная цель Codex в Telegram | [`adapters/codex-app-server.mjs`](adapters/codex-app-server.mjs) ведёт цепочку цели внутри одного процесса | [app-server](tests/codex-app-server.test.mjs), [темы и очередь](../../tests/codex-goal-telegram.test.mjs) |
 | Сохранённый фоновый запрос Codex | [saved-codex](adapters/saved-codex.mjs) → [файловые инструменты](adapters/saved-workspace-tools.mjs) → [проверка путей](adapters/saved-workspace-files.mjs) | [планировщик](../../../../.msb/bot/tests/saved-codex-prompt-action.test.mjs), [права на файлы](tests/saved-codex-workspace.test.mjs) |
 | Native Codex config и HTTP transport | [`codex-native.mjs`](codex-native.mjs), [`codex-transport.mjs`](codex-transport.mjs): `ensureCodexStableTransport` | [codex-native](tests/codex-native.test.mjs), [codex-transport](tests/codex-transport.test.mjs) |
 | Cursor / Grok Build / Qwen / OpenAI-compatible | [`adapters/cursor.mjs`](adapters/cursor.mjs), [`adapters/grok.mjs`](adapters/grok.mjs), [`adapters/qwen.mjs`](adapters/qwen.mjs), [`adapters/openai.mjs`](adapters/openai.mjs); общие [`run-cli`](adapters/run-cli.mjs), [`stream`](adapters/stream.mjs), [`parse-args`](adapters/parse-args.mjs) | [cursor-adapter](tests/cursor-adapter.test.mjs), [grok-adapter](tests/grok-adapter.test.mjs), [openai-compat](tests/openai-compat.test.mjs), [parse-args](tests/parse-args.test.mjs); отдельного Qwen adapter test нет |
@@ -112,6 +113,14 @@ shim; поздняя смена меню не направляет начаты�
 отдельным системным событием. Если ход остановлен, ID доступен в /sessions
 для явного выбора. Существующий обработчик завершения хранит active ID
 и счётчики отдельно от истории.
+
+Активную цель определяет уведомление `thread/goal/updated`, включая снимок
+при возобновлении сессии. Для каждого следующего `turn/started` в том же
+треде обвязка обновляет привязку кнопки «Учесть сейчас». До итогового ответа
+Telegram использует обычный индикатор работы, а сообщение остаётся
+активным элементом очереди. Остановка и таймаут простоя работают и между
+нативными ходами. Временный MCP-профиль через `codex exec` использует
+обычный одиночный ход. [Протокол Codex](https://learn.chatgpt.com/docs/app-server)
 
 Обычная ошибка после готовых фрагментов передаёт их через системный результат
 error_partial. [Ядро](../../../../.msb/bot/src/agent/turn.mjs) сохраняет подтверждённый
