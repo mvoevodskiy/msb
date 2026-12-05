@@ -141,6 +141,14 @@ function timeoutFailure(text, isDraft) {
   return isDraft ? failureWithDraft(before, text) : { text: before + text };
 }
 
+const goalNotices = {
+  paused: 'Цель Codex на паузе.',
+  blocked: 'Цель Codex заблокирована.',
+  budgetLimited: 'Цель Codex остановлена по бюджету токенов.',
+  usageLimited: 'Цель Codex остановлена по лимиту использования.',
+  cleared: 'Цель Codex снята.',
+};
+
 function streamCutFailure(raw, partial) {
   const notice = 'Codex: связь с моделью оборвалась (websocket). Если повтор не помог — напиши ещё раз.';
   const before = notice + (partial ? '\n\nЧерновик до обрыва:\n' : '');
@@ -249,10 +257,13 @@ export function finalizeParsed({ res, parsedOut, model, resumeRequested }) {
     return { ok: false, text: 'Codex вернул другую сессию. Исходная беседа сохранена.', model };
   }
 
+  const goalNotice = goalNotices[parsedOut.goalStatus] ||
+    (parsedOut.goalStatus === 'complete' && !text ? 'Цель Codex выполнена.' : '');
+  const answer = [text, goalNotice].filter(Boolean).join('\n\n');
   const ok =
     res.code === 0 &&
     parsedOut.turnCompleted &&
-    !!text &&
+    !!answer &&
     !isCodexStreamCutMessage(text) &&
     isValidCodexThreadId(threadId);
 
@@ -274,7 +285,7 @@ export function finalizeParsed({ res, parsedOut, model, resumeRequested }) {
 
   return {
     ok: true,
-    text,
+    text: answer,
     nativeSessionId: threadId,
     model: model || undefined,
     usage: parsedOut.usage || undefined,

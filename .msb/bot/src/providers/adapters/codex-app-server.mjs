@@ -2,7 +2,8 @@
  * [Adapter](./codex.mjs), [shim signals](../shim/run-turn.mjs), [protocol tests](../tests/codex-app-server.test.mjs).
  * [Group stop regression](../../../../../.msb/bot/tests/codex-steer-stop.test.mjs).
  * Caller owns the process group and session persistence. An unanswered RPC may already have been accepted.
- * The idle timer follows progress from the acknowledged thread and turn.
+ * A native goal can span several turns in one request. The idle timer follows
+ * progress from the acknowledged thread and its current turn.
  */
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -11,6 +12,7 @@ import { isValidCodexThreadId } from '../codex-native.mjs';
 import { isCodexStreamCutMessage } from './codex-stream-cut.mjs';
 
 const input = text => [{ type: 'text', text, text_elements: [] }];
+const goalStatuses = new Set(['active', 'paused', 'blocked', 'usageLimited', 'budgetLimited', 'complete']);
 const turnProgressNotifications = new Set([
   'item/started',
   'item/completed',
@@ -31,12 +33,41 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
   mcpArgs = [], forceHttp, httpProviderId, onThreadStarted, onSteerReady, signal, timeoutMs = 1_800_000 }) {
   const parsedOut = { text: '', assistantText: '', lastAssistantText: '', threadId: null,
     usage: null, turnCompleted: false, turnFailed: null, streamCut: false };
-  let child, closed = false, terminal = false, threadId, turnId, ready = false, serverFailure = false, stderrTail = '';
+  let child, closed = false, terminal = false, threadId, turnId, steerHandle, serverFailure = false, stderrTail = '';
   let nextId = 1, terminalResolve, idleTimer, lastUsage, timedOut = false;
-  const pending = new Map(), buffered = [], messages = new Map();
+  let buffered = [], goalStatus, followedGoal = false, waitingForGoalTurn = false;
+  const pending = new Map(), messages = new Map(), seenTurns = new Set();
   const done = new Promise(resolve => { terminalResolve = resolve; });
-  const invalidate = () => { if (ready) { ready = false; try { onSteerReady?.(null); } catch {} } };
-  const fail = (reason, streamCut = false) => { if (terminal) return; terminal = true; invalidate(); parsedOut.turnFailed = reason; parsedOut.streamCut = streamCut; const texts = [...messages.values()].filter(t => t.trim()); parsedOut.text = texts.at(-1) || ''; parsedOut.lastAssistantText = parsedOut.text; parsedOut.assistantText = texts.join('\n\n'); failPending(); terminalResolve(); };
+  const invalidate = (handle = steerHandle) => {
+    if (!handle || steerHandle !== handle) return;
+    steerHandle = null;
+    try { onSteerReady?.(null); } catch {}
+  };
+  const captureOutput = () => {
+    const texts = [...messages.values()].filter(text => text.trim());
+    parsedOut.text = texts.at(-1) || '';
+    parsedOut.lastAssistantText = parsedOut.text;
+    parsedOut.assistantText = texts.join('\n\n');
+  };
+  const finish = () => {
+    terminal = true;
+    invalidate();
+    terminalResolve();
+  };
+  const finishCompleted = () => {
+    parsedOut.turnCompleted = true;
+    if (lastUsage) parsedOut.usage = lastUsage;
+    if (followedGoal) parsedOut.goalStatus = goalStatus;
+    finish();
+  };
+  const fail = (reason, streamCut = false) => {
+    if (terminal) return;
+    parsedOut.turnFailed = reason;
+    parsedOut.streamCut = streamCut;
+    captureOutput();
+    finish();
+    failPending();
+  };
   const failPending = () => { for (const p of pending.values()) { clearTimeout(p.timer); p.reject(Error('RPC outcome unknown')); } pending.clear(); };
   const onAbort = () => fail('Codex stopped');
   const send = msg => { if (closed || signal?.aborted || !child?.stdin.writable) throw Error('connection closed'); child.stdin.write(JSON.stringify(msg) + '\n'); };
@@ -46,8 +77,56 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
     pending.set(id, { resolve, reject, timer });
     try { send({ id, method, params }); } catch { clearTimeout(timer); pending.delete(id); reject(Error('RPC outcome unknown')); }
   });
+  const publishSteer = () => {
+    if (!onSteerReady) return;
+    const currentTurnId = turnId;
+    const handle = {
+      threadId,
+      turnId: currentTurnId,
+      invalidate: () => invalidate(handle),
+      async steer(text) {
+        if (steerHandle !== handle || terminal) return { status: 'rejected' };
+        try {
+          const result = await request('turn/steer', { threadId, expectedTurnId: currentTurnId, input: input(text) });
+          return { status: result?.turnId === currentTurnId ? 'accepted' : 'unknown' };
+        } catch { return { status: 'unknown' }; }
+      },
+    };
+    steerHandle = handle;
+    try { onSteerReady(handle); } catch { invalidate(handle); }
+  };
+  const beginNativeTurn = id => {
+    turnId = id;
+    seenTurns.add(id);
+    messages.clear();
+    lastUsage = null;
+    waitingForGoalTurn = false;
+    idleTimer.refresh();
+  };
+  const observeGoalStatus = status => {
+    goalStatus = status;
+    if (status === 'active') followedGoal = true;
+    if (waitingForGoalTurn && status !== 'active') finishCompleted();
+  };
   const observe = ({ method, params: p }) => {
-    if (terminal || !p || p.threadId !== threadId || !turnId) return;
+    if (terminal || !p || p.threadId !== threadId) return;
+    if (method === 'thread/goal/updated') {
+      if (p.goal?.threadId === threadId && goalStatuses.has(p.goal.status)) observeGoalStatus(p.goal.status);
+      return;
+    }
+    if (method === 'thread/goal/cleared') {
+      observeGoalStatus('cleared');
+      return;
+    }
+    if (waitingForGoalTurn) {
+      const next = p.turn;
+      if (method === 'turn/started' && next?.status === 'inProgress' &&
+          typeof next.id === 'string' && next.id && !seenTurns.has(next.id)) {
+        beginNativeTurn(next.id);
+        if (!buffered) publishSteer();
+      }
+      return;
+    }
     const sameTurn = p.turnId === turnId;
     if (sameTurn && turnProgressNotifications.has(method)) idleTimer.refresh();
     if (method === 'item/completed' && sameTurn && p.item?.type === 'agentMessage' && typeof p.item.text === 'string') {
@@ -58,14 +137,20 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
       if (total) lastUsage = total;
     }
     if (method === 'turn/completed' && p.turn?.id === turnId) {
-      terminal = true; invalidate();
       const items = Array.isArray(p.turn.items) ? p.turn.items : [];
       for (const item of items) if (item.type === 'agentMessage' && typeof item.text === 'string') messages.set(item.id, item.text);
-      const texts = [...messages.values()].filter(t => t.trim());
-      parsedOut.text = texts.at(-1) || ''; parsedOut.lastAssistantText = parsedOut.text; parsedOut.assistantText = texts.join('\n\n');
-      if (p.turn.status === 'completed' && !serverFailure) { parsedOut.turnCompleted = true; if (lastUsage) parsedOut.usage = lastUsage; }
-      else parsedOut.turnFailed = p.turn.error?.message || (serverFailure ? 'Server request unsupported' : `Turn ${p.turn.status || 'failed'}`);
-      terminalResolve();
+      if (p.turn.status !== 'completed' || serverFailure) {
+        fail(p.turn.error?.message || (serverFailure ? 'Server request unsupported' : `Turn ${p.turn.status || 'failed'}`));
+        return;
+      }
+      captureOutput();
+      if (goalStatus === 'active') {
+        // Native goal continuation is announced by turn/started on this thread.
+        // Keep the watchdog running while waiting for the server to start it.
+        waitingForGoalTurn = true;
+        idleTimer.refresh();
+        invalidate();
+      } else finishCompleted();
     }
   };
   try {
@@ -86,7 +171,7 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
         try { send({ id: msg.id, error: { code: -32601, message: 'Unsupported server request' } }); } catch {}
         fail('Codex server request unsupported'); return;
       }
-      if (msg.method) { if (!turnId) buffered.push(msg); else observe(msg); return; }
+      if (msg.method) { if (buffered) buffered.push(msg); else observe(msg); return; }
       const p = pending.get(msg.id); if (!p) return;
       pending.delete(msg.id); clearTimeout(p.timer);
       if (msg.error) p.reject(Object.assign(Error('RPC error'), { rejected: true })); else p.resolve(msg.result);
@@ -108,19 +193,12 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
     parsedOut.threadId = threadId;
     if (!resumeId) onThreadStarted?.(threadId);
     const started = await request('turn/start', { threadId, input: input(prompt), ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
-    turnId = started?.turn?.id;
-    if (typeof turnId !== 'string' || !turnId) throw Error('Codex turn ID missing');
+    const firstTurnId = started?.turn?.id;
+    if (typeof firstTurnId !== 'string' || !firstTurnId) throw Error('Codex turn ID missing');
+    beginNativeTurn(firstTurnId);
     for (const msg of buffered) observe(msg);
-    if (!terminal) {
-      ready = true;
-      const handle = { threadId, turnId, invalidate, async steer(text) {
-        if (!ready || terminal) return { status: 'rejected' };
-        try { const result = await request('turn/steer', { threadId, expectedTurnId: turnId, input: input(text) });
-          return { status: result?.turnId === turnId ? 'accepted' : 'unknown' };
-        } catch { return { status: 'unknown' }; }
-      } };
-      try { onSteerReady?.(handle); } catch { invalidate(); }
-    }
+    buffered = null;
+    if (!terminal && !waitingForGoalTurn) publishSteer();
     await done;
   } catch { fail(signal?.aborted ? 'Codex stopped' : 'Codex app-server request failed'); }
   finally {
