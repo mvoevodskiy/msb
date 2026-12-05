@@ -581,7 +581,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     await handleCallback({ bot, cfg, pending, ctx, plan, now, steerAction });
   });
 
-  bot.on('message:text', async (ctx) => {
+  async function acceptText(ctx) {
     const text = ctx.message.text || '';
     const chatId = ctx.chat.id;
     let dialogueTopic = false;
@@ -665,7 +665,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
           (recovering?.has(prior.id) || introOwned.has(prior.id) || still?.status === 'prepared')) return;
     }
     inbox.push({ ctx, text, voice: false });
-  });
+  }
 
   async function rememberTopicExchange(ctx, address, userText, assistantText, context) {
     const { threadId: thread } = address;
@@ -1173,10 +1173,6 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     inbox.push({ ctx, text: '', voice: true });
   }
 
-  bot.on('message:voice', async ctx => {
-    await acceptVoice(ctx);
-  });
-
   async function acceptAttachment(ctx, kind, build) {
     const { state } = await loadState();
     if (isSetupMode(state)) {
@@ -1207,89 +1203,16 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     inbox.push(build(false));
   }
 
-  // Lobby routing reuses the same admit paths after the owner picks a topic.
-  topicHooks.admit = async (ctx) => {
-    if (stopping || !ctx?.message) return;
-    if (ctx.message.voice) {
-      await acceptVoice(ctx);
-      return;
-    }
-    if (voiceNoteFile(ctx.message)?.kind === 'file' && (isForwarded(ctx.message) || inbox.isCollecting(ctx))) {
-      await acceptVoice(ctx);
-      return;
-    }
-    const photos = ctx.message.photo;
-    if (photos?.length) {
-      const best = photos[photos.length - 1];
-      await acceptAttachment(ctx, 'photo', (album) => album
-        ? { ctx, photos: [{ fileId: best.file_id, fileSize: best.file_size }], caption: ctx.message.caption }
-        : { ctx, text: '', attachment: 'photo' });
-      return;
-    }
-    const video = ctx.message.video || ctx.message.video_note;
-    if (video) {
-      await acceptAttachment(ctx, 'video', (album) => album
-        ? {
-          ctx,
-          videos: [{
-            fileId: video.file_id,
-            fileSize: video.file_size,
-            duration: video.duration || 0,
-            isNote: Boolean(ctx.message.video_note),
-          }],
-          caption: ctx.message.caption,
-        }
-        : { ctx, text: '', attachment: 'video' });
-      return;
-    }
-    if (ctx.message.animation) {
-      await acceptAttachment(ctx, 'animation', () => ({ ctx, text: '', attachment: 'animation' }));
-      return;
-    }
-    if (ctx.message.document) {
-      const doc = ctx.message.document;
-      await acceptAttachment(ctx, 'document', (album) => album
-        ? {
-          ctx,
-          docs: [{
-            fileId: doc.file_id,
-            fileName: doc.file_name || 'document',
-            fileSize: doc.file_size || 0,
-            mimeType: doc.mime_type || '',
-          }],
-          caption: ctx.message.caption,
-        }
-        : { ctx, text: '', attachment: 'document' });
-      return;
-    }
-    if (ctx.message.sticker) {
-      await acceptAttachment(ctx, 'sticker', () => ({ ctx, text: '', attachment: 'sticker' }));
-      return;
-    }
-    if (ctx.message.audio) {
-      await acceptAttachment(ctx, 'audio', () => ({ ctx, text: '', attachment: 'audio' }));
-      return;
-    }
-    const text = ctx.message.text || ctx.message.caption || '';
-    if (!text && !isForwarded(ctx.message)) return;
-    const { state } = await loadState();
-    if (isSetupMode(state)) {
-      await ctx.reply('Сначала подключи AI: /start');
-      return;
-    }
-    inbox.push({ ctx, text, voice: false });
-  };
-
-  bot.on('message:photo', async ctx => {
+  async function acceptPhoto(ctx) {
     const photos = ctx.message?.photo;
     const best = photos?.[photos.length - 1];
     if (!best) return;
     await acceptAttachment(ctx, 'photo', (album) => album
       ? { ctx, photos: [{ fileId: best.file_id, fileSize: best.file_size }], caption: ctx.message.caption }
       : { ctx, text: '', attachment: 'photo' });
-  });
+  }
 
-  bot.on(['message:video', 'message:video_note'], async ctx => {
+  async function acceptVideo(ctx) {
     const video = ctx.message?.video || ctx.message?.video_note;
     if (!video) return;
     await acceptAttachment(ctx, 'video', (album) => album
@@ -1304,14 +1227,14 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         caption: ctx.message.caption,
       }
       : { ctx, text: '', attachment: 'video' });
-  });
+  }
 
-  bot.on('message:animation', async ctx => {
+  async function acceptAnimation(ctx) {
     if (!ctx.message?.animation) return;
     await acceptAttachment(ctx, 'animation', () => ({ ctx, text: '', attachment: 'animation' }));
-  });
+  }
 
-  bot.on('message:document', async ctx => {
+  async function acceptDocument(ctx) {
     const doc = ctx.message?.document;
     if (!doc) return;
     // A forwarded voice note can arrive as an ogg/opus file instead of message.voice.
@@ -1331,17 +1254,33 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         caption: ctx.message.caption,
       }
       : { ctx, text: '', attachment: 'document' });
-  });
+  }
 
-  bot.on('message:sticker', async ctx => {
+  async function acceptSticker(ctx) {
     if (!ctx.message?.sticker) return;
     await acceptAttachment(ctx, 'sticker', () => ({ ctx, text: '', attachment: 'sticker' }));
-  });
+  }
 
-  bot.on('message:audio', async ctx => {
+  async function acceptAudio(ctx) {
     if (!ctx.message?.audio) return;
     await acceptAttachment(ctx, 'audio', () => ({ ctx, text: '', attachment: 'audio' }));
-  });
+  }
+
+  const messageHandlers = [
+    ['text', acceptText], ['voice', acceptVoice], ['photo', acceptPhoto],
+    ['video', acceptVideo], ['video_note', acceptVideo], ['animation', acceptAnimation],
+    ['document', acceptDocument], ['sticker', acceptSticker], ['audio', acceptAudio],
+  ];
+  for (const [type, handler] of messageHandlers) bot.on(`message:${type}`, handler);
+
+  // A lobby selection enters the same path as an ordinary input to the topic.
+  topicHooks.admit = async ctx => {
+    if (stopping) return false;
+    const handler = messageHandlers.find(([type]) => ctx?.message?.[type])?.[1];
+    if (!handler) return false;
+    await handler(ctx);
+    return true;
+  };
 
   // set commands after start
   bot.api
