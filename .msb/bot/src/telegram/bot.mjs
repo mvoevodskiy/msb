@@ -43,6 +43,8 @@ import { compactDecision, messageThread, privateDialogueAddress, sessionTopicNam
 import { topicMiddleware } from './topic-menu.mjs';
 import { routedTopicInput } from './topic-delivery.mjs';
 import { appendTopicTranscript, readTopicTranscriptTail } from './topic-native.mjs';
+import { answerDigestTurn, inDigestTopic } from '../digest/ingress.mjs';
+import { takeArrivalPrefix, takeThreadPrefix } from '../digest/handoff.mjs';
 import { autoRetry } from '@grammyjs/auto-retry';
 import { presentationAwareRetry, presentationSignal } from './presentation-api.mjs';
 import { handleFormInput } from './forms.mjs';
@@ -612,6 +614,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (interruptActiveTurns()) await ctx.reply('Моя остановочка ✋🏽⛔️');
       return;
     }
+    if (await answerDigestTurn(ctx, text)) return;
     if (pend === 'timezone') {
       const timezone = text.trim();
       try { new Intl.DateTimeFormat('en', { timeZone: timezone }).format(); }
@@ -665,7 +668,9 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (await introductionPendingCurrent(still || prior, current, process.env) &&
           (recovering?.has(prior.id) || introOwned.has(prior.id) || still?.status === 'prepared')) return;
     }
-    inbox.push({ ctx, text, voice: false });
+    const arrival = messageThread(ctx) <= 1 ? await takeArrivalPrefix().catch(() => '') : '';
+    const spoken = arrival ? `${arrival}\n\nНовое сообщение:\n${text}` : text;
+    inbox.push({ ctx, text: spoken, voice: false });
   }
 
   async function rememberTopicExchange(ctx, address, userText, assistantText, context) {
@@ -896,6 +901,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       let { state } = await loadState();
       signal.throwIfAborted();
       let turnPrompt = entry.prompt ?? text;
+      const carried = await takeThreadPrefix(thread).catch(error => {
+        console.error('[msb/bot] digest context:', error.message);
+        return '';
+      });
+      if (carried) turnPrompt = `${carried}\n\nНовое сообщение:\n${turnPrompt}`;
       if (!entry.isAutoTurn && !entry.scheduled) {
         const { admitProjectRouting } = await import('../projects/routing.mjs');
         const admitted = await admitProjectRouting({ bot, state, text: turnPrompt });
@@ -1172,6 +1182,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     const { state } = await loadState();
     if (isSetupMode(state)) { await ctx.reply('Сначала подключи AI: /start'); return; }
     if (stopping) return;
+    if (await inDigestTopic(ctx)) {
+      await ctx.reply('Напиши текстом: номер пункта или «не надо».');
+      return;
+    }
     // Speech never passes through pending text forms or fabricated updates.
     await recoverIntroPending().catch(() => console.error('[msb/bot] introduction recovery unavailable'));
     inbox.push({ ctx, text: '', voice: true });

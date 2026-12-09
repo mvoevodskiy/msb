@@ -5,6 +5,8 @@
  * [Old form contract](../../../tests/reference/parity-forms-contract.txt),
  * [handler tests](../../../tests/menu-handlers.test.mjs).
  */
+import { digestSettingsScreen } from '../../digest/settings-screen.mjs';
+import { toggleDay } from '../../digest/store.mjs';
 import { savedSpendLimit } from '../../billing/owner-spend.mjs';
 import { updateState } from '../../state.mjs';
 import { envScreen, envDeleteScreen, limitScreen, settingsScreen, serverStatusScreen, sttScreen, tzScreen } from '../screens.mjs';
@@ -16,6 +18,11 @@ import { protectedEnvNotice } from '../env-protection.mjs';
 import { escapeHtml } from '../edit.mjs';
 
 export async function handleSettingsRoute({ data, state, show, pending, chatId, bot, cfg, ctx, now = Date.now }) {
+  if (data === 'settings:digest' || data.startsWith('settings:digest:')) {
+    const toggle = /^settings:digest:([ri]):([0-6])$/.exec(data);
+    if (toggle) await toggleDay(toggle[1] === 'i' ? 'idea' : 'reminder', Number(toggle[2]));
+    return show(await digestSettingsScreen());
+  }
   if (data === 'settings:env' || data === 'settings:env:cancel') {
     pending.delete(chatId);
     return show(await envScreen());

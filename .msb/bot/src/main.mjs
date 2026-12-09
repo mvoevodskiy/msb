@@ -6,6 +6,7 @@
  * выполнение модели/сессия → [runAgentTurn](./agent/turn.mjs);
  * интервальные задачи и сохранённые таймеры → [autonomy scheduler](./autonomy/scheduler.mjs);
  * источники/дайджест → [monitor scheduler](./monitor/scheduler.mjs);
+ * напоминания и идеи по беседам → [digest scheduler](./digest/scheduler.mjs);
  * профиль/папки → [paths](./paths.mjs), состояние → [state](./state.mjs);
  * восстановление выбранного проекта перед polling → [projects](./projects/restore.mjs).
  * Проверка exported runtime/shutdown: [profile smoke](../../../tools/release/profile-smoke.mjs),
@@ -16,6 +17,7 @@ import { startHeartbeat } from './heartbeat.mjs';
 import { startScheduler } from './autonomy/scheduler.mjs';
 import { startMonitorScheduler } from './monitor/scheduler.mjs';
 import { startBackupScheduler } from './backup/schedule.mjs';
+import { startDigestScheduler } from './digest/scheduler.mjs';
 import { runBackup } from './backup/run.mjs';
 import { createBot, runPolling } from './telegram/bot.mjs';
 import { ensureDir, botRoot, sessionDir, autonomyDir } from './paths.mjs';
@@ -49,6 +51,11 @@ export async function main() {
     adminId: cfg.adminId,
   });
   const backups = startBackupScheduler({ run: runBackup });
+  const digests = startDigestScheduler({
+    api: bot.api,
+    adminId: cfg.adminId,
+    runCodex: bot[Symbol.for('msb.savedCodexPrompt')],
+  });
 
   let shuttingDown = false;
   const shutdown = async (sig) => {
@@ -57,6 +64,7 @@ export async function main() {
     const savedDispatch = scheduler.stop();
     monitor.stop();
     backups.stop();
+    digests.stop();
     console.error(`[msb/open] ${sig} — shutting down`);
     try {
       await bot.stop();

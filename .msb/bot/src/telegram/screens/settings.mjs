@@ -20,6 +20,7 @@ export function settingsScreen(state, { showEngines = true } = {}) {
   kb.text('🎛 Маршрутизация задач', 'settings:routing').row();
   kb.text('🤖 Мои боты', 'settings:bots').row();
   kb.text('🕐 Часовой пояс', 'settings:tz').row();
+  kb.text('Напоминания и идеи', 'settings:digest').row();
   kb.text('🔕 Отключённые уведомления', 'nm:list').row();
   kb.text(limit, 'settings:limit').row();
   kb.text('🖥️ Состояние сервера', 'settings:server-status').row();

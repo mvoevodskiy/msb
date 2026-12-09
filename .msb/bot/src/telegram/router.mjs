@@ -31,6 +31,7 @@ import { handleAgentRoute, handleSetupRoute } from './routes/agent.mjs';
 import { handleSystemRoute } from './routes/system.mjs';
 import { handleBackupRoute } from './routes/backup.mjs';
 import { handleBotsRoute } from './routes/bots.mjs';
+import { handleDigestRoute } from './routes/digest.mjs';
 import { handleSettingsRoute } from './routes/settings.mjs';
 import { handleNoticeRoute, isNoticeCallback } from './routes/notifications.mjs';
 import { handleEnginesRoute } from './routes/engines.mjs';
@@ -51,6 +52,7 @@ import { handleBootstrapServiceRoute } from './bootstrap-services.mjs';
 import { UNHANDLED } from './routes/shared.mjs';
 
 const ROUTES = [
+  handleDigestRoute,
   handleSessionRoute,
   handleSkillRoute,
   handleProjectRoute,

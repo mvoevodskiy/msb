@@ -419,6 +419,7 @@ test('all baseline menu button routes remain reachable', async (t) => {
     if (name === 'envScreen') restored = expected.filter(data => data !== 'settings:env:delete:NODE_ENV');
     if (name === 'settingsScreen') {
       restored = expected.toSpliced(expected.indexOf('eng:home') + 1, 0, 'settings:routing');
+      restored = restored.toSpliced(restored.indexOf('settings:tz') + 1, 0, 'settings:digest');
     }
     const actual = callbacks(await screens[name](screenInput[name] ?? state));
     if (name === 'limitScreen') {
