@@ -590,7 +590,14 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     let dialogueTopic = false;
     try { dialogueTopic = Boolean(privateDialogueAddress((await loadState()).state, ctx)); }
     catch { /* ordinary forms stay available when the profile cannot be read */ }
-    const entry = dialogueTopic ? { kind: undefined, expired: false } : pending.read(chatId);
+    let entry = dialogueTopic ? { kind: undefined, expired: false } : pending.read(chatId);
+    // A project name belongs to the topic that opened the form, not to General.
+    if (pending.get(chatId) === 'new-project') {
+      const draft = pending.payload(chatId);
+      const thread = messageThread(ctx);
+      if (draft?.threadId) entry = draft.threadId === thread ? pending.read(chatId) : { kind: undefined, expired: false };
+      else if (!dialogueTopic) entry = pending.read(chatId);
+    }
     if (entry.kind === BOOTSTRAP_SERVICE_INPUT && !bootstrapServiceOwnsInput(ctx, pending.payload(chatId))) {
       entry.kind = undefined;
     }

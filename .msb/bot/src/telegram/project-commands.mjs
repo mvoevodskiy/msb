@@ -1,13 +1,16 @@
 /**
  * Old /projects and /project commands, sharing [selection](../projects/selection.mjs)
  * and [scaffold](../projects/files.mjs) with menu actions; no separate CLI/session path.
+ * With dialogue topics the reply and the chosen project stay on the current topic.
  * Registered-command priority stays with [createBot](./bot.mjs).
- * [Contract](../../tests/reference/parity-projects-contract.txt), [checks](../../tests/projects.test.mjs).
+ * [Contract](../../tests/reference/parity-projects-contract.txt), [checks](../../tests/projects.test.mjs),
+ * [topic choice](../../tests/topic-projects.test.mjs).
  */
 import {loadState, updateState} from '../state.mjs';
+import {messageThread, topicReplyOptions} from '../sessions/topic.mjs';
 import {projectPath, resolveProjectCwd} from '../projects/paths.mjs';
 import {createProjectFiles} from '../projects/files.mjs';
-import {selectProject} from '../projects/selection.mjs';
+import {projectSelectionScope, selectProject, selectTopicProject, topicProjectName} from '../projects/selection.mjs';
 import {
   applyResolvedRoute,
   isRoutingEnabled,
@@ -25,37 +28,68 @@ import {routingSettingsHome} from './screens/routing-wizard.mjs';
 import {cancelProjectInput} from './forms/projects.mjs';
 import {escapeHtml} from './edit.mjs';
 
+const TOPIC_PROJECT_GENERAL = 'Проект выбирается в теме диалога.';
+const TOPIC_PROJECT_UNBOUND = 'Эта тема не привязана к сессии.';
+
+async function topicCommandScope(ctx) {
+  const {state}=await loadState();
+  return {state, scope:projectSelectionScope(state, messageThread(ctx))};
+}
+
+function refuseTopicProject(ctx, scope) {
+  return ctx.reply(scope.kind==='general' ? TOPIC_PROJECT_GENERAL : TOPIC_PROJECT_UNBOUND, topicReplyOptions(messageThread(ctx)));
+}
+
+async function chooseProject(ctx, pending, scope, name) {
+  const options=topicReplyOptions(scope.threadId);
+  if(scope.kind==='topic') {
+    const selected=await selectTopicProject(scope.threadId, name);
+    if(!selected) { await ctx.reply(TOPIC_PROJECT_UNBOUND, options); return null; }
+  } else await selectProject(name);
+  cancelProjectInput(pending, ctx.chat.id);
+  return true;
+}
+
 export function registerProjectCommands(bot,pending) {
   bot.command('projects',async ctx=>{
-    const {state}=await loadState();const view=await projectsScreen(state,0,false);
-    await ctx.reply(view.text,{parse_mode:'HTML',reply_markup:view.keyboard});
+    const {state, scope}=await topicCommandScope(ctx);
+    if(scope.kind==='general' || scope.kind==='unbound') { await refuseTopicProject(ctx, scope); return; }
+    const shown=scope.kind==='topic' ? {...state, activeProject:topicProjectName(state, scope.threadId)} : state;
+    const view=await projectsScreen(shown,0,false);
+    await ctx.reply(view.text,{parse_mode:'HTML',reply_markup:view.keyboard, ...topicReplyOptions(scope.threadId)});
   });
   bot.command('project',async ctx=>{
     const raw=ctx.match?.trim() || '';
+    const {state, scope}=await topicCommandScope(ctx);
+    const options=topicReplyOptions(scope.threadId || messageThread(ctx));
+    if(scope.kind==='general' || scope.kind==='unbound') { await refuseTopicProject(ctx, scope); return; }
+    const current=scope.kind==='topic' ? topicProjectName(state, scope.threadId) : state.activeProject;
     if(!raw) {
-      const {state}=await loadState();
-      const text=state.activeProject?`📍 Активный проект: <code>${escapeHtml(state.activeProject)}</code>\n📂 <code>${escapeHtml(projectPath(state.activeProject))}</code>`
+      const text=current?`📍 Активный проект: <code>${escapeHtml(current)}</code>\n📂 <code>${escapeHtml(projectPath(current))}</code>`
         :'📍 Работаю в <code>~/workspace</code> (по умолчанию)\n\nПереключить: /project <i>название</i>';
-      await ctx.reply(text,{parse_mode:'HTML'});return;
+      await ctx.reply(text,{parse_mode:'HTML', ...options});return;
     }
     if(raw.startsWith('new ')) {
       const name=raw.slice(4).trim().replace(/[^a-zA-Z0-9_-]/g,'');
-      if(!name){await ctx.reply('❌ Название проекта — только латиница, цифры, - и _');return;}
+      if(!name){await ctx.reply('❌ Название проекта — только латиница, цифры, - и _', options);return;}
       try {
-        const directory=await createProjectFiles(name);const state=await selectProject(name);cancelProjectInput(pending,ctx.chat.id);
-        await ctx.reply(projectCreatedText(name,{directory,engine:state.engine}),{parse_mode:'HTML'});
-      } catch(error){await ctx.reply('❌ Ошибка: '+String(error.message));}
+        const directory=await createProjectFiles(name);
+        const selected=await chooseProject(ctx, pending, scope, name);
+        if(!selected) return;
+        const {state:next}=await loadState();
+        await ctx.reply(projectCreatedText(name,{directory,engine:next.engine}),{parse_mode:'HTML', ...options});
+      } catch(error){await ctx.reply('❌ Ошибка: '+String(error.message), options);}
       return;
     }
     const name=raw.replace(/[^a-zA-Z0-9_-]/g,'');
     if(name==='home'||name==='default') {
-      await selectProject(undefined);cancelProjectInput(pending,ctx.chat.id);
-      await ctx.reply('📍 Переключился на <code>~/workspace</code>',{parse_mode:'HTML'});return;
+      if(!await chooseProject(ctx, pending, scope, undefined)) return;
+      await ctx.reply('📍 Переключился на <code>~/workspace</code>',{parse_mode:'HTML', ...options});return;
     }
     try {
-      await selectProject(name);cancelProjectInput(pending,ctx.chat.id);
-      await ctx.reply(`📍 Переключился на проект <code>${escapeHtml(name)}</code>\n📂 <code>${escapeHtml(projectPath(name))}</code>`,{parse_mode:'HTML'});
-    } catch {await ctx.reply(`❌ Проект <code>${escapeHtml(name)}</code> не найден.\n\nСоздать: /project new ${escapeHtml(name)}`,{parse_mode:'HTML'});}
+      if(!await chooseProject(ctx, pending, scope, name)) return;
+      await ctx.reply(`📍 Переключился на проект <code>${escapeHtml(name)}</code>\n📂 <code>${escapeHtml(projectPath(name))}</code>`,{parse_mode:'HTML', ...options});
+    } catch {await ctx.reply(`❌ Проект <code>${escapeHtml(name)}</code> не найден.\n\nСоздать: /project new ${escapeHtml(name)}`,{parse_mode:'HTML', ...options});}
   });
 
   bot.command('type', async ctx => {

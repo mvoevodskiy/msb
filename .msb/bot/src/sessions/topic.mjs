@@ -1,6 +1,8 @@
 /**
  * Private-topic registry: the registered Telegram chat and thread select a CLI session.
  * After the first topic is bound, General (thread 1) is the control view.
+ * Project choice is not a General command: it stays in the dialogue topic
+ * and writes that row's project ([selection](../projects/selection.mjs)).
  * lastActiveAt ranks lobby route picks; [Telegram menu](../telegram/topic-menu.mjs)
  * and [lobby park](../telegram/topic-route.mjs) consume those picks.
  * [Turn save](../agent/session-result.mjs) writes the native id back here.
@@ -12,7 +14,7 @@ import { isProviderSession, selectedSessionProvider } from '../../shared/session
 
 export const COMPACT_OFFER_PERCENT = 70;
 export const MANAGEMENT_COMMANDS = new Set([
-  'start', 'newtask', 'sessions', 'projects', 'settings', 'pult', 'status', 'cost',
+  'start', 'newtask', 'sessions', 'settings', 'pult', 'status', 'cost',
   'monitor', 'digest', 'sources', 'skills', 'feedback', 'connect', 'recovery', 'help',
   'autostatus', 'autoactions', 'claude', 'openclaw',
 ]);
@@ -48,6 +50,11 @@ export function commandOf(text) {
 
 export function isManagementCommand(text) {
   return MANAGEMENT_COMMANDS.has(commandOf(text));
+}
+
+/** Extra fields that keep a reply in the dialogue topic. General stays unchanged. */
+export function topicReplyOptions(threadId) {
+  return threadId > 1 ? { message_thread_id: threadId } : {};
 }
 
 /** Replies that follow use General, because grammY copies the source thread. */

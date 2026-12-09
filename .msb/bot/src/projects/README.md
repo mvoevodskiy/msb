@@ -21,6 +21,11 @@ pendingCcSessionStarts, увеличивает sessionEpoch. Модели, пр�
 ход сохраняет ранее captured cwd; следующий работает в новой папке. Старый first
 result не может восстановить ID из другой папки или стереть новую резервацию.
 
+Когда личные темы уже есть, тот же выбор относится к текущей теме: пишется
+`project` этой строки, сбрасывается только её сессия, а `activeProject` и чужие
+темы не меняются. Команда и кнопки остаются в теме. В «Управлении» бот только
+сообщает, что проект выбирается в теме. До первой темы выбор по-прежнему общий.
+
 [Context](context.mjs) добавляет `.current-task.md`, memory за день сохранённого
 часового пояса и `knowledge/_index.md` из captured cwd. Базовые owner files остаются
 в [system prompt](../agent/system-prompt.mjs). Optional ошибки не блокируют ход;
@@ -49,6 +54,7 @@ state/session. Подтверждённый missing возвращает base с
 раннего cwd stub не служит основанием массового reset.
 
 Проверки: [UI/files/state](../../tests/projects.test.mjs),
+[выбор в теме](../../tests/topic-projects.test.mjs),
 [реальный runner с fake native child](../../tests/project-execution.test.mjs),
 [overlap/provider races](../../tests/project-races.test.mjs),
 [startup](../../tests/project-restore.test.mjs),

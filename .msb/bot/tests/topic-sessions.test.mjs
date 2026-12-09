@@ -535,6 +535,7 @@ test('a saved session gets a short unique topic name', () => {
 test('settings commands move, while compact stays in the dialogue', () => {
   assert.equal(isManagementCommand('/sessions@Bot'), true);
   assert.equal(isManagementCommand('/newtask'), true);
+  assert.equal(isManagementCommand('/projects'), false);
   assert.equal(commandOf('/compact now'), 'compact');
   assert.equal(isManagementCommand('/compact'), false);
   assert.equal(isManagementCommand('/clear'), false);

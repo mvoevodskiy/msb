@@ -2,7 +2,8 @@
  * Owner-only topic routing. The naming form replies in the thread where it
  * started. General routes ordinary messages before the first binding;
  * after that it hosts management and algorithmic lobby routing for misplaced
- * ingress. [Name form](./forms/topic-name.mjs), [provision](./topic-provision.mjs),
+ * ingress. Project commands stay in the dialogue topic.
+ * [Name form](./forms/topic-name.mjs), [provision](./topic-provision.mjs),
  * [menu](./screens/topics.mjs), [lobby park](./topic-route.mjs), [delivery](./topic-delivery.mjs),
  * [registry](../sessions/topic.mjs), [checks](../../tests/topic-sessions.test.mjs).
  */
