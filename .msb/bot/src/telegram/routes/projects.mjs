@@ -11,6 +11,7 @@ import {resolveProjectReference} from '../../projects/callback-key.mjs';
 import {projectSelectionScope, selectProject, selectTopicProject, topicProjectName} from '../../projects/selection.mjs';
 import {messageThread, topicReplyOptions} from '../../sessions/topic.mjs';
 import {projectsScreen,projectInputScreen} from '../screens/projects.mjs';
+import {TOPIC_LIST_CLOSED} from '../screens/shared.mjs';
 import {cancelProjectInput} from '../forms/projects.mjs';
 import {escapeHtml} from '../edit.mjs';
 import {UNHANDLED} from './shared.mjs';
@@ -37,7 +38,8 @@ export async function handleProjectRoute({data,state,show,pending,chatId,msgId,c
   }
   const place=view=>scope.kind==='topic' ? {...view, replyThreadId:scope.threadId} : view;
   const shown=listedState(state, scope);
-  if(data==='menu:projects')return show(place(await projectsScreen(shown)));
+  const back=scope.kind==='topic' ? TOPIC_LIST_CLOSED : undefined;
+  if(data==='menu:projects')return show(place(await projectsScreen(shown,0,true,process.env,back)));
   if(data==='menu:newproject') {
     pending.set(chatId,'new-project');
     const draft={promptMessageId:msgId, ...(scope.kind==='topic' ? {threadId:scope.threadId} : {})};
@@ -56,7 +58,7 @@ export async function handleProjectRoute({data,state,show,pending,chatId,msgId,c
     if(msgId)await bot.api.deleteMessage(chatId,msgId).catch(()=>{});
     return;
   }
-  if(data.startsWith('projects:page:'))return show(place(await projectsScreen(shown,parseInt(data.slice(14),10),true)));
+  if(data.startsWith('projects:page:'))return show(place(await projectsScreen(shown,parseInt(data.slice(14),10),true,process.env,back)));
   if(!data.startsWith('project:'))return UNHANDLED;
   const reference=data.slice(8);
   let name;

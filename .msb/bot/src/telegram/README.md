@@ -46,7 +46,7 @@ collector присоединяется к пачке; `/stop` очищает col
 
 Флаг `privateTopicPilot` в state бота включает личные темы. До первой привязки общий чат ведёт обычную беседу. При первом `/newtask` или нажатии «Новая тема» [форма](forms/topic-name.mjs) спрашивает название текущей беседы, затем новой. Бот создаёт обе темы после второго имени. Первая получает исходный нативный ID выбранного провайдера, вторая начинает собственную сессию при первом ходе.
 
-Когда первая тема привязана, General используется для управления. Выбор проекта к управлению не относится: `/projects`, `/project` и кнопки списка остаются в теме и меняют только её проект. В General бот просит выбрать проект в теме. Дальше `/newtask` спрашивает только имя новой темы. Названия принимаются в том же чате и разделе, где началась форма. Бот показывает темы с их провайдерами. В `/sessions` тот же [список](screens/topics.mjs) даёт доступ к переносу и к «Архиву сессий». Выбор сохранённой сессии в архиве открывает её в теме.
+Когда первая тема привязана, General используется для управления. Выбор проекта к управлению не относится: `/projects`, `/project` и кнопки списка остаются в теме и меняют только её проект. Возврат из этого списка в теме не открывает общее меню: кнопка показывает «Список закрыт.» То же делает список сессий, если его сообщение остаётся в теме. В General бот просит выбрать проект в теме. Дальше `/newtask` спрашивает только имя новой темы. Названия принимаются в том же чате и разделе, где началась форма. Бот показывает темы с их провайдерами. В `/sessions` тот же [список](screens/topics.mjs) даёт доступ к переносу и к «Архиву сессий». Выбор сохранённой сессии в архиве открывает её в теме.
 
 Обычный вход в General после привязки тем (текст, пересылка, файл, голос) не уходит в модель сразу: [лобби](topic-route.mjs) удерживает сообщение и показывает кнопки. Верхняя кнопка — последняя тема с активностью на всю строку, ниже до четырёх тем сеткой 2×2, затем «Другие темы» (если тем больше пяти) и «Новая тема». Выбор темы алгоритмический: исходное сообщение переносится в тему штатным `forwardMessage` (автор сохраняется в ленте; бот не может сделать его «нативным» постом пользователя), затем ход принимается в выбранный `message_thread_id` тем же путём, что и обычный вход. Модель тему не угадывает. Удержание живёт в памяти процесса ограниченное время.
 
@@ -208,6 +208,7 @@ Owner boundary остаётся перед core router: middleware бота и h
 Альбомы уже в [`prepareAttachment`](attachments.mjs). Исходящий ответ:
 [`extractMediaMarkers`](media-markers.mjs) убирает `[ГОЛОС: путь подпись]`,
 очередь уходит через [`sendMediaQueue`](send-media.mjs) после текста.
+Картинка внутри того же Rich-сообщения — следующий шаг: маркер по-прежнему отдельным сообщением.
 Относительный путь отсчитывается от каталога, с которым запущен этот ход
 [агента](../agent/turn.mjs). URL и абсолютные пути передаются напрямую.
 
@@ -230,6 +231,7 @@ Polling получает управление до окончания испол
 | Typing и прежний цикл статусов | [`startTurnProgress`](progress.mjs) | [progress](../../tests/progress.test.mjs), [voice-progress](../../tests/reference/voice-progress.test.mjs) |
 | Подставить результат установки перед планом и дневником | [`processInstallMarkers`](install-markers.mjs) | [skills](../../tests/skills-install.test.mjs), [MCP](../../tests/mcp-marker.test.mjs) |
 | Ответ, HTML, chunks, footer, edit/send fallback | [`deliverTurnResponse`, `renderResponseHtml`, `formatTurnFooter`](response.mjs) | [response-delivery](../../tests/response-delivery.test.mjs) |
+| Заголовок, список, таблица → Rich Message | [`prepareRichHtml`](rich-message.mjs) из `deliverTurnResponse` | [rich-message](../../tests/rich-message.test.mjs) |
 | Отмена presentation-запросов и retry_after | [`presentationSignal`, `presentationAwareRetry`](presentation-api.mjs) | [presentation-retry](../../tests/presentation-retry.test.mjs) |
 
 Переход к модели: [общий ход агента](../agent/README.md#общий-ход).
@@ -325,7 +327,8 @@ can wait up to5s before its single lock alert/ack, matching the old bound.
 Проекты: [callback route](routes/projects.mjs), [команды](project-commands.mjs) и
 [форма](forms/projects.mjs) используют общий [project contract](../projects/README.md).
 После появления тем тот же маршрут пишет проект текущей темы, а не всего бота.
-Renderer сохраняет старые тексты, nine-per-page/three-per-row и Back/Close маршруты;
+В теме возврат списка идёт на `topic:closed` и оставляет короткую отметку вместо главного меню.
+Renderer сохраняет старые тексты, nine-per-page/three-per-row и Back/Close маршруты вне темы;
 длинное существующее имя получает bounded callback, без persistent registry.
 Меню проверяет имя строго, `/project new` сохраняет отдельное старое правило sanitize.
 Pending payload связывает отмену с фактически отправленным prompt ID, включая

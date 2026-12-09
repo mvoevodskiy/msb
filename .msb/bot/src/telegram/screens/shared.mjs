@@ -6,6 +6,12 @@ import { InlineKeyboard } from 'grammy';
 import { savedSpendLimit } from '../../billing/owner-spend.mjs';
 import { escapeHtml } from '../edit.mjs';
 export const BLANK = '⠀';
+/** Return control for a project or session list opened inside a dialogue topic. */
+export const TOPIC_LIST_CLOSED = 'topic:closed';
+export const TOPIC_LIST_CLOSED_TEXT = 'Список закрыт.';
+export function topicListClosedScreen() {
+  return { text: TOPIC_LIST_CLOSED_TEXT, keyboard: { inline_keyboard: [] } };
+}
 
 /** Describe the saved value without inventing a default. */
 export function describeSpendLimit(value) {

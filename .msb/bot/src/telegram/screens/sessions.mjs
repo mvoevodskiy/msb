@@ -25,7 +25,7 @@ ${BLANK}`,
     keyboard: new InlineKeyboard()
       .text('🆕 Новая сессия', 'menu:newtask')
       .row()
-      .text('« Назад', 'menu:back'),
+      .text('« Назад', options.back || 'menu:back'),
   };
 }
 

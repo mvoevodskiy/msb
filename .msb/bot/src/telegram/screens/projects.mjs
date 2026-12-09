@@ -2,6 +2,7 @@
  * Old project list/form/success presentation only; directory lookup → [files](../../projects/files.mjs).
  * [Routes](../routes/projects.mjs), [commands](../project-commands.mjs), [form](../forms/projects.mjs).
  * [Old contract](../../../tests/reference/parity-projects-contract.txt), [checks](../../../tests/projects.test.mjs).
+ * A list opened in a dialogue topic receives `backData` so return does not open the hub.
  */
 import {InlineKeyboard} from 'grammy';
 import {listProjectNames} from '../../projects/files.mjs';
@@ -17,11 +18,13 @@ export function projectCreatedText(name, {directory, engine} = {}) {
   // The current OpenClaw runner is absent; do not copy the old claim that it sees files.
   return engine==='oc' ? head : head+'\n\nПиши задачу — агент уже в нём.';
 }
-export async function projectsScreen(state = {}, page = 0, fromMenu = true, env = process.env) {
+export async function projectsScreen(state = {}, page = 0, fromMenu = true, env = process.env, backData) {
+  const back=backData || (fromMenu ? 'menu:back' : 'menu:close');
+  const backLabel=fromMenu ? '« Назад' : '✖ Закрыть';
   const names=await listProjectNames(env),keyboard=new InlineKeyboard();
   if(!names.length) {
     keyboard.text('➕ Новый проект','menu:newproject');
-    if(fromMenu)keyboard.row().text('« Назад','menu:back');
+    if(fromMenu || backData)keyboard.row().text(backLabel, back);
     return {text:'📁 Проектов пока нет.',keyboard};
   }
   const pages=Math.ceil(names.length/9),current=Math.max(0,Math.min(Number.isFinite(page)?Math.trunc(page):0,pages-1));
@@ -40,6 +43,6 @@ export async function projectsScreen(state = {}, page = 0, fromMenu = true, env 
   }
   keyboard.row().text('➕ Новый проект','menu:newproject')
     .text('🎛 Режим','menu:routing').row()
-    .text(fromMenu?'« Назад':'✖ Закрыть',fromMenu?'menu:back':'menu:close');
+    .text(backLabel, back);
   return {text:`📁 <b>Проекты</b> (${names.length}):\n\n<code>${escapeHtml(items.join('\n'))}</code>\n\nПереключить: /project <i>название</i>\nРежим задачи: /type`,keyboard};
 }

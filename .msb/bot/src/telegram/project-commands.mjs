@@ -23,6 +23,7 @@ import {
   ROUTING_MODES,
 } from '../projects/routing.mjs';
 import {projectsScreen,projectCreatedText} from './screens/projects.mjs';
+import {TOPIC_LIST_CLOSED} from './screens/shared.mjs';
 import {routingModeScreen} from './screens/routing.mjs';
 import {routingSettingsHome} from './screens/routing-wizard.mjs';
 import {cancelProjectInput} from './forms/projects.mjs';
@@ -55,7 +56,7 @@ export function registerProjectCommands(bot,pending) {
     const {state, scope}=await topicCommandScope(ctx);
     if(scope.kind==='general' || scope.kind==='unbound') { await refuseTopicProject(ctx, scope); return; }
     const shown=scope.kind==='topic' ? {...state, activeProject:topicProjectName(state, scope.threadId)} : state;
-    const view=await projectsScreen(shown,0,false);
+    const view=await projectsScreen(shown,0,false,process.env,scope.kind==='topic'?TOPIC_LIST_CLOSED:undefined);
     await ctx.reply(view.text,{parse_mode:'HTML',reply_markup:view.keyboard, ...topicReplyOptions(scope.threadId)});
   });
   bot.command('project',async ctx=>{

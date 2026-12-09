@@ -3,16 +3,26 @@
  * [Selector](../../sessions/selection.mjs), [screen](../screens/session-list.mjs),
  * [contract](../../../tests/reference/parity-sessions-contract.txt), [checks](../../../tests/sessions.test.mjs).
  * Preserve old pending input ownership on list/page/select; unknown IDs are no-op.
+ * A list whose callback message stays in a dialogue topic returns via topic:closed.
  */
 import {sessionsScreen} from '../screens/sessions.mjs';
 import {hubScreen} from '../screens/hub.mjs';
 import {selectedSessionText} from '../screens/session-list.mjs';
+import {TOPIC_LIST_CLOSED} from '../screens/shared.mjs';
 import {selectSavedSession,resetCliConversation} from '../../sessions/selection.mjs';
+import {DETACHED_THREAD, messageThread} from '../../sessions/topic.mjs';
 import {escapeHtml} from '../edit.mjs';
 import {UNHANDLED} from './shared.mjs';
 
+function sessionViewOptions(ctx) {
+  const live=messageThread(ctx);
+  const thread=live>1 ? live : ctx?.[DETACHED_THREAD];
+  return Number.isSafeInteger(thread) && thread>1 ? {back:TOPIC_LIST_CLOSED} : {};
+}
+
 export async function handleSessionRoute({data,state,show,ctx,bot,chatId,msgId}) {
-  if(data==='menu:sessions')return show(await sessionsScreen(state));
+  const topicBack=sessionViewOptions(ctx);
+  if(data==='menu:sessions')return show(await sessionsScreen(state, process.env, 0, topicBack));
   if(data==='menu:newtask') {
     const next=await resetCliConversation();
     if(next.engine==='oc'){await bot.api.sendMessage(chatId,'Новая сессия. Пиши задачу.');return show(hubScreen());}
@@ -20,7 +30,7 @@ export async function handleSessionRoute({data,state,show,ctx,bot,chatId,msgId})
   }
   if(data.startsWith('sessions:page:')) {
     const page=parseInt(data.slice(14),10);if(!msgId || !Number.isFinite(page) || state.engine==='oc')return;
-    return show(await sessionsScreen(state,process.env,page));
+    return show(await sessionsScreen(state,process.env,page,topicBack));
   }
   if(!data.startsWith('session:'))return UNHANDLED;
   let row;

@@ -57,10 +57,15 @@ export function topicReplyOptions(threadId) {
   return threadId > 1 ? { message_thread_id: threadId } : {};
 }
 
+/** Thread of a callback whose later edit still belongs to the dialogue topic. */
+export const DETACHED_THREAD = Symbol.for('msb.detachedTopic');
+
 /** Replies that follow use General, because grammY copies the source thread. */
 export function detachToGeneral(ctx) {
   const message = ctx?.message || ctx?.callbackQuery?.message;
   if (!message) return;
+  const thread = message.message_thread_id;
+  if (Number.isSafeInteger(thread) && thread > 1) ctx[DETACHED_THREAD] = thread;
   message.is_topic_message = false;
   delete message.message_thread_id;
 }

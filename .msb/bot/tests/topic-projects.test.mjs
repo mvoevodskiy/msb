@@ -118,6 +118,39 @@ test('projects: General and an unbound topic do not switch the bot', async t => 
   assert.equal(state.privateTopics.topics[7].sessionId, 'ext:codex:topic-seven');
 });
 
+test('projects and sessions: return inside a topic does not open the hub', async t => {
+  const f = await fixture(t, undefined, { overlay: false });
+  await dirs(f, ['alpha', 'gamma']);
+  await saveState(profile());
+  await send(f, '/projects', 7);
+  const projectButtons = f.messageOptions.at(-1).reply_markup.inline_keyboard.flat();
+  assert.ok(projectButtons.some(button => button.callback_data === 'topic:closed'));
+  assert.equal(projectButtons.some(button => button.callback_data === 'menu:back' || button.callback_data === 'menu:close'), false);
+  await f.callback('topic:closed', 42, { threadId: 7, chatId: 42 });
+  assert.equal(f.edits.at(-1), 'Список закрыт.');
+  assert.deepEqual(f.editOptions.at(-1).reply_markup.inline_keyboard, []);
+  assert.equal(f.edits.some(text => text.includes('Готов. Пиши задачу')), false);
+
+  await f.callback('sessions:page:0', 42, { threadId: 7, chatId: 42 });
+  const sessionButtons = f.editOptions.at(-1).reply_markup.inline_keyboard.flat();
+  assert.ok(sessionButtons.some(button => button.callback_data === 'topic:closed'));
+  assert.equal(sessionButtons.some(button => button.callback_data === 'menu:back'), false);
+  await f.callback('menu:projects', 42, { threadId: 7, chatId: 42 });
+  const paged = f.editOptions.at(-1).reply_markup.inline_keyboard.flat();
+  assert.ok(paged.some(button => button.text === '« Назад' && button.callback_data === 'topic:closed'));
+
+  const unbound = profile();
+  unbound.privateTopics = { chatId: 42, ready: false, topics: {} };
+  await saveState(unbound);
+  await f.bot.handleUpdate({ callback_query: {
+    id: 'topic-sessions', data: 'menu:sessions', from: { id: 42 },
+    message: { message_id: 8, chat: { id: 42, type: 'private' }, message_thread_id: 7, is_topic_message: true },
+  } });
+  const detached = f.editOptions.at(-1).reply_markup.inline_keyboard.flat();
+  assert.ok(detached.some(button => button.callback_data === 'topic:closed'));
+  assert.equal(detached.some(button => button.callback_data === 'menu:back'), false);
+});
+
 test('projects: a new project name is consumed only in the topic that asked', async t => {
   let turns = 0;
   const f = await fixture(t, async () => { turns += 1; return { ok: true, text: 'fixture task' }; }, { overlay: false });
