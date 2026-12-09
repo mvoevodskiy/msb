@@ -3,10 +3,13 @@
  * [dispatcher](./reminder-dispatch.mjs). Quiet/digest bodies skip the publish
  * banner and may drop thinking via [trimOwnerDigestText](#trimOwnerDigestText).
  * HTML rendering: [response](../telegram/response.mjs).
+ * Structured digests use the same [rich router](../telegram/rich-message.mjs).
  * Checks: [quiet-owner-trim](../../tests/quiet-owner-trim.test.mjs),
- * [response-delivery](../../tests/response-delivery.test.mjs).
+ * [response-delivery](../../tests/response-delivery.test.mjs),
+ * [rich-message](../../tests/rich-message.test.mjs).
  */
 import { renderResponseHtml, splitHtml } from '../telegram/response.mjs';
+import { prepareRichHtml } from '../telegram/rich-message.mjs';
 import { singleRequestSignal } from '../telegram/presentation-api.mjs';
 
 function digestFenceInner(text) {
@@ -53,10 +56,42 @@ export async function deliverSavedPrompt(api, chat, result, signal) {
   const summary = result.timeout ? '⏱ Ход остановлен по сроку.'
     : result.status === 'error' ? '⚠️ Ход не удался — вот что движок успел вернуть.'
     : digestText ? '✅ Готово: 1 сообщение.\nНичего не опубликовано, посмотри и поправь. Ниже каждое отдельным сообщением.' : '✅ Готово.';
+  const sendOpts = { parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+  const sendSignal = () => singleRequestSignal(AbortSignal.timeout(15_000));
   try {
+    if (signal.aborted) {
+      return { status: 'stopped', detail: 'ход прерван остановкой фоновых задач',
+        fileCommitStarted: result.fileCommitStarted,
+        ...(result.providerId === 'codex' ? { providerId: 'codex', tokensIn: result.tokensIn, usageCachedTokens: result.usageCachedTokens,
+          tokensOut: result.tokensOut, usageIncomplete: true } : {}) };
+    }
+    const rich = digestText ? prepareRichHtml(digestText) : null;
+    if (rich?.fallback) console.error(`[msb/rich] fallback: ${rich.fallback}`);
+    let bannerSent = false;
+    if (rich?.html) {
+      try {
+        if (!quietOwner) {
+          await api.sendMessage(chat, summary, sendOpts, sendSignal());
+          bannerSent = true;
+        }
+        if (signal.aborted) {
+          return bannerSent
+            ? { ...result, status: result.status === 'error' ? 'error' : 'skipped', outcome: 'stopped',
+              detail: 'выдача прервана после отправки части результата' }
+            : { status: 'stopped', detail: 'ход прерван остановкой фоновых задач',
+              fileCommitStarted: result.fileCommitStarted,
+              ...(result.providerId === 'codex' ? { providerId: 'codex', tokensIn: result.tokensIn, usageCachedTokens: result.usageCachedTokens,
+                tokensOut: result.tokensOut, usageIncomplete: true } : {}) };
+        }
+        await api.sendRichMessage(chat, { html: rich.html }, { link_preview_options: { is_disabled: true } }, sendSignal());
+        return result.text && digestText !== result.text ? { ...result, text: digestText } : result;
+      } catch (err) {
+        console.error(`[msb/rich] fallback: ${err?.description || err?.message || err}`);
+      }
+    }
     const bodyParts = digestText ? splitHtml(renderResponseHtml(digestText), 3900) : [];
     const parts = digestText
-      ? (quietOwner ? bodyParts : [summary, ...bodyParts])
+      ? (quietOwner ? bodyParts : (bannerSent ? bodyParts : [summary, ...bodyParts]))
       : [summary];
     for (const [index, part] of parts.entries()) {
       if (signal.aborted) {
@@ -67,8 +102,7 @@ export async function deliverSavedPrompt(api, chat, result, signal) {
         return { ...result, status: result.status === 'error' ? 'error' : 'skipped', outcome: 'stopped',
           detail: 'выдача прервана после отправки части результата' };
       }
-      await api.sendMessage(chat, part, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } },
-        singleRequestSignal(AbortSignal.timeout(15_000)));
+      await api.sendMessage(chat, part, sendOpts, sendSignal());
     }
     return result.text && digestText !== result.text ? { ...result, text: digestText } : result;
   } catch {

@@ -14,6 +14,7 @@ const FILES = ['SOUL.md', 'CLAUDE.md', 'USER.md', 'MEMORY.md', 'TELEGRAM-TOOLS.m
  * Навигация: [Исполнение](./README.md) → [profile label](../../shared/README.md);
  * Project-local notes → [working context](../projects/context.mjs), separate from base owner files.
  * [env metadata](../env/prompt.mjs) adds service configuration and custom descriptions, never values.
+ * Rich vs classic answer shape is in this runtime block, not a per-bot switch.
  * [Service checks](../../tests/env-services.test.mjs), [custom checks](../../tests/env-description.test.mjs).
  */
 export async function buildSystemPrompt({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '' } = {}) {
@@ -34,7 +35,11 @@ export async function buildSystemPrompt({ env = process.env, workspace = workspa
       `Рабочий каталог: ${JSON.stringify(cwd)}.`,
       `Базовый workspace: ${JSON.stringify(workspace)}. Проекты: ${JSON.stringify(projectLocations(env,workspace).root)}.`,
       'Файлы .media/* — фото и медиа от клиента, безопасно читать.',
-      'Отправка медиа клиенту: [ФОТО: путь], [ФАЙЛ: путь], [СТИКЕР: путь], [ВИДЕО: путь], [АУДИО: путь], [ГОЛОС: путь], [GIF: путь]. Опциональная подпись через пробел после пути. Маркеры убираются из текста ответа и файлы уходят отдельными сообщениями Telegram.',
+      'Вид ответа в Telegram включён всегда, отдельной настройки нет.',
+      'Короткая реплика — обычный HTML: <b>, <i>, <u>, <s>, <code>, <pre>, <blockquote>, <a href="https://...">.',
+      'Содержательный ответ по умолчанию — расширенный HTML: заголовок <h3>, абзацы <p>, списки <ul><li> и <ol><li>, таблица <table><tr><th></th></tr><tr><td></td></tr>. Таблицу не собирай через <pre>.',
+      'Не используй markdown ** _ ``` [текст](url) и теги div, span, style, script, iframe.',
+      'Отправка медиа клиенту: [ФОТО: путь], [ФАЙЛ: путь], [СТИКЕР: путь], [ВИДЕО: путь], [АУДИО: путь], [ГОЛОС: путь], [GIF: путь]. Опциональная подпись через пробел после пути. Маркеры убираются из текста и файлы уходят отдельными сообщениями после ответа.',
       'Не выдумывай секреты и чужие продукты. На необратимом — спроси.',
     ].join('\n'),
   );

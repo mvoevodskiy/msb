@@ -3,13 +3,15 @@
  * Protects code regions in source order. Telegram-HTML fences unwrap and keep
  * raw code opaque; ordinary fenced/inline code keeps literal HTML tags.
  * Caller [bot](./bot.mjs); prepared [views](./view-delivery.mjs) use only pure exports.
+ * Structured answers go through [rich delivery](./rich-message.mjs); this file keeps classic HTML.
  * Saved-prompt digests: [prompt-delivery](../autonomy/prompt-delivery.mjs).
  * Native Codex measurements: [context](../agent/context.mjs).
- * [Response checks](../../tests/response-delivery.test.mjs), [plan checks](../../tests/plan-handoff.test.mjs).
+ * [Response checks](../../tests/response-delivery.test.mjs), [rich checks](../../tests/rich-message.test.mjs), [plan checks](../../tests/plan-handoff.test.mjs).
  */
 import { isProviderSession } from '../../shared/session-starts.mjs';
 import { parsePlanResponse, planKeyboard } from './plan.mjs';
 import { presentationSignal } from './presentation-api.mjs';
+import { appendRichFooter, prepareRichHtml } from './rich-message.mjs';
 
 // Compact final delivery from the old u4/$u/editFinal contract, without its
 // streaming/runtime machinery. Telemetry must be supplied by the caller.
@@ -208,11 +210,15 @@ export function splitHtml(html, limit, {keepInlineCode = false} = {}) {
   return chunks;
 }
 
-function options(ctx, html = true) {
+function threadOptions(ctx) {
   const thread = (ctx.message || ctx.callbackQuery?.message)?.message_thread_id;
+  return thread && thread !== 1 ? { message_thread_id: thread } : {};
+}
+
+function options(ctx, html = true) {
   return {
     ...(html ? { parse_mode: 'HTML' } : {}),
-    ...(thread && thread !== 1 ? { message_thread_id: thread } : {}),
+    ...threadOptions(ctx),
     link_preview_options: { is_disabled: true },
   };
 }
@@ -234,13 +240,30 @@ async function send(ctx, html, keyboard) {
  */
 export async function deliverTurnResponse(ctx, statusId, text, telemetry = {}, { allowPlan = true, restoreText = value => value } = {}) {
   const plan = allowPlan && parsePlanResponse(text);
-  const body = renderResponseHtml(restoreText(plan ? plan.cleanText : text || 'Ответ не пришёл — попробуй ещё раз.'));
+  const source = restoreText(plan ? plan.cleanText : text || 'Ответ не пришёл — попробуй ещё раз.');
   const footer = formatTurnFooter(telemetry);
-  const complete = body + footer;
   // The owner requested a new Telegram notification when the model completes.
   // Delete only the supplied status, never the incoming user message; a failed
   // cleanup must not prevent the answer itself from being delivered.
   if (statusId) await ctx.api.deleteMessage(ctx.chat.id, statusId, presentationSignal(AbortSignal.timeout(15_000))).catch(() => {});
+  if (!plan) {
+    const rich = prepareRichHtml(source);
+    if (rich?.fallback) console.error(`[msb/rich] fallback: ${rich.fallback}`);
+    if (rich?.html) {
+      const html = appendRichFooter(rich.html, footer);
+      if (Buffer.byteLength(html, 'utf8') > 32768) console.error('[msb/rich] fallback: limit');
+      else {
+        try {
+          await ctx.replyWithRichMessage({ html }, { ...threadOptions(ctx), link_preview_options: { is_disabled: true } });
+          return { method: 'rich', messages: 1 };
+        } catch (err) {
+          console.error(`[msb/rich] fallback: ${err?.description || err?.message || err}`);
+        }
+      }
+    }
+  }
+  const body = renderResponseHtml(source);
+  const complete = body + footer;
   if (complete.length <= LIMIT && !plan) {
     await send(ctx, complete);
     return { method: 'send', messages: 1 };

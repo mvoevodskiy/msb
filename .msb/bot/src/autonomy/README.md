@@ -272,7 +272,9 @@ Quiet-задачи (`emptyIsValidOutcome`) обрезают ход мысли д
 в чат уходит только итог, без шапки «Ничего не опубликовано». Для обычных и
 ошибочных заданий текст перед HTML и маркерами сохраняется целиком. HTML-digest,
 распознаётся по `<b>`/`🟢`/`🔴` и показывается без шапки; разметку ` ```html `
-распаковывает [response](../telegram/response.mjs). Проверки:
+распаковывает [response](../telegram/response.mjs). Таблица, заголовок и список
+уходят тем же [Rich-маршрутом](../telegram/rich-message.mjs), что и ответ в чате.
+Проверки:
 [quiet-owner-trim](../../tests/quiet-owner-trim.test.mjs),
 [saved-prompt-action](../../tests/saved-prompt-action.test.mjs),
 [response-delivery](../../tests/response-delivery.test.mjs).

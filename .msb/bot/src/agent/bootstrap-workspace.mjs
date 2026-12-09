@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 const marker = '.iia-bootstrapped';
 // bootstrap/workspace-seed/SOUL.md at this source revision. Update alongside
 // the shipped seed and its real-seed test; never identify user files by name alone.
-const seedSoul = { size: 9239, sha256: 'e630d64ec0e932c773364797d358d58533f1a90c1b2064755cc70231723487c3' };
+const seedSoul = { size: 9849, sha256: 'd4aa3f814580525c6b963e07a18c622902c15875c99b526f30cf7098b740f6df' };
 const ownerFiles = ['USER.md', 'MEMORY.md', 'MISSION.md', 'GOALS.md', 'PROJECTS.md', 'PREFERENCES.md', 'LEARNED.md', 'IDENTITY.md'];
 
 async function exists(file) {
