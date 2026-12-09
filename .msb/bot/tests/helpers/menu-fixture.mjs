@@ -43,6 +43,13 @@ export async function fixture(t, runTurn = async () => ({ ok: true, text: 'fixtu
       config: { use() {} }, setMyCommands: async (commands) => { commandMenus.push(commands); return true; },
       sendChatAction: async (_chat, _action, _options, signal) => { typingSignals.push(signal); return true; },
       sendMessage: async (_chat, text, opts, signal) => { messages.push(text); messageOptions.push(opts); replySignals.push(signal); return { message_id: messages.length }; },
+      sendRichMessage: async (chatId, rich, options, signal) => {
+        messages.push(rich?.html || '');
+        messageOptions.push(options);
+        replySignals.push(signal);
+        mediaSends.push({ method: 'sendRichMessage', chatId, media: rich, options });
+        return { message_id: messages.length };
+      },
       forwardMessage: async (chatId, fromChatId, messageId, options) => {
         forwards.push({ chatId, fromChatId, messageId, options });
         return { message_id: 800 + forwards.length, chat: { id: chatId }, message_thread_id: options?.message_thread_id };
@@ -67,7 +74,9 @@ export async function fixture(t, runTurn = async () => ({ ok: true, text: 'fixtu
       const event = update.callback_query || update.message;
       const ctx = { update, from: event.from, chat: event.message?.chat || event.chat, message: update.message,
         callbackQuery: update.callback_query, api: this.api,
-        reply: (text, opts, signal) => this.api.sendMessage(ctx.chat.id, text, opts, signal), answerCallbackQuery: async (...args) => { callbackAnswers.push(args); } };
+        reply: (text, opts, signal) => this.api.sendMessage(ctx.chat.id, text, opts, signal),
+        replyWithRichMessage: (rich, opts, signal) => this.api.sendRichMessage(ctx.chat.id, rich, opts, signal),
+        answerCallbackQuery: async (...args) => { callbackAnswers.push(args); } };
       const text = ctx.message?.text;
       const command = text?.match(/^\/([^@\s]+)(?:@\S+)?(?:\s+([\s\S]*))?$/);
       if (command) ctx.match = command[2] || '';

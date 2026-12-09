@@ -11,7 +11,7 @@
 import { isProviderSession } from '../../shared/session-starts.mjs';
 import { parsePlanResponse, planKeyboard } from './plan.mjs';
 import { presentationSignal } from './presentation-api.mjs';
-import { appendRichFooter, prepareRichHtml } from './rich-message.mjs';
+import { appendRichFooter, dropInlinePhotos, loadInlinePhotos, prepareRichHtml } from './rich-message.mjs';
 
 // Compact final delivery from the old u4/$u/editFinal contract, without its
 // streaming/runtime machinery. Telemetry must be supplied by the caller.
@@ -238,7 +238,7 @@ async function send(ctx, html, keyboard) {
  * only on the final chunk, including plain fallback. Error notices can opt out.
  * [createBot](./bot.mjs) owns cancellation; [delivery tests](../../tests/plan-handoff.test.mjs).
  */
-export async function deliverTurnResponse(ctx, statusId, text, telemetry = {}, { allowPlan = true, restoreText = value => value } = {}) {
+export async function deliverTurnResponse(ctx, statusId, text, telemetry = {}, { allowPlan = true, restoreText = value => value, photos = [], cwd, env } = {}) {
   const plan = allowPlan && parsePlanResponse(text);
   const source = restoreText(plan ? plan.cleanText : text || 'Ответ не пришёл — попробуй ещё раз.');
   const footer = formatTurnFooter(telemetry);
@@ -250,19 +250,39 @@ export async function deliverTurnResponse(ctx, statusId, text, telemetry = {}, {
     const rich = prepareRichHtml(source);
     if (rich?.fallback) console.error(`[msb/rich] fallback: ${rich.fallback}`);
     if (rich?.html) {
-      const html = appendRichFooter(rich.html, footer);
-      if (Buffer.byteLength(html, 'utf8') > 32768) console.error('[msb/rich] fallback: limit');
+      const loaded = photos.length ? await loadInlinePhotos(photos, { cwd, env }) : { media: [], failed: [] };
+      let html = appendRichFooter(dropInlinePhotos(rich.html, loaded.failed.map((photo) => photo.id)), footer);
+      const photosMissing = photos.length > 0 && loaded.media.length === 0;
+      if (!html.replace(/<[^>]+>/g, '').trim() && !loaded.media.length) html = '';
+      if (photosMissing) console.error('[msb/rich] fallback: photos');
+      else if (!html) console.error('[msb/rich] fallback: empty');
+      else if (Buffer.byteLength(html, 'utf8') > 32768) console.error('[msb/rich] fallback: limit');
       else {
         try {
-          await ctx.replyWithRichMessage({ html }, { ...threadOptions(ctx), link_preview_options: { is_disabled: true } });
-          return { method: 'rich', messages: 1 };
+          const payload = loaded.media.length ? { html, media: loaded.media } : { html };
+          const options = { ...threadOptions(ctx), link_preview_options: { is_disabled: true } };
+          if (ctx.replyWithRichMessage) await ctx.replyWithRichMessage(payload, options);
+          else await ctx.api.sendRichMessage(ctx.chat.id, payload, options);
+          return photos.length
+            ? { method: 'rich', messages: 1, photosInMessage: loaded.media.length > 0, failedPhotos: loaded.failed }
+            : { method: 'rich', messages: 1 };
         } catch (err) {
           console.error(`[msb/rich] fallback: ${err?.description || err?.message || err}`);
         }
       }
     }
   }
-  const body = renderResponseHtml(source);
+  const classic = photos.length ? source
+    .replace(/<figure><img src="tg:\/\/photo\?id=[A-Za-z0-9_-]+">[\s\S]*?<\/figure>/gi, '')
+    .replace(/<img src="tg:\/\/photo\?id=[A-Za-z0-9_-]+">/gi, '')
+    .trim() : source;
+  if (photos.length && !classic) {
+    return {
+      method: 'send', messages: 0, photosInMessage: false,
+      failedPhotos: photos.map((photo) => ({ type: 'photo', path: photo.path, caption: photo.caption || undefined })),
+    };
+  }
+  const body = renderResponseHtml(classic);
   const complete = body + footer;
   if (complete.length <= LIMIT && !plan) {
     await send(ctx, complete);

@@ -62,6 +62,7 @@ import { prepareBatch, batchStatus } from './batch.mjs';
 import { createPlanActions } from './plan-actions.mjs';
 import { parsePlanResponse } from './plan.mjs';
 import { deliverTurnResponse, formatTurnFooter } from './response.mjs';
+import { liftInlinePhotos } from './rich-message.mjs';
 import { deliverView } from './view-delivery.mjs';
 import { processPauseMarkers } from './pause-markers.mjs';
 import { processGroupTaskRemovalMarkers, processTaskCancelMarkers } from './task-removal-markers.mjs';
@@ -1034,7 +1035,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       const timers = await processLegacyTimerMarkers(controlled, autonomy, ctx, legacyTimers);
       const actionText = await processLimitMarkers(timers, autonomy, ctx);
       const installedText = await processInstallMarkers({ ...out, text: actionText }, { signal, readProvider: bot[Symbol.for('msb.mcpProvider')] });
-      const media = extractMediaMarkers(installedText);
+      const planned = parsePlanResponse(installedText);
+      const lifted = planned ? { text: installedText, photos: [], overflow: 0 } : liftInlinePhotos(installedText);
+      if (lifted.overflow) console.error(`[msb/rich] photo limit: ${lifted.overflow} left outside the message`);
+      const media = extractMediaMarkers(lifted.text);
       const replyText = media.text;
       signal.throwIfAborted();
       turn.completed = true;
@@ -1049,11 +1053,28 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       } : {};
       const plan = parsePlanResponse(replyText);
       const cleanText = restoreText(plan?.cleanText ?? replyText);
-      const mediaOnly = out.ok && media.items.length > 0 && !plan && !cleanText.trim();
+      const photoItems = lifted.photos.map((photo) => ({ type: 'photo', path: photo.path, caption: photo.caption || undefined }));
+      const textWithoutPhotos = replyText
+        .replace(/<figure><img src="tg:\/\/photo\?id=[A-Za-z0-9_-]+">[\s\S]*?<\/figure>/gi, '')
+        .replace(/<img src="tg:\/\/photo\?id=[A-Za-z0-9_-]+">/gi, '');
+      const mediaOnly = out.ok && !plan && !restoreText(textWithoutPhotos).trim()
+        && (media.items.length > 0 || lifted.photos.length > 0);
       if (mediaOnly) {
-        const sent = await sendMediaQueue(ctx.api, chatId, media.items, { threadId: thread, cwd: out.cwd });
-        if (sent.sent > 0) { deliveredText = cleanText; delivered = true; }
-        if (sent.sent > 0 && sent.failed === 0) {
+        let photosInMessage = false;
+        let failedPhotos = [];
+        if (lifted.photos.length) {
+          const rich = await deliverTurnResponse(ctx, status.message_id, replyText, telemetry, {
+            restoreText, photos: lifted.photos, cwd: out.cwd, allowPlan: false,
+          });
+          photosInMessage = rich.photosInMessage === true;
+          failedPhotos = rich.failedPhotos || [];
+        }
+        const queue = photosInMessage ? [...failedPhotos, ...media.items] : [...photoItems, ...media.items];
+        const sent = queue.length
+          ? await sendMediaQueue(ctx.api, chatId, queue, { threadId: thread, cwd: out.cwd })
+          : { sent: photosInMessage ? 1 : 0, failed: 0 };
+        if (sent.sent > 0 || photosInMessage) { deliveredText = cleanText; delivered = true; }
+        if ((sent.sent > 0 || photosInMessage) && sent.failed === 0 && !photosInMessage) {
           // The attachment is the answer; keep the existing timing/context footer
           // after it without inventing an empty-answer error or a fake text reply.
           const footer = formatTurnFooter(telemetry);
@@ -1063,15 +1084,20 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
           } else {
             await ctx.api.deleteMessage(chatId, status.message_id, presentationSignal(AbortSignal.timeout(15_000))).catch(() => {});
           }
-        } else {
+        } else if (!photosInMessage) {
           await deliverTurnResponse(ctx, status.message_id, replyText, telemetry, { restoreText });
           deliveredText = cleanText; delivered = true;
         }
       } else {
-        await deliverTurnResponse(ctx, status.message_id, replyText, telemetry, { restoreText });
+        const rich = await deliverTurnResponse(ctx, status.message_id, replyText, telemetry, {
+          restoreText, photos: lifted.photos, cwd: out.cwd,
+        });
         deliveredText = cleanText; delivered = true;
-        if (media.items.length) {
-          await sendMediaQueue(ctx.api, chatId, media.items, { threadId: thread, cwd: out.cwd });
+        const separate = rich.photosInMessage
+          ? [...(rich.failedPhotos || []), ...media.items]
+          : [...photoItems, ...media.items];
+        if (separate.length) {
+          await sendMediaQueue(ctx.api, chatId, separate, { threadId: thread, cwd: out.cwd });
         }
       }
       if (delivered && telegramTopic) await rememberTopicExchange(ctx, telegramTopic, text, deliveredText, telemetry.context);

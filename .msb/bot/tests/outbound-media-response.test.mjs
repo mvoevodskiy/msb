@@ -32,6 +32,20 @@ for (const [provider, marker, file, method] of [
     await fs.writeFile(path.join(f.workspace, file), 'synthetic attachment');
     await native.respond(`[${marker}: ${file} Подпись]`);
     await f.message('Отправь вложение');
+    if (method === 'sendPhoto') {
+      await until(() => f.mediaSends.some((call) => call.method === 'sendRichMessage'), 'inline photo');
+      await f.bot.stop();
+      const rich = f.mediaSends.find((call) => call.method === 'sendRichMessage');
+      assert.equal(rich.media.media.length, 1);
+      assert.equal(rich.media.media[0].media.media.filename, file);
+      assert.match(rich.media.html, /Подпись/);
+      assert.match(rich.media.html, /⏱/);
+      assert.equal(f.mediaSends.some((call) => call.method === 'sendPhoto'), false);
+      assert.ok(!f.messages.some(text => text.includes('Ответ не пришёл')));
+      assert.ok(f.deleted.includes(1), 'only the outgoing thinking status is removed');
+      assert.ok(!f.deleted.includes(99), 'the incoming user message is retained');
+      return;
+    }
     await until(() => f.mediaSends.length === 1 && events.includes('footer'), 'attachment and footer');
     await f.bot.stop();
     assert.equal(f.mediaSends[0].method, method);
@@ -86,10 +100,12 @@ test('a partially delivered media queue retains the existing visible failure not
   const errors = [];
   t.mock.method(console, 'error', (...args) => { errors.push(args.join(' ')); });
   await f.message('Отправь файлы');
-  await until(() => f.mediaSends.length === 1 && f.messages.some(text => text.includes('Ответ не пришёл')), 'partial delivery');
+  await until(() => f.mediaSends.some((call) => call.method === 'sendRichMessage') && errors.some(text => text.includes('send_media failed')), 'inline photo and failed file');
   await f.bot.stop();
-  assert.equal(f.mediaSends[0].method, 'sendPhoto');
-  assert.ok(f.messages.some(text => text.includes('Ответ не пришёл')));
+  const rich = f.mediaSends.find((call) => call.method === 'sendRichMessage');
+  assert.equal(rich.media.media[0].media.media.filename, 'present.png');
+  assert.equal(f.mediaSends.some((call) => call.method === 'sendPhoto'), false);
+  assert.ok(!f.messages.some(text => text.includes('Ответ не пришёл')));
   assert.ok(errors.some(text => text.includes('send_media failed')));
 });
 

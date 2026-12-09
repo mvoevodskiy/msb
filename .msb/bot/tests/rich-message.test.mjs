@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deliverTurnResponse } from '../src/telegram/response.mjs';
-import { appendRichFooter, prepareRichHtml } from '../src/telegram/rich-message.mjs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { appendRichFooter, liftInlinePhotos, prepareRichHtml } from '../src/telegram/rich-message.mjs';
 import { deliverSavedPrompt } from '../src/autonomy/prompt-delivery.mjs';
 import { buildSystemPrompt } from '../src/agent/system-prompt.mjs';
 
@@ -135,6 +138,63 @@ test('saved-prompt digest uses rich for a table and classic HTML for a short rep
   assert.equal(sent.length, 1);
   assert.equal(sent[0].method, 'send');
   assert.match(sent[0].text, /<b>Коротко<\/b>/);
+});
+
+test('photo markers stay in place, in order, up to the limit of 50', () => {
+  const lifted = liftInlinePhotos('до [ФОТО: a.png] середина [PHOTO: b.png a < b] после');
+  assert.deepEqual(lifted.photos.map((photo) => photo.path), ['a.png', 'b.png']);
+  assert.equal(lifted.overflow, 0);
+  assert.equal(
+    lifted.text,
+    'до <img src="tg://photo?id=p0"> середина <figure><img src="tg://photo?id=p1"><figcaption>a &lt; b</figcaption></figure> после',
+  );
+  const many = liftInlinePhotos(Array.from({ length: 51 }, (_, index) => `[ФОТО: p${index}.png]`).join('\n'));
+  assert.equal(many.photos.length, 50);
+  assert.equal(many.overflow, 1);
+  assert.match(many.text, /<img src="tg:\/\/photo\?id=p0">/);
+  assert.match(many.text, /<img src="tg:\/\/photo\?id=p49">/);
+  assert.match(many.text, /\[ФОТО: p50\.png\]/);
+  assert.equal(many.text.match(/<img /g).length, 50);
+});
+
+test('several photos are attached inside one rich message in marker order', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-rich-photo-'));
+  try {
+    await fs.writeFile(path.join(dir, 'a.png'), 'one');
+    await fs.writeFile(path.join(dir, 'b.png'), 'two');
+    const lifted = liftInlinePhotos('Схема [ФОТО: a.png] и ещё [ФОТО: b.png вид] в конце.');
+    const { ctx, calls } = fixture();
+    const result = await deliverTurnResponse(ctx, 101, lifted.text, { elapsedMs: 1000 }, { photos: lifted.photos, cwd: dir });
+    assert.equal(result.photosInMessage, true);
+    assert.deepEqual(result.failedPhotos, []);
+    const rich = calls.find((call) => call.method === 'rich');
+    assert.match(rich.rich.html, /Схема <img src="tg:\/\/photo\?id=p0"> и ещё/);
+    assert.match(rich.rich.html, /<figcaption>вид<\/figcaption>/);
+    assert.match(rich.rich.html, /в конце\./);
+    assert.deepEqual(rich.rich.media.map((item) => item.id), ['p0', 'p1']);
+    assert.deepEqual(rich.rich.media.map((item) => item.media.media.filename), ['a.png', 'b.png']);
+    assert.equal(calls.some((call) => call.method === 'send'), false);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('a missing photo is left out of the message and reported for a separate send', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-rich-photo-'));
+  try {
+    await fs.writeFile(path.join(dir, 'a.png'), 'one');
+    const lifted = liftInlinePhotos('есть [ФОТО: a.png] нет [ФОТО: missing.png]');
+    const { ctx, calls } = fixture();
+    const result = await deliverTurnResponse(ctx, null, lifted.text, {}, { photos: lifted.photos, cwd: dir });
+    assert.equal(result.photosInMessage, true);
+    assert.equal(result.failedPhotos[0].path, 'missing.png');
+    const rich = calls.find((call) => call.method === 'rich');
+    assert.match(rich.rich.html, /id=p0/);
+    assert.doesNotMatch(rich.rich.html, /id=p1|missing\.png/);
+    assert.deepEqual(rich.rich.media.map((item) => item.id), ['p0']);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('runtime prompt asks for rich structure as the ordinary answer shape', async () => {

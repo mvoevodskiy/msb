@@ -9,7 +9,7 @@
  * [rich-message](../../tests/rich-message.test.mjs).
  */
 import { renderResponseHtml, splitHtml } from '../telegram/response.mjs';
-import { prepareRichHtml } from '../telegram/rich-message.mjs';
+import { dropInlinePhotos, liftInlinePhotos, loadInlinePhotos, prepareRichHtml } from '../telegram/rich-message.mjs';
 import { singleRequestSignal } from '../telegram/presentation-api.mjs';
 
 function digestFenceInner(text) {
@@ -65,11 +65,15 @@ export async function deliverSavedPrompt(api, chat, result, signal) {
         ...(result.providerId === 'codex' ? { providerId: 'codex', tokensIn: result.tokensIn, usageCachedTokens: result.usageCachedTokens,
           tokensOut: result.tokensOut, usageIncomplete: true } : {}) };
     }
-    const rich = digestText ? prepareRichHtml(digestText) : null;
+    const lifted = digestText ? liftInlinePhotos(digestText) : { text: '', photos: [], overflow: 0 };
+    if (lifted.overflow) console.error(`[msb/rich] photo limit: ${lifted.overflow} left outside the message`);
+    const rich = lifted.text ? prepareRichHtml(lifted.text) : null;
     if (rich?.fallback) console.error(`[msb/rich] fallback: ${rich.fallback}`);
     let bannerSent = false;
     if (rich?.html) {
       try {
+        const loaded = lifted.photos.length ? await loadInlinePhotos(lifted.photos) : { media: [], failed: [] };
+        const html = dropInlinePhotos(rich.html, loaded.failed.map((photo) => photo.id));
         if (!quietOwner) {
           await api.sendMessage(chat, summary, sendOpts, sendSignal());
           bannerSent = true;
@@ -83,8 +87,11 @@ export async function deliverSavedPrompt(api, chat, result, signal) {
               ...(result.providerId === 'codex' ? { providerId: 'codex', tokensIn: result.tokensIn, usageCachedTokens: result.usageCachedTokens,
                 tokensOut: result.tokensOut, usageIncomplete: true } : {}) };
         }
-        await api.sendRichMessage(chat, { html: rich.html }, { link_preview_options: { is_disabled: true } }, sendSignal());
-        return result.text && digestText !== result.text ? { ...result, text: digestText } : result;
+        if (loaded.media.length || html.replace(/<[^>]+>/g, '').trim()) {
+          const payload = loaded.media.length ? { html, media: loaded.media } : { html };
+          await api.sendRichMessage(chat, payload, { link_preview_options: { is_disabled: true } }, sendSignal());
+          return result.text && digestText !== result.text ? { ...result, text: digestText } : result;
+        }
       } catch (err) {
         console.error(`[msb/rich] fallback: ${err?.description || err?.message || err}`);
       }

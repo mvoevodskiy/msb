@@ -2,10 +2,15 @@
  * Structured final answer → Telegram Rich HTML (Bot API 10.1).
  * Short classic markup stays on [response](./response.mjs) sendMessage.
  * Callers: [deliverTurnResponse](./response.mjs), [saved-prompt delivery](../autonomy/prompt-delivery.mjs).
- * [ФОТО:] markers stay a later queue: [media-markers](./media-markers.mjs).
+ * [ФОТО:] / [PHOTO:] stay inside the message, up to [PHOTO_LIMIT].
+ * Other markers stay a later queue: [media-markers](./media-markers.mjs).
+ * Local bytes: [loadOutboundPhoto](./send-media.mjs).
  * Checks: [rich-message](../../tests/rich-message.test.mjs).
  */
+import { loadOutboundPhoto } from './send-media.mjs';
 const RICH_LIMIT = 32768;
+export const PHOTO_LIMIT = 50;
+const PHOTO_MARKER = /\[(ФОТО|PHOTO):\s*([^\]\s]+)(?:\s+([^\]]*))?\]/gi;
 const RICH_OPEN = /<(h[1-6]|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|details|summary|hr|p|footer|tg-collage|tg-slideshow|tg-math-block|img|tg-photo|video|audio|tg-document|figure)\b/i;
 const ALLOW = new Set([
   'b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'code', 'tg-spoiler', 'a',
@@ -267,6 +272,53 @@ function renderRich(input) {
     });
   body = body.replace(/\0(\d+)\0/g, (_all, index) => saved[Number(index)]);
   return balance(body);
+}
+
+/**
+ * Replace photo markers with <img src="tg://photo?id=pN"> in place.
+ * Markers past PHOTO_LIMIT stay in the text for the separate queue.
+ */
+export function liftInlinePhotos(text, { limit = PHOTO_LIMIT } = {}) {
+  const photos = [];
+  let overflow = 0;
+  const next = String(text ?? '').replace(PHOTO_MARKER, (all, _kind, rawPath, caption) => {
+    if (photos.length >= limit) { overflow++; return all; }
+    const id = `p${photos.length}`;
+    const cap = caption?.trim()?.slice(0, 1024) || '';
+    photos.push({ id, path: String(rawPath).trim(), caption: cap });
+    const img = `<img src="tg://photo?id=${id}">`;
+    return cap ? `<figure>${img}<figcaption>${escape(cap)}</figcaption></figure>` : img;
+  });
+  return { text: next, photos, overflow };
+}
+
+/** Drop image tags whose files could not be attached. */
+export function dropInlinePhotos(html, ids) {
+  let next = String(html ?? '');
+  for (const id of ids) {
+    const src = `tg://photo\\?id=${id}`;
+    next = next.replace(new RegExp(`<figure><img src="${src}">[\\s\\S]*?</figure>`, 'gi'), '');
+    next = next.replace(new RegExp(`<img src="${src}">`, 'gi'), '');
+  }
+  return next;
+}
+
+/** Read photo files in marker order. A bad path is returned, not thrown. */
+export async function loadInlinePhotos(photos, { cwd, env } = {}) {
+  const media = [];
+  const failed = [];
+  for (const photo of photos || []) {
+    try {
+      media.push({
+        id: photo.id,
+        media: { type: 'photo', media: await loadOutboundPhoto(photo.path, { cwd, env }) },
+      });
+    } catch (err) {
+      console.error(`[msb/rich] photo ${photo.path}: ${err.message}`);
+      failed.push({ id: photo.id, type: 'photo', path: photo.path, caption: photo.caption || undefined });
+    }
+  }
+  return { media, failed };
 }
 
 /** null — classic answer. {html} — sendRichMessage. {fallback} — over a Rich limit. */

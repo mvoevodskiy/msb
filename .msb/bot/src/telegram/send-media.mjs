@@ -65,6 +65,16 @@ async function toInput(filePath, type) {
   return new InputFile(bytes, path.basename(local) || 'file');
 }
 
+/** Local photo or http(s) URL for a Rich Message attach or sendPhoto. */
+export async function loadOutboundPhoto(filePath, { env = process.env, cwd = workspaceDir(env) } = {}) {
+  const resolved = resolvePath(filePath, cwd);
+  if (/^https?:\/\//i.test(resolved)) return resolved;
+  const stat = await fs.stat(resolved);
+  if (stat.size > PHOTO_MAX) throw Error(`Файл слишком большой: ${(stat.size / 1024 / 1024).toFixed(1)}MB`);
+  const bytes = await fs.readFile(resolved);
+  return new InputFile(bytes, path.basename(resolved) || 'photo');
+}
+
 /** Send one media item; missing/oversized files throw for the caller log. */
 export async function sendMediaItem(api, chatId, item, { threadId, env = process.env, cwd = workspaceDir(env) } = {}) {
   const resolved = resolvePath(item.path, cwd);
