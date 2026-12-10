@@ -22,8 +22,8 @@ if (publicOrigin) {
     throw new Error('Для подключения к сайту нужен канонический HTTPS Origin и AIDE_VOICE_PROXY_TOKEN.');
   }
 }
-if (!fixture && !process.env.AIDE_CODEX_AUTH_HOME?.trim()) {
-  throw new Error('Укажи отдельный каталог авторизации AIDE_CODEX_AUTH_HOME.');
+if (!fixture && !process.env.CURSOR_API_KEY?.trim() && !process.env.AIDE_CURSOR_AUTH_HOME?.trim()) {
+  throw new Error('Укажи CURSOR_API_KEY или каталог авторизации AIDE_CURSOR_AUTH_HOME.');
 }
 const origin = publicOrigin || localOrigin;
 const localDist = !publicOrigin && process.env.AIDE_LANDING_DIST
@@ -221,12 +221,12 @@ async function answer(req, res, signal) {
       : 'Я вижу предыдущий вопрос: «' + messages[0].content + '». Можем разобрать его на примере.';
   } else {
     try {
-      const {answerWithCodex} = await import('./codex.mjs');
-      text = await answerWithCodex(messages, {signal, instructions: await landingInstructions()});
+      const {answerWithCursor} = await import('./cursor.mjs');
+      text = await answerWithCursor(messages, {signal, instructions: await landingInstructions()});
     } catch (error) {
       if (signal.aborted) return;
-      console.error('Codex:', error.code || error.name || 'unknown');
-      throw new RequestError(502, 'Codex не ответил. Проверь авторизацию Codex и попробуй ещё раз.');
+      console.error('Cursor:', error.code || error.name || 'unknown');
+      throw new RequestError(502, 'Cursor не ответил. Проверь авторизацию Cursor и попробуй ещё раз.');
     }
   }
   json(res, 200, {text: text.slice(0, 1200)});
