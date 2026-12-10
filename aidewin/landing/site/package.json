@@ -1,0 +1,16 @@
+{
+  "name": "aide-hero",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aide landing page and interactive demo",
+  "scripts": {
+    "build": "node export.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "yaml": "2.8.1"
+  }
+}

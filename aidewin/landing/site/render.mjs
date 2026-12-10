@@ -1,0 +1,193 @@
+/** Hero renderer: YAML -> fillStory/ID substitution -> HTML + browser boot.
+ * Adapted from mvoevodskiy/msb@0bc39f4d1bb4a8987b9e7cc4850858d9d48c0c57,
+ * aidewin/site/server.mjs (loadYaml, replaceElement, fillStory).
+ * Called by server.mjs and export.mjs. The browser state is owned by public/app.js.
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+
+export const siteDir = path.dirname(fileURLToPath(import.meta.url));
+export const publicDir = path.join(siteDir, 'public');
+export const contentDir = path.join(siteDir, '..', 'content');
+
+export function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
+export function loadYaml(directory = contentDir, name = 'copy-personal.yaml') {
+  return parse(readFileSync(path.join(directory, name), 'utf8'));
+}
+
+/** Each scene keeps its own copy and uses the same safe browser boot. */
+export function loadCopy() {
+  return {
+    ...loadYaml(),
+    team: loadYaml(contentDir, 'team.yaml'),
+    onboarding: loadYaml(contentDir, 'onboarding.yaml'),
+  };
+}
+
+export function replaceElement(html, id, innerHtml) {
+  const marker = `id="${id}"`;
+  const at = html.indexOf(marker);
+  if (at < 0) return html;
+  const open = html.lastIndexOf('<', at);
+  const tag = html.slice(open + 1).match(/^[a-z0-9]+/i)[0];
+  const openEnd = html.indexOf('>', at);
+  let depth = 1;
+  let index = openEnd + 1;
+  while (depth > 0) {
+    const nextOpen = html.indexOf(`<${tag}`, index);
+    const nextClose = html.indexOf(`</${tag}>`, index);
+    if (nextClose < 0) return html;
+    if (nextOpen !== -1 && nextOpen < nextClose) {
+      depth += 1;
+      index = nextOpen + tag.length + 1;
+    } else {
+      depth -= 1;
+      if (depth === 0) return html.slice(0, openEnd + 1) + innerHtml + html.slice(nextClose);
+      index = nextClose + tag.length + 3;
+    }
+  }
+  return html;
+}
+
+export function fillStory(html, copy) {
+  if (!copy?.hero?.line1) return html;
+  const em = copy.hero.em ? `<em>${escapeHtml(copy.hero.em)}</em>` : '';
+  const breakBefore = copy.hero.break_before_em ? '<br>' : '';
+  html = replaceElement(html, 'yaml-eyebrow', escapeHtml(copy.hero.eyebrow || ''));
+  const lines = [copy.hero.line1, copy.hero.line2, copy.hero.line3].filter(Boolean);
+  const heading = lines.map(escapeHtml).join('<br>');
+  html = replaceElement(html, 'yaml-h1', heading + breakBefore + em);
+  html = replaceElement(html, 'yaml-lead', escapeHtml(copy.hero.sub || ''));
+  if (copy.hero.eyebrow) html = html.replace(/(id="yaml-eyebrow"[^>]*?) hidden(?=>)/, '$1');
+  return html;
+}
+
+function renderPricing() {
+  const copy = loadYaml(contentDir, 'pricing.yaml');
+  let html = readFileSync(path.join(publicDir, 'pages', 'pricing.html'), 'utf8');
+  for (const key of ['eyebrow', 'heading', 'lead']) {
+    html = replaceElement(html, `pricing-${key}`, escapeHtml(copy[key]));
+  }
+  const plans = copy.plans.map(plan => {
+    const features = plan.features.map(feature => `<li>${escapeHtml(feature)}</li>`).join('');
+    const highlighted = plan.id === 'full' ? ' is-highlighted' : '';
+    return `<article class="pricing-card${highlighted}">
+      <h3>${escapeHtml(plan.name)}</h3>
+      <p class="pricing-fit">${escapeHtml(plan.fit)}</p>
+      <p class="pricing-price"><strong>${escapeHtml(plan.monthly)}</strong> / месяц</p>
+      <ul class="pricing-features">${features}</ul>
+      <a class="primary-button" href="${escapeHtml(plan.url)}"><span data-icon="${escapeHtml(plan.icon)}" aria-hidden="true"></span>${escapeHtml(plan.action)}</a>
+    </article>`;
+  });
+  return replaceElement(html, 'pricing-plans', plans.join(''));
+}
+
+function renderFaq() {
+  const groups = loadYaml(contentDir, 'faq.yaml');
+  const html = readFileSync(path.join(publicDir, 'pages', 'faq.html'), 'utf8');
+  const renderItem = ({question, answer, link}) => {
+    const action = link ? `<a class="landing-text-link" href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a>` : '';
+    return `<details class="faq-item">
+      <summary>${escapeHtml(question)}<span class="faq-indicator" aria-hidden="true"></span></summary>
+      <div class="faq-answer"><p>${escapeHtml(answer)}</p>${action}</div>
+    </details>`;
+  };
+  const topics = groups.map(group => `<div class="faq-group">
+    <h3>${escapeHtml(group.heading)}</h3>
+    ${group.items.map(renderItem).join('')}
+  </div>`);
+  return replaceElement(html, 'faq-list', topics.join(''));
+}
+
+function soundControl(inHeader) {
+  const placement = inHeader ? ' id="demo-sound"' : '';
+  return `<button class="sound-toggle${inHeader ? '' : ' sound-toggle-inline'}"${placement} data-sound-toggle type="button" aria-label="Звук демонстрации" aria-pressed="false" title="Включить звук">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="sound-off" d="m16 10 5 5m0-5-5 5"/></svg>
+  </button>`;
+}
+
+export function renderHero(copy = loadCopy(), template = readFileSync(path.join(publicDir, 'pages', 'index.html'), 'utf8')) {
+  const page = template
+    .replace('<!--AIDE_TEAM_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'team.html'), 'utf8'))
+    .replace('<!--AIDE_ONBOARDING_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'onboarding.html'), 'utf8'))
+    .replace('<!--AIDE_PRICING_SECTION-->', renderPricing)
+    .replace('<!--AIDE_FAQ_SECTION-->', renderFaq)
+    .replace('<!--AIDE_FOOTER-->', () => readFileSync(path.join(publicDir, 'pages', 'footer.html'), 'utf8'))
+    .replace('<!--AIDE_SOUND_HEADER-->', () => soundControl(true))
+    .replaceAll('<!--AIDE_SOUND_INLINE-->', () => soundControl(false));
+  let html = fillStory(page, copy);
+  const initialRole = copy.team?.roles.find(role => role.id === copy.team.initialRole);
+  const labels = {
+    'yaml-brand': copy.hero.brand,
+    'yaml-demo-cta': copy.hero.cta_demo,
+    'yaml-nav-demo': copy.nav.demo,
+    'yaml-nav-revision': copy.nav.revision,
+    'yaml-nav-team': copy.nav.team,
+    'yaml-nav-onboarding': copy.nav.onboarding,
+    'yaml-nav-pricing': copy.nav.pricing,
+    'yaml-access-label': copy.nav.access,
+    'team-eyebrow': copy.team?.eyebrow,
+    'team-heading': copy.team?.heading,
+    'team-lead': copy.team?.lead,
+    'team-memory-rule': copy.team?.preference.text,
+    'onboarding-providers-heading': copy.onboarding?.providersHeading,
+    'onboarding-invitation-eyebrow': copy.onboarding?.invitationEyebrow,
+    'onboarding-pricing-action': copy.onboarding?.pricingAction,
+    'onboarding-open-site-label': copy.onboarding?.siteMockup.openLabel,
+    ...Object.fromEntries(['eyebrow', 'heading', 'lead', 'invitation', 'promise']
+      .map(key => [`onboarding-${key}`, copy.onboarding?.[key]])),
+    ...Object.fromEntries(['play', 'pause', 'resume', 'replay']
+      .map(key => [`onboarding-label-${key}`, copy.onboarding?.labels[key]])),
+  };
+  for (const [id, value] of Object.entries(labels)) {
+    if (value !== undefined) html = replaceElement(html, id, escapeHtml(value));
+  }
+  if (copy.onboarding) {
+    const providers = copy.onboarding.providers.map(({name, mark, detail}) => {
+      const note = detail ? `<small>${escapeHtml(detail)}</small>` : '';
+      return `<li${detail ? ' class="is-example"' : ''}><span class="onboarding-provider-mark" aria-hidden="true">${escapeHtml(mark)}</span><span><strong>${escapeHtml(name)}</strong>${note}</span></li>`;
+    });
+    html = replaceElement(html, 'onboarding-providers', providers.join(''));
+    const examples = copy.onboarding.examples.map(example =>
+      `<li><span data-icon="checks" aria-hidden="true"></span>${escapeHtml(example)}</li>`
+    );
+    html = replaceElement(html, 'onboarding-examples', examples.join(''));
+  }
+  // The alternatives occupy the same grid cell so swapping roles never resizes the scene.
+  for (const key of Object.keys(initialRole?.copy ?? {})) {
+    const variants = copy.team.roles.map(role => {
+      const hidden = role.id !== initialRole.id;
+      return `<span data-team-copy-role="${escapeHtml(role.id)}" aria-hidden="${hidden}">${escapeHtml(role.copy[key])}</span>`;
+    });
+    html = replaceElement(html, `team-${key}`, `<span class="team-copy-slot">${variants.join('')}</span>`);
+  }
+  const siteMockup = copy.onboarding?.siteMockup;
+  const browserCopy = siteMockup ? {...copy, onboarding: {...copy.onboarding, siteMockup: {
+    ...siteMockup,
+    html: readFileSync(path.join(publicDir, 'pages', 'workshop-mockup.html'), 'utf8'),
+  }}} : copy;
+  const boot = JSON.stringify(browserCopy).replace(/[<>&\u2028\u2029]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return html
+    .replace('<!--AIDE_TITLE-->', escapeHtml(copy.hero.title))
+    .replace('<!--AIDE_DESCRIPTION-->', escapeHtml(copy.hero.description))
+    .replace('<!--AIDE_BOOT-->', `<script>window.AIDE_HERO=${boot};</script>`);
+}
+
+/** The original cover is stored losslessly in two Git blobs to fit the upload
+ * transport. Consumers see one ordinary PNG; no manual reconstruction needed. */
+export function readPublicAsset(relativePath) {
+  const filename = path.resolve(publicDir, relativePath);
+  if (!filename.startsWith(publicDir + path.sep)) throw new Error('Asset path is outside public/');
+  if (existsSync(filename)) return readFileSync(filename);
+  if (relativePath === 'assets/blue-glass.png') {
+    return Buffer.concat([readFileSync(filename + '.part01'), readFileSync(filename + '.part02')]);
+  }
+  return readFileSync(filename);
+}

@@ -1,6 +1,7 @@
 import {timingSafeEqual} from 'node:crypto';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile, realpath} from 'node:fs/promises';
+import {extname, resolve, sep} from 'node:path';
 
 const port = Number(process.env.AIDE_VOICE_PORT || 51920);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) {
@@ -22,6 +23,9 @@ if (!fixture && !process.env.AIDE_CODEX_AUTH_HOME?.trim()) {
   throw new Error('Укажи отдельный каталог авторизации AIDE_CODEX_AUTH_HOME.');
 }
 const origin = publicOrigin || localOrigin;
+const localDist = !publicOrigin && process.env.AIDE_LANDING_DIST
+  ? await realpath(resolve(process.env.AIDE_LANDING_DIST))
+  : undefined;
 const base = '/__aide_voice/';
 const deepgramKey = process.env.DEEPGRAM_API_KEY?.trim();
 const voice = Boolean(fixture || deepgramKey);
@@ -225,6 +229,30 @@ async function answer(req, res, signal) {
   json(res, 200, {text: text.slice(0, 1200)});
 }
 
+const landingTypes = new Map([
+  ['.html', htmlType],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.webp', 'image/webp'],
+  ['.mp3', 'audio/mpeg'],
+]);
+
+async function serveLocalLanding(res, pathname) {
+  const requested = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
+  if (requested !== '/index.html' && !/^\/(?:assets\/)?[a-z0-9_-]+\.(?:css|js|svg|webp|mp3)$/.test(requested)) {
+    throw new RequestError(404, 'Маршрут не найден.');
+  }
+  try {
+    const file = await realpath(resolve(localDist, '.' + requested));
+    if (!file.startsWith(localDist + sep)) throw new RequestError(404, 'Файл не входит в сборку.');
+    send(res, 200, landingTypes.get(extname(requested)), await readFile(file));
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new RequestError(404, 'Маршрут не найден.');
+    throw error;
+  }
+}
+
 let activeAnswer = false;
 const server = createServer({requestTimeout: 20000}, async (req, res) => {
   const connection = new AbortController();
@@ -240,6 +268,7 @@ const server = createServer({requestTimeout: 20000}, async (req, res) => {
       if (path === base + 'status') return json(res, 200, {voice, fixture});
       const asset = assets.get(path);
       if (asset) return send(res, 200, asset.type, asset.body);
+      if (localDist && !path.startsWith(base)) return await serveLocalLanding(res, path);
       if (!publicOrigin && path === '/') return send(res, 200, htmlType, preview);
     }
     if (req.method === 'POST' && path.startsWith(base)) {

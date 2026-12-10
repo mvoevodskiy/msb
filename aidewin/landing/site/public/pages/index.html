@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="<!--AIDE_DESCRIPTION-->">
+  <title><!--AIDE_TITLE--></title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="motion.css">
+  <link rel="stylesheet" href="team.css">
+  <link rel="stylesheet" href="onboarding.css">
+  <link rel="stylesheet" href="landing.css">
+  <!--AIDE_BOOT-->
+  <script src="motion.js" defer></script>
+  <script src="sound.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="team.js" defer></script>
+  <script src="onboarding.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#hero-main">К содержимому</a>
+  <header class="site-header">
+    <a class="brand" href="#hero-main"><img class="brand-mark" src="assets/aide-mark.svg" alt="" width="48" height="40"><span id="yaml-brand">aide.</span></a>
+    <nav class="site-nav" aria-label="Разделы сайта">
+      <a href="#hero-main" id="yaml-nav-demo">Как работает</a>
+      <a href="#revision" id="yaml-nav-revision">До результата</a>
+      <a href="#team" id="yaml-nav-team">Команда</a>
+      <a href="#onboarding" id="yaml-nav-onboarding">Знакомство</a>
+      <a href="#pricing" id="yaml-nav-pricing">Тарифы</a>
+      <a href="#faq">Вопросы</a>
+    </nav>
+    <div class="header-actions">
+      <a class="header-access" id="yaml-access" href="#pricing"><span data-icon="agent"></span><span id="yaml-access-label">Подключить Aide</span></a>
+      <!--AIDE_SOUND_HEADER-->
+    </div>
+    <span class="visually-hidden" id="sound-status" role="status"></span>
+  </header>
+
+  <main>
+  <section id="hero-main" class="hero" data-motion="hero" aria-labelledby="yaml-h1">
+    <div class="delivery-scene" aria-hidden="true">
+      <img class="delivery-agent" src="assets/motion-courier.webp" alt="" decoding="async">
+    </div>
+    <div class="hero-main" data-motion-content>
+      <div class="hero-copy">
+        <p id="yaml-eyebrow" class="demo-section-eyebrow" hidden></p>
+        <h1 id="yaml-h1">Ваш<br>ИИ-агент.<br>Прямо в<br><em>Telegram.</em></h1>
+        <p id="yaml-lead" class="hero-lead">Поручите задачу - получите готовый материал.</p>
+        <div class="demo-panel" id="demo-panel">
+          <div class="demo-topics" id="demo-topics" role="group" hidden></div>
+          <div class="demo-start-row">
+            <button class="primary-button" id="start-demo" type="button"><span id="start-demo-icon" data-icon="play"></span><span id="yaml-demo-cta">Смотреть сценарий</span></button>
+            <!--AIDE_SOUND_INLINE-->
+          </div>
+          <div class="demo-controls">
+            <div class="demo-controls-inner">
+              <div class="step-switcher" id="step-switcher" role="tablist">
+                <button type="button" id="step-prompt" role="tab" data-step="prompt" aria-controls="phone-content" aria-selected="true"></button><span aria-hidden="true">·</span>
+                <button type="button" id="step-response" role="tab" data-step="response" aria-controls="phone-content" aria-selected="false"></button><span aria-hidden="true">·</span>
+                <button type="button" id="step-result" role="tab" data-step="result" aria-controls="phone-content" aria-selected="false"></button>
+              </div>
+              <button class="play-button" id="play-pause" type="button"></button>
+            </div>
+          </div>
+          <div class="demo-bots" id="demo-bots" role="group" hidden></div>
+        </div>
+      </div>
+
+      <div class="hero-composition">
+        <div class="hero-visual" id="hero-visual">
+          <div class="scene-floor" aria-hidden="true"></div>
+          <span class="demo-pointer" id="demo-pointer" aria-hidden="true" hidden>
+            <span data-icon="arrow"></span>
+            <span class="demo-cursor"></span>
+          </span>
+          <section class="phone" id="phone" aria-label="Демонстрация Telegram">
+            <i class="hardware-button mute" aria-hidden="true"></i><i class="hardware-button volume-one" aria-hidden="true"></i><i class="hardware-button volume-two" aria-hidden="true"></i><i class="hardware-button power" aria-hidden="true"></i>
+            <div class="phone-shell"><div class="phone-screen">
+              <div class="ios-status" aria-hidden="true"><span id="ios-time"></span><span class="dynamic-island"><i></i></span><span class="status-icons"><svg viewBox="0 0 22 14"><path d="M2 12V9m5 3V6m5 6V3m5 9V1"/></svg><svg viewBox="0 0 20 15"><path d="M2 5a12 12 0 0 1 16 0M5 8a7 7 0 0 1 10 0m-7 3a3 3 0 0 1 4 0"/><circle cx="10" cy="13" r="1"/></svg><svg viewBox="0 0 26 14"><rect x="1" y="2" width="20" height="10" rx="3"/><path d="M24 5v4"/><rect class="battery-fill" x="4" y="5" width="14" height="4" rx="1"/></svg></span></div>
+              <header class="telegram-header" id="telegram-header"></header>
+              <div class="phone-content" id="phone-content" role="tabpanel" aria-labelledby="step-prompt" tabindex="0"></div>
+              <div class="composer" id="composer">
+                <span class="composer-clip" data-icon="paperclip" aria-hidden="true"></span>
+                <div class="composer-field"><span id="composer-text"></span><span class="composer-caret" aria-hidden="true"></span></div>
+                <button class="composer-action" id="composer-action" type="button"></button>
+              </div>
+              <div class="home-indicator" aria-hidden="true"><i></i></div>
+            </div></div>
+          </section>
+
+          <section class="result-window" id="result-window" aria-label="Результат работы">
+            <div class="browser-toolbar" aria-hidden="true">
+              <div class="traffic-lights"><i></i><i></i><i></i></div>
+              <div class="browser-address"><svg viewBox="0 0 16 16"><path d="M4 7h8v7H4zM5.5 7V4a2.5 2.5 0 0 1 5 0v3"/></svg><span id="browser-file">Обзор.html</span></div>
+              <svg class="reload-icon" viewBox="0 0 24 24"><path d="M19 10a7 7 0 1 0 .2 5M19 4v6h-6"/></svg>
+            </div>
+            <div class="result-art">
+              <img class="result-cover" id="result-cover-draft" alt="" hidden>
+              <img class="result-cover result-cover-sketch" id="result-cover-sketch" alt="" hidden>
+              <div class="result-layout-sketch" aria-hidden="true"><span></span><span></span></div>
+              <img class="result-cover result-cover-final" id="result-cover" alt="">
+              <span class="result-agent" id="result-agent" hidden>
+                <img id="result-cover-avatar" alt="">
+                <span class="result-agent-thought" aria-hidden="true"><span id="result-agent-emoji"></span></span>
+              </span>
+            </div>
+            <div class="result-body">
+              <p class="result-state" id="result-state"></p>
+              <h2 id="result-title"></h2>
+              <p class="result-subtitle" id="result-subtitle"></p>
+              <div class="result-details">
+                <div id="result-items" class="result-items"></div>
+              </div>
+              <img id="result-sketch" class="result-sketch" alt="" decoding="async" hidden>
+              <div class="result-sources"><div class="source-heading"><span data-icon="link"></span><h3 id="source-heading"></h3></div><p id="source-note"></p><div class="source-lines" aria-hidden="true"><i></i><i></i><i></i></div></div>
+            </div>
+            <button class="document-open" id="open-document" type="button"><span data-icon="expand"></span><span id="open-document-label"></span></button>
+          </section>
+        </div>
+      </div>
+    </div>
+    <p class="visually-hidden" id="demo-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
+  </section>
+
+  <section class="revision" id="revision" data-motion="revision" aria-labelledby="revision-heading">
+    <div class="delivery-scene" aria-hidden="true">
+      <img class="delivery-agent" src="assets/motion-spark-agent.webp" alt="" decoding="async">
+    </div>
+    <div class="revision-layout" data-motion-content>
+      <header class="revision-copy demo-section-intro">
+        <p class="demo-section-eyebrow">Продолжить работу</p>
+        <h2 id="revision-heading">Доведём до вашего варианта</h2>
+        <p class="demo-section-lead">Уточните задачу в том же разговоре - и получите обновлённый результат.</p>
+        <div class="revision-controls">
+          <div class="revision-start-row">
+            <button id="revision-play" class="primary-button" type="button" aria-controls="revision-chat"></button>
+            <!--AIDE_SOUND_INLINE-->
+          </div>
+          <div class="revision-navigation">
+            <div class="demo-topics revision-topics" id="revision-topics" role="group"></div>
+            <div class="demo-bots revision-bots" id="revision-bots" role="group"></div>
+          </div>
+        </div>
+      </header>
+      <div class="revision-device">
+        <div class="phone revision-phone" aria-label="Демонстрация правки в чате">
+          <span class="demo-pointer revision-pointer" id="revision-pointer" aria-hidden="true" hidden>
+            <span data-icon="arrow"></span>
+            <span class="demo-cursor"></span>
+          </span>
+          <i class="hardware-button mute" aria-hidden="true"></i>
+          <i class="hardware-button volume-one" aria-hidden="true"></i>
+          <i class="hardware-button volume-two" aria-hidden="true"></i>
+          <i class="hardware-button power" aria-hidden="true"></i>
+          <div class="phone-shell"><div class="phone-screen">
+            <div class="ios-status" aria-hidden="true">
+              <strong id="revision-time"></strong><span class="dynamic-island"><i></i></span>
+              <span class="revision-status" data-icon="signal"></span>
+            </div>
+            <header class="telegram-header" id="revision-header"></header>
+            <div class="phone-content" id="revision-chat" role="region"></div>
+            <div class="composer" id="revision-composer" aria-hidden="true">
+              <span class="composer-clip" data-icon="paperclip"></span>
+              <span class="composer-field"><span id="revision-composer-text">Сообщение</span></span>
+              <span class="composer-action" data-icon="mic"></span>
+            </div>
+            <div class="home-indicator" aria-hidden="true"><i></i></div>
+          </div></div>
+        </div>
+        <div class="step-switcher revision-stages" id="revision-stages" role="group"></div>
+      </div>
+      <div class="revision-result">
+        <article class="revision-window" id="revision-result" aria-label="Результат доработки">
+          <div class="browser-toolbar">
+            <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="browser-address"><span data-icon="file" aria-hidden="true"></span><span id="revision-filename"></span></div>
+            <span data-icon="replay" aria-hidden="true"></span>
+          </div>
+          <div class="revision-pages" id="revision-pages"></div>
+        </article>
+        <button class="demo-result-link revision-open" id="revision-open" type="button">
+          <span data-icon="expand" aria-hidden="true"></span><span>Открыть итоговый результат</span>
+        </button>
+      </div>
+    </div>
+  </section>
+  <!--AIDE_TEAM_SECTION-->
+  <!--AIDE_ONBOARDING_SECTION-->
+  <!--AIDE_PRICING_SECTION-->
+  <!--AIDE_FAQ_SECTION-->
+  </main>
+  <!--AIDE_FOOTER-->
+
+  <dialog class="document-dialog" id="document-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-toolbar"><span id="dialog-file"></span><button id="close-document" class="icon-button" type="button"><span data-icon="close"></span></button></div>
+    <article class="dialog-content" id="dialog-content"></article>
+    <div class="dialog-actions"><a id="download-document" class="primary-button" download><span data-icon="download"></span><span id="download-document-label"></span></a><p id="document-note"></p></div>
+  </dialog>
+  <noscript><p class="noscript-note">Для демонстрации диалога включите JavaScript. Тексты Hero уже загружены из YAML.</p></noscript>
+</body>
+</html>
