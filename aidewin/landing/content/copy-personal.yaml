@@ -1,0 +1,268 @@
+# Hero copy and scripted Telegram demo.
+# Rendered through yaml@2.8.1 and HTML ID replacement, following upstream aidewin.
+hero:
+  brand: aide.
+  title: Aide - ваш ИИ-агент в Telegram
+  description: Поручите задачу в Telegram и получите готовый материал. Интерактивный пример работы Aide.
+  eyebrow: Поручить задачу
+  line1: Ваш
+  line2: ИИ-агент.
+  line3: Прямо в
+  em: Telegram.
+  break_before_em: true
+  sub: Поручите задачу - получите готовый материал.
+  cta_demo: Смотреть сценарий
+nav:
+  demo: Как работает
+  revision: До результата
+  team: Команда
+  onboarding: Знакомство
+  pricing: Тарифы
+  access: Подключить Aide
+demo:
+  initialScenario: overview
+  autoplay: true
+  revision:
+    initialScenario: project
+    play: Смотреть сценарий
+    stepMs:
+      before: 850
+      after: 2800
+    before: Было
+    instruction: Правка
+    after: Стало
+    stages: Этапы доработки
+    updated: Обновлено
+  assets:
+    cover: assets/blue-glass.webp
+    wallpaper: assets/telegram-wallpaper.svg
+    keyboard: assets/typewriter-key.mp3
+  timing:
+    startDelayMs: 900
+    tourNavigationMs: 1600
+    tourResultMs: 2400
+    recordingMs: 850
+    transcriptAfterMs: 750
+    answerWriteMs: 1250
+    responseMinMs: 8000
+    responseMaxMs: 10000
+    resultRevealMs: 900
+  thoughts:
+    - afterFraction: 0
+      text: Соображаю…
+      emoji: 🤔
+    - afterFraction: 0.46
+      text: Мозгую…
+      emoji: 🧠
+    - afterFraction: 0.8
+      text: Формулирую…
+      emoji: 🤔
+  labels:
+    today: Сегодня
+    chats: Чаты
+    search: Поиск
+    all: Все
+    personal: Личные
+    folder: Aide
+    bot: бот
+    allMessages: Все сообщения
+    allMessagesHint: Сообщения из всех тем
+    typing: печатает…
+    message: Сообщение
+    recording: Запись голосового…
+    recordingHint: Демонстрация голосового - микрофон не используется
+    voiceLabel: Озвучить пример голосового
+    voiceStop: Остановить озвучивание
+    voiceLoading: Остановить загрузку голосового
+    voiceUnavailable: Не удалось воспроизвести голосовое. Попробуйте снова или прочитайте расшифровку.
+    transcript: Расшифровка голосового
+    back: Назад
+    openTopics: Открыть темы бота
+    send: Отправить сообщение в демонстрации
+    voice: Показать голосовое сообщение
+    play: Воспроизвести диалог
+    pause: Приостановить
+    replay: Повторить диалог
+    resume: Продолжить диалог
+    stepPrompt: Поручение
+    stepResponse: Ответ
+    stepResult: Результат
+    stages: Этапы демонстрационного диалога
+    showResult: Открыть результат
+    fileSize: HTML · 156 КБ
+    responseTime: Время ответа
+    context: Контекст диалога
+    metricsHint: Время ответа и заполнение контекста - данные демонстрации, а не измерения подключённого агента.
+    seconds: с
+    demoNote: Демонстрационный диалог
+    chooseBots: Выбрать бота
+    chooseScenario: Выбрать тему диалога
+    openBotTopics: Открыть темы
+    sources: Что использовано
+    sourceNote: Голосовое поручение и переписка
+    sourceCount: Данные текущего примера
+    resultPreview: Пример результата
+    resultReady: Готовый материал
+    documentLabel: Документ, подготовленный в демонстрации
+    close: Закрыть
+    download: Скачать пример HTML
+    documentNote: "Демонстрационный материал: реальные источники и внешние сервисы не подключены."
+    botListHint: Выберите помощника
+    contacts: Контакты
+    calls: Звонки
+    settings: Настройки
+    chooseTopic: Выберите тему разговора
+    topicHint: Разговоры остаются в своих темах
+    voicePreview: Голосовое сообщение
+    footerHint: Тексты и сценарии редактируются в YAML
+    topicsOf: Темы бота
+  bots:
+    - id: main
+      name: Aide
+      description: Личный помощник
+      avatar: assets/avatar-main.webp
+    - id: editor
+      name: Редактор
+      description: Материалы для вашего канала
+      avatar: assets/avatar-editor.webp
+  scenarios:
+    - id: overview
+      botId: main
+      topic: Обзор ИИ
+      draftCover: assets/overview-draft.webp
+      sketchCover: assets/overview-sketch.webp
+      icon: sparkles
+      color: blue
+      preview: Обзор.html · Готово
+      voice: "Покажи, что можно поручить агенту. Для моего канала нужны три примера: текст, обложка и страница."
+      voiceAudio: assets/overview-maxim.mp3
+      voiceDuration: "0:08"
+      durationMs: 7728
+      response: Собрал три примера с пояснениями. Обзор можно открыть как обычную страницу.
+      contextPercent: 30
+      file: Обзор.html
+      revision:
+        contextPercent: 38
+        request: Убери общие слова. Добавь конкретное первое поручение и критерии проверки.
+        response: Добавил готовое поручение и короткий чек-лист для проверки результата.
+        result:
+          publication: Обзор ИИ
+          subtitle: Начните с одной статьи из закладок.
+          cover: assets/overview-revision.webp
+          coverAlt: Разворот обзора ИИ с иллюстрацией разбора статьи и чек-листом проверки
+          items:
+            - icon: text
+              title: Первое поручение
+              text: «Выдели три тезиса статьи. К каждому добавь цитату и объясни, как она его подтверждает».
+            - icon: checks
+              title: Как проверить
+              text: Сверьте цитаты с оригиналом и отметьте выводы, для которых в статье нет подтверждения.
+      result:
+        cover: assets/overview-first.webp
+        coverAlt: Разворот с тремя примерами поручений для ИИ
+        sketch: assets/sketch-overview.webp
+        title: Что попробовать в ИИ
+        subtitle: Три идеи для вашего следующего материала. У каждой задачи свой подход, и прежде чем начать, полезно рассмотреть разные варианты.
+        items:
+          - icon: text
+            title: Разобрать статью
+            text: Получить главное из длинного текста и вопросы, которые стоит проверить.
+          - icon: image
+            title: Сделать обложку
+            text: Описать идею и уточнить свет, цвет и детали изображения.
+          - icon: code
+            title: Собрать страницу
+            text: Превратить готовый материал в HTML, который можно открыть и отправить.
+    - id: project
+      botId: main
+      topic: Сайт мастерской
+      icon: tools
+      color: teal
+      preview: План-сайта.html · Готово
+      voice: Помоги собрать страницу для моей мастерской по ремонту велосипедов. Добавь описание услуг и примеры работ.
+      voiceAudio: assets/workshop-maxim.mp3
+      voiceDuration: "0:07"
+      durationMs: 7488
+      response: Подготовил структуру и первые тексты. Можно посмотреть и уточнить детали.
+      contextPercent: 24
+      file: План-сайта.html
+      revision:
+        contextPercent: 32
+        request: Добавь настройку тормозов и блок «Как записаться».
+        response: Добавил услугу и раздел для записи.
+        result:
+          publication: Мастерская
+          subtitle: Ремонт велосипедов и подготовка к сезону.
+          cover: assets/workshop-brakes.webp
+          coverAlt: Велосипедное колесо с дисковым тормозом в мастерской
+          items:
+            - icon: tools
+              title: Настройка тормозов
+              text: Проверим колодки и настроим тормоза для уверенной езды.
+            - icon: message
+              title: Как записаться
+              text: Расскажите, что случилось с велосипедом. Приложите фото и напишите, когда вам удобно.
+          details:
+            label: Что написать мастеру
+            text: «Здравствуйте! После дождя тормоза стали скрипеть. Прикладываю фото. Сможете посмотреть велосипед в пятницу?»
+      result:
+        cover: assets/workshop-first.webp
+        coverAlt: Велосипед на стойке для ремонта у верстака
+        sketch: assets/sketch-workshop.webp
+        title: Мастерская. Всё по делу.
+        subtitle: Веломастерская рядом с домом. Обслуживаем велосипеды и показываем, как работаем.
+        items:
+          - icon: tools
+            title: Что ремонтируем
+            text: Обслуживаем трансмиссию, проверяем колёса и готовим велосипед к сезону.
+          - icon: image
+            title: Наши работы
+            text: Место для фотографий вашей мастерской и завершённых работ.
+    - id: first-post
+      botId: editor
+      topic: Первый выпуск
+      draftCover: assets/first-post-draft.webp
+      sketchCover: assets/first-post-sketch.webp
+      icon: pencil
+      color: violet
+      preview: Выпуск.html · Готово
+      voice: Собери план первого выпуска для канала о технологиях. Добавь живой пример.
+      voiceAudio: assets/first-post-maxim.mp3
+      voiceDuration: "0:05"
+      durationMs: 5424
+      response: Подготовил первый выпуск с тремя примерами. Его можно открыть и доработать.
+      contextPercent: 36
+      file: Выпуск.html
+      revision:
+        contextPercent: 44
+        request: Сделай начало короче. Добавь вопрос читателю.
+        response: Готово. Выпуск обновлён.
+        result:
+          publication: Первый выпуск
+          title: Три задачи для ИИ
+          subtitle: Начните с одной небольшой задачи.
+          cover: assets/first-post-revision.webp
+          coverAlt: Страницы первого выпуска с колонками текста и фиолетовыми иллюстрациями
+          items:
+            - icon: text
+              title: Попробуйте на своём материале
+              text: Возьмите статью из закладок. Попросите выделить главное, а затем придумайте обложку и соберите короткую страницу.
+            - icon: message
+              title: Вопрос читателю
+              text: Какую задачу вы поручите ИИ сегодня?
+      result:
+        cover: assets/first-post-first.webp
+        coverAlt: Разворот с иллюстрациями текста, обложки и веб-страницы
+        sketch: assets/sketch-editor.webp
+        title: Три дела, которые можно поручить ИИ
+        subtitle: ИИ уже помогает в рутинных задачах - от текстов до дизайна. В этом выпуске мы собрали три простых идеи, с которых удобно начать.
+        items:
+          - icon: text
+            title: Разобрать текст
+            text: Из длинной статьи выделите тезисы и вопросы, которые стоит проверить.
+          - icon: image
+            title: Придумать обложку
+            text: Опишите композицию, настроение и нужный формат.
+          - icon: code
+            title: Собрать страницу
+            text: Объедините текст и обложку в готовый HTML.

@@ -1,0 +1,123 @@
+<!-- Third section. render.mjs supplies copy; team.js owns roles and playback.
+     The device deliberately reuses the Telegram components from app.js/style.css.
+     Shared-memory explanations remain outside the phone. -->
+<section class="team" id="team" data-motion="team" aria-labelledby="team-heading" data-memory="pending" data-playing="false">
+  <div class="delivery-scene" aria-hidden="true">
+    <img class="delivery-agent" src="assets/motion-spark-agent.webp" alt="" decoding="async">
+  </div>
+  <div class="team-layout" data-motion-content>
+    <div class="team-copy">
+      <header class="team-intro demo-section-intro">
+        <p class="demo-section-eyebrow" id="team-eyebrow">Работать с командой</p>
+        <h2 id="team-heading">Соберите свою команду агентов</h2>
+        <p class="demo-section-lead" id="team-lead">Начните с голосового поручения для Aide. Он соберёт обзор, а дальше его можно передать Редактору или обсудить с Аналитиком. Выберите агента и посмотрите его чат.</p>
+      </header>
+
+      <div class="team-workspace">
+        <div class="team-roles" id="team-roles" role="group" aria-label="Выбрать агента">
+          <button class="team-role" type="button" data-team-role="main" aria-pressed="true" aria-controls="team-header team-chat">
+            <img class="team-role-avatar" src="assets/avatar-main.webp" alt="" width="64" height="64">
+            <span class="team-role-copy"><strong>Aide</strong><span>Разобраться в задаче</span></span>
+            <span class="team-role-indicator" aria-hidden="true"></span>
+          </button>
+          <button class="team-role" type="button" data-team-role="editor" aria-pressed="false" aria-controls="team-header team-chat">
+            <img class="team-role-avatar" src="assets/avatar-editor.webp" alt="" width="64" height="64">
+            <span class="team-role-copy"><strong>Редактор</strong><span>Написать и доработать</span></span>
+            <span class="team-role-indicator" aria-hidden="true"></span>
+          </button>
+          <button class="team-role" type="button" data-team-role="analyst" aria-pressed="false" aria-controls="team-header team-chat">
+            <img class="team-role-avatar" src="assets/avatar-main.webp" alt="" width="64" height="64">
+            <span class="team-role-copy"><strong>Аналитик</strong><span>Сравнить и выбрать</span></span>
+            <span class="team-role-indicator" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="team-notes" aria-label="Как устроена команда">
+      <article class="team-growth">
+        <span class="team-note-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 7v8m-4-4h8"/></svg></span>
+        <div class="team-note-copy">
+          <h3 id="team-growth-title">Агенты под ваши задачи</h3>
+          <p class="team-note-text" id="team-growth-text">Начните с Aide и добавляйте специалистов по мере появления задач.</p>
+        </div>
+      </article>
+      <article class="team-chats">
+        <span class="team-note-icon" aria-hidden="true" data-icon="message"></span>
+        <div class="team-note-copy">
+          <h3 id="team-chats-title">Предпочтения во всех чатах</h3>
+          <p class="team-note-text" id="team-chats-text">Скажите Aide, как вам удобнее получать материалы. Сохранённое пожелание будет доступно во всех ваших чатах.</p>
+        </div>
+      </article>
+      <article class="team-memory" aria-labelledby="team-memory-title">
+        <span class="team-note-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></span>
+        <div class="team-note-copy">
+          <h3 class="team-memory-title" id="team-memory-title">Общая память</h3>
+          <p class="team-memory-rule" id="team-memory-rule">В конце обзора - одно конкретное поручение</p>
+          <p id="team-memory-explanation" class="team-memory-explanation"></p>
+          <div class="team-memory-footer">
+            <p class="team-memory-state" id="team-memory-state">Сохраните один раз</p>
+            <div class="team-memory-agents" id="team-memory-agents" aria-label="Агенты с общим предпочтением"></div>
+          </div>
+        </div>
+      </article>
+    </aside>
+
+    <div class="team-device">
+      <div class="team-device-glow" aria-hidden="true"></div>
+      <div class="phone team-phone" id="team-phone" aria-label="Демонстрация работы агентов в Telegram">
+        <span class="demo-pointer team-pointer" id="team-pointer" aria-hidden="true" hidden>
+          <span data-icon="arrow"></span><span class="demo-cursor"></span>
+        </span>
+        <i class="hardware-button mute" aria-hidden="true"></i>
+        <i class="hardware-button volume-one" aria-hidden="true"></i>
+        <i class="hardware-button volume-two" aria-hidden="true"></i>
+        <i class="hardware-button power" aria-hidden="true"></i>
+        <div class="phone-shell"><div class="phone-screen">
+          <div class="ios-status" aria-hidden="true">
+            <span id="team-time"></span>
+            <span class="dynamic-island"><i></i></span>
+            <span class="status-icons">
+              <svg viewBox="0 0 22 14"><path d="M2 12V9m5 3V6m5 6V3m5 9V1"/></svg>
+              <svg viewBox="0 0 20 15"><path d="M2 5a12 12 0 0 1 16 0M5 8a7 7 0 0 1 10 0m-7 3a3 3 0 0 1 4 0"/><circle cx="10" cy="13" r="1"/></svg>
+              <svg viewBox="0 0 26 14"><rect x="1" y="2" width="20" height="10" rx="3"/><path d="M24 5v4"/><rect class="battery-fill" x="4" y="5" width="14" height="4" rx="1"/></svg>
+            </span>
+          </div>
+          <header class="telegram-header" id="team-header"></header>
+          <div class="phone-content" id="team-chat" role="region" aria-label="Разговор с агентом" tabindex="0"></div>
+          <div class="composer" id="team-composer" aria-hidden="true">
+            <span class="composer-clip" data-icon="paperclip"></span>
+            <span class="composer-field"><span id="team-composer-text">Сообщение</span></span>
+            <span class="composer-action" data-icon="mic"></span>
+          </div>
+          <div class="home-indicator" aria-hidden="true"><i></i></div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="team-controls">
+      <div class="team-actions">
+        <button class="primary-button team-play" id="team-play" type="button" aria-controls="team-chat">
+          <span id="team-play-icon" data-icon="play" aria-hidden="true"></span>
+          <span class="team-play-labels">
+            <span data-play-label="play" aria-hidden="false">Смотреть работу команды</span>
+            <span data-play-label="pause" aria-hidden="true">Приостановить</span>
+            <span data-play-label="resume" aria-hidden="true">Продолжить показ</span>
+          </span>
+        </button>
+        <!--AIDE_SOUND_INLINE-->
+        <button class="team-replay" id="team-replay" type="button" aria-label="Повторить работу команды" aria-controls="team-chat">
+          <span data-icon="replay" aria-hidden="true"></span>
+        </button>
+        <button class="team-chats-button" id="team-open-chats" type="button" aria-controls="team-chat" aria-pressed="false">
+          <span data-icon="message" aria-hidden="true"></span><span>Чаты</span>
+        </button>
+      </div>
+      <button class="demo-result-link team-result-open" id="team-result-open" type="button">
+        <span data-icon="expand" aria-hidden="true"></span><span id="team-result-label">Открыть обзор ИИ</span>
+      </button>
+      <div class="step-switcher team-stages" id="team-stages" role="group" aria-label="Этапы работы команды"></div>
+    </div>
+  </div>
+  <p class="visually-hidden" id="team-announcement" role="status" aria-live="polite" aria-atomic="true"></p>
+</section>

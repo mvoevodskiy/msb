@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+  <title>Веломастерская</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #152a35;
+      background: #f8f9f7;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main {
+      width: min(100%, 940px);
+      margin-inline: auto;
+      padding: clamp(16px, 3.4vw, 36px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      font-size: clamp(17px, 2.5vw, 24px);
+      font-weight: 750;
+    }
+    .brand img { border-radius: 12px; }
+    h1 {
+      max-width: 18ch;
+      margin: .55em 0 .28em;
+      color: #142b37;
+      font-size: clamp(32px, 6vw, 62px);
+      line-height: 1.02;
+      letter-spacing: -.05em;
+      text-wrap: balance;
+    }
+    .cover {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 3.4 / 1;
+      object-fit: cover;
+      object-position: center;
+      border-radius: 16px;
+      background: #e9ece7;
+    }
+    .info {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+    .info section {
+      padding: clamp(14px, 2vw, 22px);
+      border: 1px solid #dce5e6;
+      border-radius: 16px;
+      background: #fff;
+    }
+    h2 {
+      margin: 0 0 .42em;
+      font-size: clamp(20px, 3.2vw, 29px);
+      letter-spacing: -.035em;
+      line-height: 1.12;
+    }
+    h2::after {
+      content: "";
+      display: block;
+      width: 2.7rem;
+      height: 3px;
+      margin-top: .45rem;
+      border-radius: 3px;
+      background: #74a9c8;
+    }
+    p { margin: 0; color: #3d5360; line-height: 1.48; }
+    details { margin-top: 1rem; }
+    summary {
+      width: fit-content;
+      padding: .65em .9em;
+      border-radius: 10px;
+      background: #24495d;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    details p { margin-top: .7em; }
+    @media (max-width: 520px) {
+      .info { grid-template-columns: 1fr; }
+      .cover { aspect-ratio: 2 / 1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand"><img src="assets/onboarding-workshop-mark.webp" alt="" width="44" height="44">Веломастерская</div>
+      <h1>Ремонт велосипедов и настройка тормозов</h1>
+      <img class="cover" src="assets/workshop-brakes.webp" alt="Колесо и дисковый тормоз велосипеда в мастерской" width="1920" height="640">
+    </header>
+    <div class="info">
+      <section aria-labelledby="services-title">
+        <h2 id="services-title">Услуги мастерской</h2>
+        <p>Ремонтируем велосипеды, проверяем колодки и настраиваем тормоза. Срок ремонта уточняем после осмотра.</p>
+      </section>
+      <section aria-labelledby="booking-title">
+        <h2 id="booking-title">Как записаться</h2>
+        <p>Напишите, что случилось с велосипедом. Если удобно, приложите фото.</p>
+        <details>
+          <summary>Написать мастеру</summary>
+          <p>«Здравствуйте! У велосипеда скрипят тормоза. Прикладываю фото. Когда можно приехать на осмотр?»</p>
+        </details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

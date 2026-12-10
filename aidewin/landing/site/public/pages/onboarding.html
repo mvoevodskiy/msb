@@ -1,0 +1,91 @@
+<section class="onboarding" id="onboarding" data-motion="onboarding" aria-labelledby="onboarding-heading">
+  <div class="onboarding-layout" data-motion-content>
+    <div class="onboarding-start">
+      <header class="onboarding-intro demo-section-intro">
+        <p class="demo-section-eyebrow" id="onboarding-eyebrow"></p>
+        <h2 id="onboarding-heading"></h2>
+        <p class="demo-section-lead" id="onboarding-lead"></p>
+      </header>
+
+      <div class="onboarding-provider-group">
+        <h3 class="onboarding-providers-heading" id="onboarding-providers-heading"></h3>
+        <ul class="onboarding-providers" id="onboarding-providers" aria-labelledby="onboarding-providers-heading"></ul>
+      </div>
+      <div class="onboarding-playback">
+        <div class="onboarding-site-action">
+          <button class="demo-result-link onboarding-open-site" id="onboarding-open-site" type="button" aria-controls="document-dialog" hidden>
+            <span data-icon="expand"></span><span id="onboarding-open-site-label">Открыть сайт мастерской</span>
+          </button>
+          <span class="onboarding-site-mascot" aria-hidden="true">
+            <img class="onboarding-mascot-body" src="assets/motion-wave-agent.webp" alt="" width="256" height="256">
+            <img class="onboarding-mascot-hand" src="assets/motion-wave-agent.webp" alt="" width="256" height="256">
+          </span>
+        </div>
+        <div class="onboarding-actions">
+          <button class="onboarding-play" id="onboarding-play" type="button" aria-controls="onboarding-chat" hidden>
+            <span id="onboarding-play-icon" data-icon="play" aria-hidden="true"></span>
+            <span class="onboarding-labels">
+              <span id="onboarding-label-play" data-label="play"></span>
+              <span id="onboarding-label-pause" data-label="pause" aria-hidden="true"></span>
+              <span id="onboarding-label-resume" data-label="resume" aria-hidden="true"></span>
+              <span id="onboarding-label-replay" data-label="replay" aria-hidden="true"></span>
+            </span>
+          </button>
+          <!--AIDE_SOUND_INLINE-->
+          <button class="onboarding-replay" id="onboarding-replay" type="button" aria-controls="onboarding-chat" hidden>
+            <span data-icon="replay" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="onboarding-device">
+      <div class="phone onboarding-phone" id="onboarding-phone" aria-label="Пример первого разговора в Telegram">
+        <span class="demo-pointer onboarding-pointer" id="onboarding-pointer" aria-hidden="true" hidden>
+          <span data-icon="arrow"></span><span class="demo-cursor"></span>
+        </span>
+        <i class="hardware-button mute" aria-hidden="true"></i>
+        <i class="hardware-button volume-one" aria-hidden="true"></i>
+        <i class="hardware-button volume-two" aria-hidden="true"></i>
+        <i class="hardware-button power" aria-hidden="true"></i>
+        <div class="phone-shell"><div class="phone-screen">
+          <div class="ios-status" aria-hidden="true">
+            <span id="onboarding-time"></span>
+            <span class="dynamic-island"><i></i></span>
+            <span class="status-icons">
+              <svg viewBox="0 0 22 14"><path d="M2 12V9m5 3V6m5 6V3m5 9V1"/></svg>
+              <svg viewBox="0 0 20 15"><path d="M2 5a12 12 0 0 1 16 0M5 8a7 7 0 0 1 10 0m-7 3a3 3 0 0 1 4 0"/><circle cx="10" cy="13" r="1"/></svg>
+              <svg viewBox="0 0 26 14"><rect x="1" y="2" width="20" height="10" rx="3"/><path d="M24 5v4"/><rect class="battery-fill" x="4" y="5" width="14" height="4" rx="1"/></svg>
+            </span>
+          </div>
+          <header class="telegram-header onboarding-header">
+            <span class="tg-header-icon" data-icon="back" aria-hidden="true"></span>
+            <div class="tg-title"><strong>Aide</strong><span class="tg-subtitle" id="onboarding-subtitle"></span></div>
+            <img class="tg-avatar" src="assets/avatar-main.webp" alt="" width="48" height="48">
+          </header>
+          <div class="phone-content" id="onboarding-chat" role="region" aria-label="Знакомство с Aide" tabindex="0"><div class="chat-log" id="onboarding-log"></div></div>
+          <div class="composer" id="onboarding-composer">
+            <span class="composer-clip" data-icon="paperclip" aria-hidden="true"></span>
+            <span class="composer-field" aria-hidden="true"><span id="onboarding-input">Сообщение</span></span>
+            <span class="composer-action" id="onboarding-mic" data-icon="mic" aria-hidden="true"></span>
+            <button class="composer-action onboarding-send" id="onboarding-send" type="button" data-icon="send" hidden></button>
+          </div>
+          <div class="home-indicator" aria-hidden="true"><i></i></div>
+        </div></div>
+      </div>
+    </div>
+
+    <div class="onboarding-invitation">
+      <header>
+        <p class="demo-section-eyebrow" id="onboarding-invitation-eyebrow"></p>
+        <h3 id="onboarding-invitation"></h3>
+        <p class="demo-section-lead" id="onboarding-promise"></p>
+      </header>
+      <ul class="onboarding-examples" id="onboarding-examples" aria-labelledby="onboarding-promise"></ul>
+      <a class="primary-button onboarding-pricing-link" href="#pricing">
+        <span data-icon="agent"></span><span id="onboarding-pricing-action"></span>
+      </a>
+    </div>
+  </div>
+  <p class="visually-hidden" id="onboarding-announcement" role="status"></p>
+</section>

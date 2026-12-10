@@ -1,0 +1,59 @@
+<div id="aide-voice" class="av">
+  <svg xmlns="http://www.w3.org/2000/svg" hidden aria-hidden="true">
+    <symbol id="av-i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2A18 18 0 0 1 2.1 4.2 2 2 0 0 1 4 2h3a2 2 0 0 1 2 1.7c.1 1 .3 1.9.7 2.8a2 2 0 0 1-.5 2L7.9 9.8a15 15 0 0 0 6.3 6.3l1.3-1.3a2 2 0 0 1 2-.5c.9.4 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></symbol>
+    <symbol id="av-i-hangup" viewBox="0 0 24 24"><path d="M3 12c4.9-4 13.1-4 18 0l.8.7a1 1 0 0 1 .2 1.2l-1.3 2.2a1 1 0 0 1-1.2.4l-3-1.2a1 1 0 0 1-.6-.9v-2a14 14 0 0 0-7.8 0v2a1 1 0 0 1-.6.9l-3 1.2a1 1 0 0 1-1.2-.4L2 13.9a1 1 0 0 1 .2-1.2z"/></symbol>
+    <symbol id="av-i-volume" viewBox="0 0 24 24"><path d="m11 5-6 5H2v4h3l6 5zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="av-i-volume-off" viewBox="0 0 24 24"><path d="m11 5-6 5H2v4h3l6 5zM16 9l5 6m0-6-5 6"/></symbol>
+    <symbol id="av-i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1m-7 8v3m-3 0h6"/></symbol>
+    <symbol id="av-i-mic-off" viewBox="0 0 24 24"><path d="M9 8V5a3 3 0 0 1 6 0v5m-6 2a3 3 0 0 0 5.2 2M5 11v1a7 7 0 0 0 11.3 5.5M19 11v1c0 .8-.1 1.5-.4 2.2M12 19v3m-3 0h6M3 3l18 18"/></symbol>
+    <symbol id="av-i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7"/></symbol>
+    <symbol id="av-i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="av-i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></symbol>
+    <symbol id="av-i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></symbol>
+  </svg>
+  <button class="av-launch" type="button" aria-label="Поговорить с Aide" aria-controls="av-dialog" aria-expanded="false" title="Поговорить с Aide">
+    <img class="av-avatar" src="/__aide_voice/assets/avatar.webp" alt="">
+  </button>
+  <section id="av-dialog" class="av-panel" aria-labelledby="av-title" aria-hidden="true" hidden>
+    <header class="av-header">
+      <img class="av-avatar" src="/__aide_voice/assets/avatar.webp" alt="">
+      <div><h2 id="av-title">Поговорить с Aide</h2><p>Голос и текст</p></div>
+      <button class="av-expand" type="button" aria-label="Развернуть на весь экран" title="На весь экран">⤢</button>
+      <button class="av-close" type="button" aria-label="Свернуть чат">×</button>
+    </header>
+    <div class="av-modes" role="group" aria-label="Режим общения">
+      <button class="av-mode" type="button" data-mode="voice" aria-pressed="true">Разговор</button>
+      <button class="av-mode" type="button" data-mode="chat" aria-pressed="false">Чат</button>
+    </div>
+    <div class="av-presence" aria-hidden="true">
+      <div class="av-orbit"><img class="av-avatar" src="/__aide_voice/assets/avatar.webp" alt=""></div>
+      <p class="av-presence-label">Aide готов к разговору</p>
+    </div>
+    <div class="av-feed" role="log" aria-label="Диалог" tabindex="0">
+      <p class="av-bubble">Привет! Спроси, чем Aide может помочь в работе или как его подключить.</p>
+    </div>
+    <div class="av-controls">
+      <div class="av-wave" aria-hidden="true" hidden>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <p class="av-status" role="status" aria-live="polite">Проверяю подключение…</p>
+      <form class="av-actions" aria-label="Управление разговором">
+        <button class="av-call" type="button" aria-label="Начать разговор" title="Начать разговор" disabled><svg aria-hidden="true"><use href="#av-i-phone"/></svg></button>
+        <button class="av-input-mute" type="button" aria-label="Микрофон" aria-pressed="true" title="Выключить микрофон" disabled><svg aria-hidden="true"><use href="#av-i-mic"/></svg></button>
+        <button class="av-mic" type="button" aria-label="Записать голос" title="Записать голос" disabled hidden><svg aria-hidden="true"><use href="#av-i-mic"/></svg></button>
+        <button class="av-sound" type="button" aria-label="Озвучивать ответы" aria-pressed="true" title="Выключить озвучку"><svg aria-hidden="true"><use href="#av-i-volume"/></svg></button>
+        <button class="av-stop" type="button" aria-label="Прервать ответ" title="Прервать ответ" hidden><svg aria-hidden="true"><use href="#av-i-stop"/></svg></button>
+        <button class="av-replay" type="button" aria-label="Воспроизвести озвучку" title="Воспроизвести озвучку" hidden><svg aria-hidden="true"><use href="#av-i-play"/></svg></button>
+        <div class="av-composer" hidden>
+          <input class="av-input" type="text" placeholder="Сообщение" aria-label="Твой вопрос" maxlength="1000" autocomplete="off">
+          <button class="av-send" type="submit" aria-label="Отправить" title="Отправить"><svg aria-hidden="true"><use href="#av-i-send"/></svg></button>
+        </div>
+        <button class="av-reset" type="button" aria-label="Новый разговор" title="Новый разговор"><svg aria-hidden="true"><use href="#av-i-reset"/></svg></button>
+      </form>
+      <span class="av-timer" aria-label="Время разговора" hidden>0:00</span>
+      <audio class="av-audio" hidden></audio>
+    </div>
+  </section>
+</div>
+<link rel="stylesheet" href="/__aide_voice/widget.css">
+<script type="module" src="/__aide_voice/widget.js"></script>
