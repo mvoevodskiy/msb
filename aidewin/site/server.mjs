@@ -1,17 +1,19 @@
-/** Сайт Aide. Страницы макета, тексты тарифов и вопросов из YAML.
+/** Сайт Aide. Главная — лендинг из aidewin/landing (renderHero).
+ * Оплата, запуск, возврат и документы остаются здесь.
  * Заявка уходит в CRM сразу. После CONFIRMED CRM переводит статус в paid,
  * а Портал ставит tariff_activate. Карта сюда не принимается.
+ * /__aide_voice/ уходит на AIDE_VOICE_UPSTREAM, если он задан.
  * Проверка: node --test test.mjs. */
-import { createServer } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { createServer, request as httpRequest } from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const voiceDir = path.join(root, '..', 'aide-voice');
 const pages = {
-  '/': 'index.html',
-  '/business': 'business.html',
   '/checkout': 'checkout.html',
   '/success': 'success.html',
   '/error': 'error.html',
@@ -22,6 +24,14 @@ const types = {
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.woff': 'font/woff',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+};
+const voiceFiles = {
+  '/__aide_voice/widget.css': 'widget.css',
+  '/__aide_voice/widget.js': 'widget.js',
+  '/__aide_voice/voice-session.js': 'voice-session.js',
+  '/__aide_voice/assets/avatar.webp': 'assets/avatar.webp',
 };
 
 function money(value) {
@@ -186,8 +196,50 @@ function devBanner(site) {
   return `<p class="dev-banner" role="status">${escapeHtml(text)}</p>`;
 }
 
+function landingDocument(bannerHtml) {
+  let html = renderHero();
+  if (bannerHtml) {
+    const style = '<style>.dev-banner{width:100%;margin:0;padding:14px 24px;background:#20222a;color:#ffe14a;text-align:center;font:700 16px/1.45 sans-serif}</style>';
+    html = html.replace('</head>', `${style}</head>`).replace('<body>', `<body>${bannerHtml}`);
+  }
+  const widget = readFileSync(path.join(voiceDir, 'widget.html'), 'utf8');
+  return html.replace('</body>', () => `${widget}</body>`);
+}
+
+function isLandingAsset(pathname) {
+  return /^\/[a-z0-9_-]+\.(css|js)$/.test(pathname)
+    || /^\/assets\/[a-z0-9_-]+\.(svg|webp|mp3)$/.test(pathname);
+}
+
+function readUnder(dir, pathname) {
+  const relative = String(pathname || '').replace(/^\/+/, '');
+  if (!relative || relative.includes('\0')) return null;
+  const base = path.resolve(dir);
+  const file = path.resolve(base, relative);
+  if (file !== base && !file.startsWith(base + path.sep)) return null;
+  if (file.includes(`${path.sep}pages${path.sep}`)) return null;
+  if (!existsSync(file) || !statSync(file).isFile()) return null;
+  return file;
+}
+
+function proxyVoice(req, res, upstream, token) {
+  const target = new URL(req.url, upstream.endsWith('/') ? upstream : `${upstream}/`);
+  const headers = { ...req.headers, host: target.host };
+  if (token) headers['x-aide-voice-proxy-token'] = token;
+  const upstreamReq = httpRequest(target, { method: req.method, headers }, (upstreamRes) => {
+    res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers);
+    upstreamRes.pipe(res);
+  });
+  upstreamReq.on('error', () => {
+    if (res.headersSent) return;
+    res.writeHead(502, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ error: 'Голосовой модуль недоступен.' }));
+  });
+  req.pipe(upstreamReq);
+}
+
 function shell(title, body, plans, bannerHtml = '') {
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script>window.AIDE_PLANS=${JSON.stringify(plans)}</script><script src="/app.js" defer></script></head><body>${bannerHtml}<a class="cx-skip" href="#main">К содержимому</a><header class="st-wrap st-nav"><a class="st-logo" href="/">Aide<i>.</i></a><a href="/">Для себя</a><a href="/business">Для бизнеса</a><a class="st-nav-cta" href="/#pricing">Тарифы ↗</a></header><main id="main" class="st-wrap legal"><p class="draft">${body.banner}</p>${body.main}</main><div class="cookie" id="cookie" hidden><p>Сайт сохраняет cookie, чтобы запомнить, что вы закрыли это уведомление. <a href="/privacy">Политика</a> · <a href="/consent">Согласие</a></p><button type="button" id="cookie-ok">Понятно</button></div></body></html>`;
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><link rel="icon" href="/service/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/service/style.css"><script>window.AIDE_PLANS=${JSON.stringify(plans)}</script><script src="/service/app.js" defer></script></head><body>${bannerHtml}<a class="cx-skip" href="#main">К содержимому</a><header class="st-wrap st-nav"><a class="st-logo" href="/">Aide<i>.</i></a><a href="/">Для себя</a><a href="/business">Для бизнеса</a><a class="st-nav-cta" href="/#pricing">Тарифы ↗</a></header><main id="main" class="st-wrap legal"><p class="draft">${body.banner}</p>${body.main}</main><div class="cookie" id="cookie" hidden><p>Сайт сохраняет cookie, чтобы запомнить, что вы закрыли это уведомление. <a href="/privacy">Политика</a> · <a href="/consent">Согласие</a></p><button type="button" id="cookie-ok">Понятно</button></div></body></html>`;
 }
 
 function readLegal(legalDir, name) {
@@ -220,6 +272,9 @@ export function createSite(options = {}) {
   const host = hostClient(content.how);
   const boot = `<script>window.AIDE_PLANS=${JSON.stringify(plans)};window.AIDE_HOST=${JSON.stringify(host)};window.AIDE_SUPPORT=${JSON.stringify(content.site.support || {})};</script>`;
   const bannerHtml = devBanner(content.site);
+  const landingHtml = landingDocument(bannerHtml);
+  const voiceUpstream = String(options.voiceUpstream || '').replace(/\/$/, '');
+  const voiceProxyToken = options.voiceProxyToken || '';
   const files = Object.fromEntries(Object.values(pages).map((name) => [name, readFileSync(path.join(publicDir, 'pages', name), 'utf8')]));
 
   async function crm(pathname, body) {
@@ -256,7 +311,7 @@ export function createSite(options = {}) {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (req.method === 'GET' && pages[url.pathname]) {
         let html = files[pages[url.pathname]];
-        html = html.replace('<script src="/app.js" defer></script>', `${boot}\n<script src="/app.js" defer></script>`);
+        html = html.replace('<script src="/service/app.js" defer></script>', `${boot}\n<script src="/service/app.js" defer></script>`);
         html = applyContent(html, content).replace('<body>', `<body>${bannerHtml}`);
         send(res, 200, html, 'text/html; charset=utf-8');
         return;
@@ -293,9 +348,46 @@ export function createSite(options = {}) {
         send(res, 200, JSON.stringify(result), 'application/json; charset=utf-8');
         return;
       }
-      if (req.method === 'GET') {
-        const file = path.normalize(path.join(publicDir, url.pathname));
-        if (file.startsWith(publicDir) && existsSync(file) && !file.includes(`${path.sep}pages${path.sep}`)) {
+      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+        send(res, 200, landingHtml, 'text/html; charset=utf-8');
+        return;
+      }
+      if (req.method === 'GET' && url.pathname === '/business') {
+        res.writeHead(302, { location: '/' });
+        res.end();
+        return;
+      }
+      if (url.pathname.startsWith('/__aide_voice/')) {
+        if (voiceUpstream) {
+          proxyVoice(req, res, voiceUpstream, voiceProxyToken);
+          return;
+        }
+        if (req.method === 'GET' && url.pathname === '/__aide_voice/status') {
+          send(res, 200, JSON.stringify({ voice: false, fixture: false }), 'application/json; charset=utf-8');
+          return;
+        }
+        if (req.method === 'GET' && voiceFiles[url.pathname]) {
+          const file = readUnder(voiceDir, voiceFiles[url.pathname]);
+          if (file) {
+            send(res, 200, readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
+            return;
+          }
+        }
+        const missing = req.method === 'POST' ? 503 : 404;
+        const message = req.method === 'POST' ? 'Голосовой модуль не запущен.' : 'Маршрут не найден.';
+        send(res, missing, JSON.stringify({ error: message }), 'application/json; charset=utf-8');
+        return;
+      }
+      if (req.method === 'GET' && isLandingAsset(url.pathname)) {
+        const file = readUnder(landingPublicDir, url.pathname);
+        if (file) {
+          send(res, 200, readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
+          return;
+        }
+      }
+      if (req.method === 'GET' && url.pathname.startsWith('/service/')) {
+        const file = readUnder(publicDir, url.pathname.slice('/service'.length));
+        if (file) {
           send(res, 200, readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
           return;
         }
@@ -334,6 +426,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     crmUrl: process.env.CRM_BASE_URL || '',
     crmToken: process.env.CRM_SITE_TOKEN || '',
     crmOrigin: process.env.CRM_ORIGIN || '',
+    voiceUpstream: process.env.AIDE_VOICE_UPSTREAM || '',
+    voiceProxyToken: process.env.AIDE_VOICE_PROXY_TOKEN || '',
   });
   const port = Number(process.env.PORT || 8080);
   const host = process.env.HOST || '0.0.0.0';

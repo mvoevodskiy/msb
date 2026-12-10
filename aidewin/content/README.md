@@ -1,6 +1,6 @@
 # Как править тексты сайта Aide
 
-Сайт [aide.win](https://aide.win). Тексты лежат в этой папке, файлы `.yaml`. HTML, стили и код сервера не трогать.
+Сайт [aide.win](https://aide.win). Тексты главной — в `aidewin/landing/content/`. В этой папке — оплата, возврат, документы и полоска сверху. HTML, стили и код сервера не трогать.
 
 Ветка — **`open-core`**. На `master` этих файлов нет: правка там на сайт не попадёт.
 
@@ -35,36 +35,33 @@ faq:
 
 ## Что видно на сайте
 
+Главная собирается из `aidewin/landing/content/`, не из этой папки. Тексты героя, сценария, команды, знакомства, карточек тарифов и вопросов — там. Карточка тарифа ведёт на `/checkout?plan=start|full|max`. Цену на главной правь в `landing/content/pricing.yaml`, поле `monthly`.
+
+Эта папка кормит оплату, возврат, документы и полоску сверху.
+
 | Файл | Что меняется на странице |
 |---|---|
-| `copy-personal.yaml` | Главный экран «Для себя»: `hero.eyebrow`, `line1`, `line2`, `em`, `sub`, `caption_lines`. Вопросы: `faq.items`, поля `q` и `a`. |
-| `copy-business.yaml` | Главный экран «Для бизнеса»: те же поля `hero`, кроме подписи под кнопкой. |
-| `tariffs.yaml` | Карточки тарифов: `name`, `price_month`, `bots_max`, `file_max_mb`, список `includes`. Период — поле `period` в начале файла. Страница «Возвраты» берёт `refund.summary` и `refund.no_trial_reason`. В документах — `legal_entity`. |
-| `scenarios.yaml` | Блок историй: `audience` — заголовок, дальше `title`, `pain`, `does`, `result`. |
-| `how-it-works.yaml` | Шаги «Как это запускается»: `steps_start_and_full`, поля `title` и `text`. Хостинги: `hosting_allowed`. У снятого площадки стоит `retired: true` — имя на сайте зачёркнуто. |
-| `boundaries.yaml` | Абзац оговорок: только список `items`. Пункты склеиваются в один абзац через пробел. |
-| `business.yaml` | Только два числа: `install_from_rub` и `support_from_rub_month`. Они подставляются вместо «100 000 ₽» и «20 000 ₽» на страницах. |
-| `site.yaml` | Ссылка и подпись поддержки: `support.url`, `support.telegram`. Полоска сверху: `dev_banner.enabled` и `dev_banner.text`. `enabled: false` снимает полоску со всех страниц. |
+| `tariffs.yaml` | Оформление: название, цена и состав тарифа. Страница «Возвраты» берёт `refund.summary` и `refund.no_trial_reason`. В документах — `legal_entity`. |
+| `how-it-works.yaml` | На оплате строка про хостинг. `hosting_allowed`. У снятой площадки `retired: true` — имя зачёркнуто. |
+| `site.yaml` | Ссылка и подпись поддержки: `support.url`, `support.telegram`. Полоска сверху: `dev_banner.enabled` и `dev_banner.text`. `enabled: false` снимает полоску со всех страниц, включая главную. |
 | `legal.yaml` | Реквизиты в оферте, политике и согласии. Сейчас там нули-заглушки. |
+| `business.yaml` | Два числа `install_from_rub` и `support_from_rub_month` подставляются вместо «100 000 ₽» и «20 000 ₽», если такая строка есть на странице оплаты или документа. |
 
-`line1` и `line2` — две строки заголовка. `em` — выделенный хвост. `break_before_em: true` переносит этот хвост на следующую строку.
+`copy-personal.yaml`, `copy-business.yaml`, `scenarios.yaml`, `boundaries.yaml` и `features.yaml` на главную больше не выводятся.
 
-У тарифа `bots_max: null` на карточке даёт «Без лимита ботов». Поля `id` у тарифов — `start`, `full`, `max`. Их не менять: на них завязана кнопка оплаты.
+У тарифа `bots_max: null` на оплате даёт «Без лимита ботов». Поля `id` — `start`, `full`, `max`. Их не менять: на них завязана кнопка оплаты и ссылка с главной.
 
 ## Что на сайте не показывается
 
 Правка этих мест в коммит попадёт, на странице ничего не изменится:
 
-- весь `features.yaml`;
-- в `copy-personal.yaml` — `pain`, `roles`, `footer_cta`, `cta`, `headline`, `faq.title`;
-- в `copy-business.yaml` — `diff`, `process`, `price`;
+- `copy-personal.yaml`, `copy-business.yaml`, `scenarios.yaml`, `boundaries.yaml`, `features.yaml`;
 - в `business.yaml` — всё, кроме двух чисел цены;
 - в `how-it-works.yaml` — `steps_max`;
-- в `boundaries.yaml` — `title` и `intro`;
-- в `tariffs.yaml` — `excludes`, заметки поддержки, настройки бэкапов. На карточке видно только то, что перечислено в `includes`.
+- в `tariffs.yaml` — `excludes`, заметки поддержки, настройки бэкапов. На оплате виден состав, который сервер собирает из `bots_max`, `file_max_mb` и списка `includes`.
 
 ## Не трогать
 
 `payments.live` в `site.yaml`. Значение `true` включает боевой терминал оплаты.
 
-Ключи, `id` тарифов и сценариев, отступы чужих блоков. HTML в `aidewin/site/`.
+Ключи, `id` тарифов, отступы чужих блоков. HTML главной — в `aidewin/landing/`. HTML оплаты и документов — в `aidewin/site/`.

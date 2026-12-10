@@ -15,20 +15,42 @@ test('pages come from the yaml and the cookie notice links the drafts', async ()
   const home = await fetch(base + '/');
   const html = await home.text();
   assert.equal(home.status, 200);
-  assert.match(html, /Бренд не запираем/);
-  assert.match(html, /<s>Serveroid<\/s>/);
-  assert.match(html, /NetAngels/);
-  assert.match(html, /t\.me\/aide_assistantbot/);
+  assert.match(html, /ИИ-агент/);
+  assert.match(html, /Оформить «Старт»/);
+  assert.match(html, /href="\/checkout\?plan=start"/);
+  assert.match(html, /href="\/checkout\?plan=full"/);
+  assert.match(html, /href="\/checkout\?plan=max"/);
   assert.match(html, /2\s500 ₽/);
-  assert.match(html, /<a href="\/refund">Возврат<\/a>/);
+  assert.match(html, /6\s000 ₽/);
+  assert.match(html, /25\s000 ₽/);
+  assert.match(html, /id="aide-voice"/);
+  assert.match(html, /href="\/refund"/);
   assert.match(html, /href="\/privacy"/);
   assert.match(html, /href="\/consent"/);
+  assert.match(html, /href="\/offer"/);
+  assert.equal(html.includes('Бренд не запираем'), false);
+  assert.equal(html.includes('Для бизнеса'), false);
+  const business = await fetch(base + '/business', { redirect: 'manual' });
+  assert.equal(business.status, 302);
+  assert.equal(business.headers.get('location'), '/');
+  const style = await fetch(base + '/style.css');
+  assert.equal(style.status, 200);
+  assert.match(await style.text(), /\.hero\{/);
+  const serviceStyle = await fetch(base + '/service/style.css');
+  assert.equal(serviceStyle.status, 200);
+  assert.match(await serviceStyle.text(), /dev-banner/);
+  const voiceStyle = await fetch(base + '/__aide_voice/widget.css');
+  assert.equal(voiceStyle.status, 200);
+  const voiceStatus = await fetch(base + '/__aide_voice/status');
+  assert.equal(voiceStatus.status, 200);
+  assert.deepEqual(await voiceStatus.json(), { voice: false, fixture: false });
   const site = parse(readFileSync(path.join(import.meta.dirname, '..', 'content', 'site.yaml'), 'utf8'));
   assert.equal(typeof site.payments.live, 'boolean');
   if (site.dev_banner?.enabled) {
     assert.match(html, /class="dev-banner"/);
     assert.match(html, /не является офертой/);
   const checkout = await (await fetch(base + '/checkout')).text();
+  assert.match(checkout, /href="\/service\/style.css"/);
   assert.match(checkout, /name="subscription"/);
   assert.equal(checkout.includes('name="subscription" required'), false);
   assert.equal(checkout.includes('name="subscription" checked'), false);
@@ -88,4 +110,34 @@ test('an order is posted to CRM and a card is refused', async () => {
   server.close();
   crm.close();
   await Promise.all([once(server, 'close'), once(crm, 'close')]);
+});
+
+test('the voice prefix is forwarded to the configured upstream', async () => {
+  const seen = [];
+  const upstream = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    seen.push({ path: req.url, token: req.headers['x-aide-voice-proxy-token'], body: Buffer.concat(chunks).toString('utf8') });
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }));
+  });
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  const { server } = createSite({
+    voiceUpstream: `http://127.0.0.1:${upstream.address().port}`,
+    voiceProxyToken: 'proxy-token',
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const status = await fetch(base + '/__aide_voice/status');
+  assert.equal(status.status, 200);
+  const answer = await fetch(base + '/__aide_voice/answer', { method: 'POST', body: '{"text":"привет"}' });
+  assert.equal(answer.status, 200);
+  assert.equal(seen[0].path, '/__aide_voice/status');
+  assert.equal(seen[0].token, 'proxy-token');
+  assert.equal(seen[1].path, '/__aide_voice/answer');
+  assert.equal(seen[1].body, '{"text":"привет"}');
+  server.close();
+  upstream.close();
+  await Promise.all([once(server, 'close'), once(upstream, 'close')]);
 });
