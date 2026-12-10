@@ -7,7 +7,10 @@ const port = Number(process.env.AIDE_VOICE_PORT || 51920);
 if (!Number.isInteger(port) || port < 1024 || port > 65535) {
   throw new Error('AIDE_VOICE_PORT должен быть числом от 1024 до 65535.');
 }
-const host = '127.0.0.1';
+const host = process.env.AIDE_VOICE_BIND?.trim() || '127.0.0.1';
+if (!/^[A-Za-z0-9._-]+$/.test(host)) {
+  throw new Error('AIDE_VOICE_BIND должен быть адресом без порта.');
+}
 const localHost = host + ':' + port;
 const localOrigin = 'http://' + localHost;
 const publicOrigin = process.env.AIDE_VOICE_ORIGIN?.trim();
