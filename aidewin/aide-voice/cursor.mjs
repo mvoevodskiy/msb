@@ -1,5 +1,6 @@
 /** Текстовый ответ сайта через Cursor CLI.
- * Режим ask, песочница включена, рабочий каталог пустой.
+ * Режим ask, пустой рабочий каталог, без записи и без --force.
+ * Песочница CLI на ядре старше 6.2 недоступна, поэтому она выключена.
  * Вход — только auth.json из AIDE_CURSOR_AUTH_HOME или CURSOR_API_KEY.
  * Вызывающий: server.mjs, маршрут POST /__aide_voice/answer.
  */
@@ -143,7 +144,7 @@ function runCursor(prompt, {workDir, env, signal}) {
   return new Promise((resolvePromise, rejectPromise) => {
     const args = [
       '-p', '--mode', 'ask', '--output-format', 'json',
-      '--sandbox', 'enabled', '--trust',
+      '--sandbox', 'disabled', '--trust',
       '--workspace', workDir,
       prompt,
     ];
@@ -241,6 +242,10 @@ function runCursor(prompt, {workDir, env, signal}) {
       }
       if (reply.length > MAX_REPLY_CHARS) {
         rejectPromise(adapterError('CURSOR_REPLY_TOO_LONG', 'Ответ Cursor превышает допустимую длину.'));
+        return;
+      }
+      if (/sandbox mode is enabled but not available/i.test(stderrTail)) {
+        rejectPromise(adapterError('CURSOR_SANDBOX_UNAVAILABLE', 'Песочница Cursor на этой системе недоступна.'));
         return;
       }
       const authFailure = /not logged in|authentication required|login required|sign in/i.test(stderrTail);
