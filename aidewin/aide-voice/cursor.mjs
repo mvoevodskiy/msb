@@ -1,5 +1,5 @@
 /** Текстовый ответ сайта через Cursor CLI.
- * Режим ask, пустой рабочий каталог, без записи и без --force.
+ * Режим ask, модель composer-2.5-fast, пустой рабочий каталог, без записи и без --force.
  * Песочница CLI на ядре старше 6.2 недоступна, поэтому она выключена.
  * Вход — только auth.json из AIDE_CURSOR_AUTH_HOME или CURSOR_API_KEY.
  * Вызывающий: server.mjs, маршрут POST /__aide_voice/answer.
@@ -11,6 +11,7 @@ import {tmpdir} from 'node:os';
 import {delimiter, join, resolve} from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
 
+const DEFAULT_CURSOR_MODEL = 'composer-2.5-fast';
 const MAX_RUN_MS = 45_000;
 const MAX_PROMPT_BYTES = 32 * 1024;
 const MAX_STDOUT_BYTES = 256 * 1024;
@@ -140,11 +141,18 @@ function replyFromOutput(stdout) {
   return '';
 }
 
+function cursorModel() {
+  const requested = process.env.AIDE_CURSOR_MODEL?.trim();
+  if (requested && /^[a-z0-9][a-z0-9._-]{0,80}$/i.test(requested)) return requested;
+  return DEFAULT_CURSOR_MODEL;
+}
+
 function runCursor(prompt, {workDir, env, signal}) {
   return new Promise((resolvePromise, rejectPromise) => {
     const args = [
       '-p', '--mode', 'ask', '--output-format', 'json',
       '--sandbox', 'disabled', '--trust',
+      '--model', cursorModel(),
       '--workspace', workDir,
       prompt,
     ];
