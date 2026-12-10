@@ -78,7 +78,7 @@ async function makeIsolatedDirs() {
   const configDir = join(env.HOME, '.config', 'cursor');
   await Promise.all([
     mkdir(workDir, {mode: 0o700}),
-    mkdir(configDir, {mode: 0o700}),
+    mkdir(configDir, {recursive: true, mode: 0o700}),
     mkdir(env.TMPDIR, {mode: 0o700}),
   ]);
 
