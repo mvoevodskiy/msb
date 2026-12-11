@@ -1,4 +1,5 @@
 currency: "RUB"
+currency_by_locale: {ru: RUB, en: USD, bg: USD, de: EUR}
 period: "месяц"
 legal_entity: "ИП Воеводский Михаил Сергеевич"
 payment:

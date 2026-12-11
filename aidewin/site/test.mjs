@@ -180,6 +180,14 @@ test('alternative currencies need complete prices and hosted checkout links', ()
   assert.match(page, /data-currency="EUR"/);
   assert.match(page, /12,34\s€/);
   for (const {id} of tariffs.plans) assert.ok(page.includes(eur[id].checkout_url));
+  tariffs.alternative_payments.USD = structuredClone(eur);
+  for (const {id} of tariffs.plans) tariffs.alternative_payments.USD[id].checkout_url += '/usd';
+  for (const [locale, code] of Object.entries({ru: 'RUB', en: 'USD', bg: 'USD', de: 'EUR'})) {
+    const html = renderHero(loadCopy(locale, tariffs));
+    assert.ok(html.includes(`aria-pressed="true" data-currency="${code}"`));
+    const start = code === 'RUB' ? '/checkout?plan=start' : tariffs.alternative_payments[code].start.checkout_url;
+    assert.ok(html.includes(`href="${start}"`));
+  }
   eur.full.checkout_url = 'javascript:void(0)';
   assert.throws(() => loadCopy('en', tariffs), /EUR\/full/);
 });

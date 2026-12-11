@@ -65,8 +65,9 @@ export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentD
     ui: loadYaml(contentDir, 'ui.yaml'),
   };
   const options = paymentOptions(locale, copy.pricing.plans, tariffs);
-  if (locale === 'ru') return {...copy, pricing: {...copy.pricing, options}};
-  const translations = loadYaml(path.join(contentDir, 'locales'), locale + '.yaml');
+  const preferred = tariffs.currency_by_locale?.[locale];
+  const currency = Object.hasOwn(options, preferred) ? preferred : tariffs.currency;
+  const translations = locale === 'ru' ? null : loadYaml(path.join(contentDir, 'locales'), locale + '.yaml');
   // Apply text overrides only. Timings, assets, prices and routes stay shared.
   function translate(object, prefix = '') {
     for (const [name, value] of Object.entries(object)) {
@@ -80,8 +81,8 @@ export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentD
       }
     }
   }
-  translate(copy);
-  copy.pricing.options = options;
+  if (translations) translate(copy);
+  Object.assign(copy.pricing, {options, currency});
   return copy;
 }
 
@@ -152,8 +153,10 @@ function renderPricing(copy) {
   for (const key of ['eyebrow', 'heading', 'lead']) {
     html = replaceElement(html, `pricing-${key}`, escapeHtml(copy[key]));
   }
+  const rates = copy.options[copy.currency];
+  if (copy.currency !== 'RUB') html = html.replace('{{ui.paymentMethods}}', '{{ui.externalPayment}}');
   const codes = Object.keys(copy.options);
-  const buttons = codes.map(code => `<button type="button" aria-pressed="${code === 'RUB'}" data-currency="${code}" data-rates="${escapeHtml(JSON.stringify(copy.options[code]))}">${code}</button>`);
+  const buttons = codes.map(code => `<button type="button" aria-pressed="${code === copy.currency}" data-currency="${code}" data-rates="${escapeHtml(JSON.stringify(copy.options[code]))}">${code}</button>`);
   html = html.replace('<!--CURRENCIES-->', () => codes.length > 1
     ? `<div class="payment-currencies" role="group" aria-label="{{ui.currency}}">${buttons.join('')}</div>` : '');
   const plans = copy.plans.map(plan => {
@@ -162,9 +165,9 @@ function renderPricing(copy) {
     return `<article data-tier="${escapeHtml(plan.id)}" class="pricing-card${highlighted}">
       <h3>${escapeHtml(plan.name)}</h3>
       <p class="pricing-fit">${escapeHtml(plan.fit)}</p>
-      <p class="pricing-price"><strong>${escapeHtml(copy.options.RUB[plan.id].price)}</strong> / {{ui.month}}</p>
+      <p class="pricing-price"><strong>${escapeHtml(rates[plan.id].price)}</strong> / {{ui.month}}</p>
       <ul class="pricing-features">${features}</ul>
-      <a class="primary-button" href="${escapeHtml(plan.url)}"><span data-icon="${escapeHtml(plan.icon)}" aria-hidden="true"></span>${escapeHtml(plan.action)}</a>
+      <a class="primary-button" href="${escapeHtml(rates[plan.id].url)}"><span data-icon="${escapeHtml(plan.icon)}" aria-hidden="true"></span>${escapeHtml(plan.action)}</a>
     </article>`;
   });
   return replaceElement(html, 'pricing-plans', plans.join(''));
