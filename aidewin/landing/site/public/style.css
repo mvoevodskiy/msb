@@ -497,7 +497,7 @@
 
 /* Both section transitions share the same sum of end and start padding. */
 :root {
-  --demo-section-before: clamp(36px, 5.6vw, 180px);
+  --demo-section-before: clamp(54px, 8.4vw, 270px);
   --demo-section-after: var(--demo-section-before);
 }
 @media (max-width: 760px) {
