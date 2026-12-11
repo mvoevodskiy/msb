@@ -90,6 +90,7 @@ export async function handlePayments(req, res, url, ctx) {
         recurrent,
         successUrl: String(body.success_url || ''),
         failUrl: String(body.fail_url || ''),
+        notificationUrl: ctx.config.baseUrl ? `${ctx.config.baseUrl}/v1/payments/tbank/notify` : '',
       });
       await ledger.add({
         order_id: orderId,

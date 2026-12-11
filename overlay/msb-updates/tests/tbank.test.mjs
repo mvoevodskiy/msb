@@ -132,11 +132,17 @@ test('init talks to the sandbox and does not send a card number', async () => {
       return { ok: true, status: 200, text: async () => JSON.stringify({ Success: true, PaymentURL: 'https://pay.example/sandbox', PaymentId: '77', Status: 'NEW' }) };
     },
   });
-  const link = await bank.init({ amount: 250000, orderId: 'p2', description: 'Тариф start' });
+  const link = await bank.init({
+    amount: 250000, orderId: 'p2', description: 'Тариф start',
+    notificationUrl: 'https://pay.example/v1/payments/tbank/notify',
+  });
   assert.equal(link.sandbox, true);
   assert.equal(seen.includes('rest-api-test.tinkoff.ru/v2/Init'), true);
   assert.equal(seen.includes('4300'), false);
   assert.equal(seen.includes('secret'), false);
+  const sent = JSON.parse(seen.split('\n').slice(1).join('\n'));
+  assert.equal(sent.NotificationURL, 'https://pay.example/v1/payments/tbank/notify');
+  assert.equal(sent.Token, tbankToken({ ...sent, Token: undefined }, 'secret'));
   const forbidden = createTbank({
     terminalId: 'terminalDEMO',
     password: 'secret',
