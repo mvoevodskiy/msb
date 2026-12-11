@@ -22,7 +22,8 @@ export function loadYaml(directory = contentDir, name = 'copy-personal.yaml') {
   return parse(readFileSync(path.join(directory, name), 'utf8'));
 }
 
-export const languages = ['ru', 'en', 'de', 'bg'];
+const languageNames = loadYaml(contentDir, 'languages.yaml');
+export const languages = Object.keys(languageNames);
 
 export function loadCopy(locale = 'ru') {
   if (!languages.includes(locale)) throw new Error('Unknown landing locale');
@@ -63,10 +64,19 @@ function fillLabels(html, copy) {
 }
 
 function languagePicker(copy, href) {
-  const options = languages.map(code =>
-    `<option lang="${code}" value="${escapeHtml(href(code))}"${copy.locale === code ? ' selected' : ''}>${code.toUpperCase()}</option>`
+  const links = languages.map(code =>
+    `<a lang="${code}" hreflang="${code}" href="${escapeHtml(href(code))}"${copy.locale === code ? ' aria-current="page"' : ''}>${escapeHtml(languageNames[code])}</a>`
   );
-  return `<select class="language-picker" aria-label="${escapeHtml(copy.ui.language)}">${options.join('')}</select>`;
+  return `<details class="language-picker">
+    <summary aria-label="${escapeHtml(copy.ui.language)}, ${escapeHtml(languageNames[copy.locale])}">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+        <circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M2.5 12h19"/>
+      </svg>
+      ${copy.locale.toUpperCase()}
+      <span class="language-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="language-list">${links.join('')}</div>
+  </details>`;
 }
 
 export function replaceElement(html, id, innerHtml) {

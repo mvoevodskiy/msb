@@ -9,14 +9,23 @@
   const config = content.demo;
   const {locale, ui} = content;
   const language = document.querySelector('.language-picker');
-  language.addEventListener('change', () => {
-    const target = new URL(language.value, location.href);
-    target.hash = location.hash;
-    location.assign(target);
+  language.addEventListener('toggle', () => {
+    if (language.open) {
+      for (const link of language.querySelectorAll('a')) link.hash = location.hash;
+    }
   });
-  window.addEventListener('pageshow', () => {
-    language.value = language.querySelector('[selected]').value;
+  function closeOutside(event) {
+    if (language.open && !language.contains(event.target)) language.open = false;
+  }
+  document.addEventListener('pointerdown', closeOutside);
+  document.addEventListener('focusin', closeOutside);
+  language.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && language.open) {
+      language.open = false;
+      language.querySelector('summary').focus();
+    }
   });
+  window.addEventListener('pageshow', () => { language.open = false; });
   const L = config.labels;
   const T = config.timing;
   const sound = window.createAideSound(config.assets.keyboard);

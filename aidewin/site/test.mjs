@@ -152,13 +152,13 @@ test('landing locales keep the plan links, demo content and selected language', 
     const page = await (await fetch(origin + '/?lang=' + code)).text();
     assert.ok(page.includes(`<html lang="${code}">`));
     assert.ok(page.includes(`<h1 id="yaml-h1">${heading}<br>`));
-    assert.ok(page.includes(`value="?lang=${code}" selected`));
+    assert.ok(page.includes(`href="?lang=${code}" aria-current="page"`));
     assert.equal(page.match(/class="faq-item"/g)?.length, 10);
     assert.equal(page.match(/class="language-picker"/g)?.length, 1);
     assert.equal(page.includes('{{ui.'), false);
     for (const plan of ['start', 'full', 'max']) assert.ok(page.includes('/checkout?plan=' + plan));
     if (code === 'en' || code === 'de') {
-      assert.doesNotMatch(page.split('<div id="aide-voice"')[0], /[А-Яа-яЁё]/u);
+      assert.doesNotMatch(page.split('<main>')[1].split('</main>')[0], /[А-Яа-яЁё]/u);
     }
   }
   const fallback = await (await fetch(origin + '/?lang=unknown')).text();
