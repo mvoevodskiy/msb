@@ -24,10 +24,9 @@ const status = find('status');
 const wave = find('wave');
 const bars = [...wave.children];
 const modeButtons = [...find('modes').querySelectorAll('button')];
-const intro = feed.firstElementChild.textContent;
-const recordingType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
-  .find((type) => window.MediaRecorder?.isTypeSupported(type));
-const labels = {
+// The landing supplies translated copy. The standalone widget keeps its own defaults.
+const widgetLabels = window.AIDE_HERO?.ui?.widget;
+const copy = widgetLabels ?? {
   idle: 'Aide готов к разговору',
   connecting: 'Подключаю микрофон',
   listening: 'Я слушаю',
@@ -35,6 +34,68 @@ const labels = {
   muted: 'Микрофон выключен',
   thinking: 'Aide готовит ответ',
   speaking: 'Aide отвечает',
+  checking: 'Проверяю подключение…',
+  unavailable: 'Локальный сервис недоступен.',
+  textOnly: 'Этот браузер поддерживает текстовый чат.',
+  fixture: 'Тестовый режим с подставными ответами.',
+  callHint: 'Нажми зелёную трубку и говори обычными фразами.',
+  chatHint: 'Напиши вопрос или отправь голосовое.',
+  hangup: 'Завершить разговор',
+  start: 'Начать разговор',
+  unmute: 'Включить микрофон',
+  mute: 'Выключить микрофон',
+  sendClip: 'Отправить запись',
+  record: 'Записать голос',
+  cancel: 'Отменить запись',
+  stop: 'Прервать ответ',
+  shrink: 'Выйти из полноэкранного режима',
+  expand: 'Развернуть на весь экран',
+  micHint: 'Микрофон выключен. Включи его, чтобы продолжить.',
+  requestError: 'Локальный сервис не ответил. Попробуй ещё раз.',
+  playbackError: 'Воспроизведение не началось.',
+  transcribing: 'Распознаю запись…',
+  waiting: 'Aide готовит ответ…',
+  playHint: 'Нажми ▶, чтобы послушать ответ.',
+  textFallback: 'Озвучка недоступна. Ответ в чате.',
+  noSpeech: 'Речь не распознана. Попробуй ещё раз.',
+  aborted: 'Запрос прерван.',
+  capturing: 'Записываю реплику…',
+  listenHint: 'Я слушаю. Говори свободно.',
+  micError: 'Не удалось записать звук. Проверь микрофон или переключись в чат.',
+  permission: 'Запрашиваю доступ к микрофону…',
+  denied: 'Доступ к микрофону недоступен. В чате можно написать вопрос.',
+  requestMic: 'Запрашиваю микрофон…',
+  empty: 'Пустая запись. Попробуй ещё раз.',
+  retry: 'Запись не удалась. Попробуй ещё раз или напиши вопрос.',
+  limit: 'Записываю до 15 секунд. Нажми «Отправить запись», когда закончишь.',
+  micUnavailable: 'Микрофон недоступен. Можно написать вопрос.',
+  quiet: 'Выключить озвучку',
+  enable: 'Включить озвучку',
+  stopped: 'Остановлено. Можно задать следующий вопрос.',
+  cannotPlay: 'Не удалось воспроизвести ответ.',
+  answering: 'Aide отвечает…',
+  listenAgain: 'Не удалось воспроизвести ответ. Я слушаю.',
+};
+if (widgetLabels) {
+  for (const element of root.querySelectorAll('[data-av-copy]')) {
+    for (const pair of element.dataset.avCopy.split(' ')) {
+      const [attr, key] = pair.split(':');
+      if (attr === 'text') element.textContent = copy[key];
+      else element.setAttribute(attr, copy[key]);
+    }
+  }
+}
+const intro = feed.firstElementChild.textContent;
+const recordingType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
+  .find((type) => window.MediaRecorder?.isTypeSupported(type));
+const labels = {
+  idle: copy.idle,
+  connecting: copy.connecting,
+  listening: copy.listening,
+  recording: copy.recording,
+  muted: copy.muted,
+  thinking: copy.thinking,
+  speaking: copy.speaking,
 };
 
 let service;
@@ -66,14 +127,14 @@ function append(role, text) {
 }
 
 function readyMessage() {
-  if (!service) return 'Проверяю подключение…';
-  if (service.failed) return 'Локальный сервис недоступен.';
-  if (!recordingType) return 'Этот браузер поддерживает текстовый чат.';
+  if (!service) return copy.checking;
+  if (service.failed) return copy.unavailable;
+  if (!recordingType) return copy.textOnly;
   if (!service.voice) return '';
-  if (service.fixture) return 'Тестовый режим с подставными ответами.';
+  if (service.fixture) return copy.fixture;
   return mode === 'voice'
-    ? 'Нажми зелёную трубку и говори обычными фразами.'
-    : 'Напиши вопрос или отправь голосовое.';
+    ? copy.callHint
+    : copy.chatHint;
 }
 
 function setButton(button, icon, label) {
@@ -98,18 +159,18 @@ function update(message, state = phase) {
   call.hidden = chat;
   call.disabled = !hasMicrophone;
   call.toggleAttribute('data-active', Boolean(session));
-  setButton(call, session ? 'hangup' : 'phone', session ? 'Завершить разговор' : 'Начать разговор');
+  setButton(call, session ? 'hangup' : 'phone', session ? copy.hangup : copy.start);
   inputMute.hidden = chat;
   inputMute.disabled = !startedAt;
   inputMute.setAttribute('aria-pressed', String(!inputMuted));
   setButton(inputMute, inputMuted ? 'mic-off' : 'mic');
-  inputMute.title = inputMuted ? 'Включить микрофон' : 'Выключить микрофон';
+  inputMute.title = inputMuted ? copy.unmute : copy.mute;
   callTimer.hidden = !startedAt;
   input.disabled = busy;
   send.disabled = busy || !service || Boolean(service.failed);
   mic.disabled = !hasMicrophone || Boolean(controller || pendingMic);
-  setButton(mic, recording ? 'send' : 'mic', recording ? 'Отправить запись' : 'Записать голос');
-  setButton(stop, 'stop', recording || pendingMic ? 'Отменить запись' : 'Прервать ответ');
+  setButton(mic, recording ? 'send' : 'mic', recording ? copy.sendClip : copy.record);
+  setButton(stop, 'stop', recording || pendingMic ? copy.cancel : copy.stop);
   stop.hidden = !busy && !awaitingPlayback && (audio.paused || audio.ended);
   replay.hidden = !soundUrl || !soundEnabled || !stop.hidden;
   wave.hidden = !['listening', 'recording'].includes(state);
@@ -127,7 +188,7 @@ function setLevel(level) {
 function setExpanded(value) {
   expanded = value;
   root.toggleAttribute('data-expanded', value);
-  expand.setAttribute('aria-label', value ? 'Выйти из полноэкранного режима' : 'Развернуть на весь экран');
+  expand.setAttribute('aria-label', value ? copy.shrink : copy.expand);
   expand.title = expand.getAttribute('aria-label');
   expand.textContent = value ? '⤡' : '⤢';
   if (value) {
@@ -195,7 +256,7 @@ function endConversation() {
 
 function resumeListening(notice) {
   if (controller || awaitingPlayback || !audio.paused && !audio.ended) return;
-  if (session && inputMuted) update('Микрофон выключен. Включи его, чтобы продолжить.', 'muted');
+  if (session && inputMuted) update(copy.micHint, 'muted');
   else if (session) {
     session.listen();
     if (typeof notice === 'string') update(notice, 'listening');
@@ -209,7 +270,7 @@ async function request(path, body, type, signal) {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    const error = new Error(data.error || 'Локальный сервис не ответил. Попробуй ещё раз.');
+    const error = new Error((document.documentElement.lang === 'ru' && data.error) || copy.requestError);
     error.status = res.status;
     throw error;
   }
@@ -230,7 +291,7 @@ async function playSound() {
     await Promise.race([
       audio.play(),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Воспроизведение не началось.')), 3500);
+        timer = setTimeout(() => reject(new Error(copy.playbackError)), 3500);
       }),
     ]);
   } catch (error) {
@@ -250,12 +311,12 @@ async function conversation(text, clip) {
   let problem;
   try {
     if (clip) {
-      update('Распознаю запись…', 'thinking');
+      update(copy.transcribing, 'thinking');
       ({text} = await request('listen', clip, clip.type, current.signal));
       current.signal.throwIfAborted();
     }
     userBubble = append('user', text);
-    update('Aide готовит ответ…', 'thinking');
+    update(copy.waiting, 'thinking');
     const messages = [...history.slice(-8), {role: 'user', content: text}];
     const result = await request('answer', JSON.stringify(messages), 'application/json', current.signal);
     current.signal.throwIfAborted();
@@ -278,7 +339,7 @@ async function conversation(text, clip) {
         }
       } catch {
         if (!current.signal.aborted && !speech.signal.aborted) {
-          problem = soundUrl ? 'Нажми ▶, чтобы послушать ответ.' : 'Озвучка недоступна. Ответ в чате.';
+          problem = soundUrl ? copy.playHint : copy.textFallback;
         }
       } finally {
         if (synthesis === speech) synthesis = undefined;
@@ -291,8 +352,8 @@ async function conversation(text, clip) {
     if (!current.signal.aborted) {
       if (userBubble && !clip) input.value = text;
       problem = error.status === 422
-        ? 'Речь не распознана. Попробуй ещё раз.'
-        : error.message || 'Запрос прерван.';
+        ? copy.noSpeech
+        : error.message || copy.aborted;
     }
   } finally {
     if (controller === current) {
@@ -319,16 +380,16 @@ async function startCall() {
     },
     onStatus: (state) => {
       if (session !== current) return;
-      update(state === 'recording' ? 'Записываю реплику…' : 'Я слушаю. Говори свободно.', state);
+      update(state === 'recording' ? copy.capturing : copy.listenHint, state);
     },
     onError: () => {
       if (session !== current) return;
       endConversation();
-      update('Не удалось записать звук. Проверь микрофон или переключись в чат.', 'idle');
+      update(copy.micError, 'idle');
     },
   });
   session = current;
-  update('Запрашиваю доступ к микрофону…', 'connecting');
+  update(copy.permission, 'connecting');
   try {
     await current.start();
     if (session !== current) return;
@@ -342,7 +403,7 @@ async function startCall() {
   } catch {
     if (session !== current) return;
     endConversation();
-    update('Доступ к микрофону недоступен. В чате можно написать вопрос.', 'idle');
+    update(copy.denied, 'idle');
   }
 }
 
@@ -350,7 +411,7 @@ async function startRecording() {
   clearSound();
   const attempt = {};
   pendingMic = attempt;
-  update('Запрашиваю микрофон…', 'connecting');
+  update(copy.requestMic, 'connecting');
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true}});
@@ -373,21 +434,21 @@ async function startRecording() {
       if (recording?.media !== media) return;
       recording = undefined;
       if (chunks.length) void conversation(undefined, new Blob(chunks, {type: media.mimeType}));
-      else update('Пустая запись. Попробуй ещё раз.', 'idle');
+      else update(copy.empty, 'idle');
     });
     media.addEventListener('error', () => {
       if (recording?.media !== media) return;
       endConversation();
-      update('Запись не удалась. Попробуй ещё раз или напиши вопрос.', 'idle');
+      update(copy.retry, 'idle');
     });
     media.start();
     pendingMic = undefined;
-    update('Записываю до 15 секунд. Нажми «Отправить запись», когда закончишь.', 'recording');
+    update(copy.limit, 'recording');
   } catch {
     stream?.getTracks().forEach((track) => track.stop());
     if (pendingMic === attempt) {
       endConversation();
-      update('Микрофон недоступен. Можно написать вопрос.', 'idle');
+      update(copy.micUnavailable, 'idle');
     }
   }
 }
@@ -410,7 +471,7 @@ modeButtons.forEach((button) => button.addEventListener('click', () => {
 sound.addEventListener('click', () => {
   soundEnabled = !soundEnabled;
   sound.setAttribute('aria-pressed', String(soundEnabled));
-  sound.title = soundEnabled ? 'Выключить озвучку' : 'Включить озвучку';
+  sound.title = soundEnabled ? copy.quiet : copy.enable;
   setButton(sound, soundEnabled ? 'volume' : 'volume-off');
   if (!soundEnabled && (synthesis || soundUrl)) {
     revealReply();
@@ -443,7 +504,7 @@ stop.addEventListener('click', () => {
   revealReply();
   cancelRequest();
   if (session) resumeListening();
-  else update('Остановлено. Можно задать следующий вопрос.', 'idle');
+  else update(copy.stopped, 'idle');
 });
 reset.addEventListener('click', () => {
   endConversation();
@@ -458,7 +519,7 @@ replay.addEventListener('click', async () => {
     update(status.textContent);
     await playback;
   } catch {
-    const notice = 'Не удалось воспроизвести ответ.';
+    const notice = copy.cannotPlay;
     if (session) resumeListening(notice);
     else update(notice, 'idle');
   }
@@ -468,7 +529,7 @@ audio.addEventListener('playing', () => {
   awaitingPlayback = false;
   revealReply();
   session?.pause();
-  update('Aide отвечает…', 'speaking');
+  update(copy.answering, 'speaking');
 });
 audio.addEventListener('ended', resumeListening);
 audio.addEventListener('error', () => {
@@ -476,8 +537,8 @@ audio.addEventListener('error', () => {
   revealReply();
   clearSound();
   if (!controller) {
-    if (session) resumeListening('Не удалось воспроизвести ответ. Я слушаю.');
-    else update('Не удалось воспроизвести ответ.', 'idle');
+    if (session) resumeListening(copy.listenAgain);
+    else update(copy.cannotPlay, 'idle');
   }
 });
 audio.addEventListener('pause', () => {

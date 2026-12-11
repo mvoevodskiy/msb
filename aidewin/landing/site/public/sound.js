@@ -18,9 +18,14 @@
     let context;
     let output;
     let keyTap;
+    let spokenChannel;
     let enabled = false;
 
     function stop(channel) {
+      if (spokenChannel === channel) {
+        window.speechSynthesis.cancel();
+        spokenChannel = undefined;
+      }
       voiceRequests.delete(channel);
       for (const source of sources.get(channel) ?? []) source.stop();
       sources.delete(channel);
@@ -71,6 +76,7 @@
 
     function mute() {
       enabled = false;
+      if (spokenChannel) stop(spokenChannel);
       for (const channel of new Set([...sources.keys(), ...voiceRequests.keys()])) stop(channel);
     }
 
@@ -100,8 +106,24 @@
       }
     }
 
-    async function voice(channel, url, offset) {
-      if (!enabled || !url) return;
+    async function voice(channel, recording, offset) {
+      if (!enabled || !recording) return;
+      const locale = document.documentElement.lang;
+      if (locale !== 'ru') {
+        // Only the Russian demo has prerecorded audio. Keep the local transcript
+        // when the browser has no matching speech voice.
+        if (offset > .5 || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+        const voice = window.speechSynthesis.getVoices().find(v => v.lang.split('-')[0] === locale);
+        if (!voice) return;
+        const speech = new SpeechSynthesisUtterance(recording.voice);
+        speech.lang = locale;
+        speech.voice = voice;
+        spokenChannel = channel;
+        window.speechSynthesis.speak(speech);
+        return;
+      }
+      const url = recording.voiceAudio;
+      if (!url) return;
       const request = Symbol();
       voiceRequests.set(channel, request);
       const requestedAt = performance.now();

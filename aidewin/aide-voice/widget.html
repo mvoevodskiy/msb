@@ -11,46 +11,46 @@
     <symbol id="av-i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></symbol>
     <symbol id="av-i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></symbol>
   </svg>
-  <button class="av-launch" type="button" aria-label="Поговорить с Aide" aria-controls="av-dialog" aria-expanded="false" title="Поговорить с Aide">
+  <button class="av-launch" type="button" aria-label="Поговорить с Aide" aria-controls="av-dialog" aria-expanded="false" title="Поговорить с Aide" data-av-copy="title:title aria-label:title">
     <img class="av-avatar" src="/__aide_voice/assets/avatar.webp" alt="">
   </button>
   <section id="av-dialog" class="av-panel" aria-labelledby="av-title" aria-hidden="true" hidden>
     <header class="av-header">
       <img class="av-avatar" src="/__aide_voice/assets/avatar.webp" alt="">
-      <div><h2 id="av-title">Поговорить с Aide</h2><p>Голос и текст</p></div>
-      <button class="av-expand" type="button" aria-label="Развернуть на весь экран" title="На весь экран">⤢</button>
-      <button class="av-close" type="button" aria-label="Свернуть чат">×</button>
+      <div><h2 id="av-title" data-av-copy="text:title">Поговорить с Aide</h2><p data-av-copy="text:subtitle">Голос и текст</p></div>
+      <button class="av-expand" type="button" aria-label="Развернуть на весь экран" title="На весь экран" data-av-copy="aria-label:expand title:full">⤢</button>
+      <button class="av-close" type="button" aria-label="Свернуть чат" data-av-copy="aria-label:close">×</button>
     </header>
-    <div class="av-modes" role="group" aria-label="Режим общения">
-      <button class="av-mode" type="button" data-mode="voice" aria-pressed="true">Разговор</button>
-      <button class="av-mode" type="button" data-mode="chat" aria-pressed="false">Чат</button>
+    <div class="av-modes" role="group" aria-label="Режим общения" data-av-copy="aria-label:mode">
+      <button class="av-mode" type="button" data-mode="voice" aria-pressed="true" data-av-copy="text:voice">Разговор</button>
+      <button class="av-mode" type="button" data-mode="chat" aria-pressed="false" data-av-copy="text:chat">Чат</button>
     </div>
     <div class="av-presence" aria-hidden="true">
       <div class="av-orbit"><img class="av-avatar" src="/__aide_voice/assets/avatar.webp" alt=""></div>
-      <p class="av-presence-label">Aide готов к разговору</p>
+      <p class="av-presence-label" data-av-copy="text:idle">Aide готов к разговору</p>
     </div>
-    <div class="av-feed" role="log" aria-label="Диалог" tabindex="0">
-      <p class="av-bubble">Привет! Спроси, чем Aide может помочь в работе или как его подключить.</p>
+    <div class="av-feed" role="log" aria-label="Диалог" tabindex="0" data-av-copy="aria-label:dialog">
+      <p class="av-bubble" data-av-copy="text:hello">Привет! Спроси, чем Aide может помочь в работе или как его подключить.</p>
     </div>
     <div class="av-controls">
       <div class="av-wave" aria-hidden="true" hidden>
         <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
       </div>
-      <p class="av-status" role="status" aria-live="polite">Проверяю подключение…</p>
-      <form class="av-actions" aria-label="Управление разговором">
-        <button class="av-call" type="button" aria-label="Начать разговор" title="Начать разговор" disabled><svg aria-hidden="true"><use href="#av-i-phone"/></svg></button>
-        <button class="av-input-mute" type="button" aria-label="Микрофон" aria-pressed="true" title="Выключить микрофон" disabled><svg aria-hidden="true"><use href="#av-i-mic"/></svg></button>
-        <button class="av-mic" type="button" aria-label="Записать голос" title="Записать голос" disabled hidden><svg aria-hidden="true"><use href="#av-i-mic"/></svg></button>
-        <button class="av-sound" type="button" aria-label="Озвучивать ответы" aria-pressed="true" title="Выключить озвучку"><svg aria-hidden="true"><use href="#av-i-volume"/></svg></button>
-        <button class="av-stop" type="button" aria-label="Прервать ответ" title="Прервать ответ" hidden><svg aria-hidden="true"><use href="#av-i-stop"/></svg></button>
-        <button class="av-replay" type="button" aria-label="Воспроизвести озвучку" title="Воспроизвести озвучку" hidden><svg aria-hidden="true"><use href="#av-i-play"/></svg></button>
+      <p class="av-status" role="status" aria-live="polite" data-av-copy="text:checking">Проверяю подключение…</p>
+      <form class="av-actions" aria-label="Управление разговором" data-av-copy="aria-label:controls">
+        <button class="av-call" type="button" aria-label="Начать разговор" title="Начать разговор" disabled data-av-copy="title:start aria-label:start"><svg aria-hidden="true"><use href="#av-i-phone"/></svg></button>
+        <button class="av-input-mute" type="button" aria-label="Микрофон" aria-pressed="true" title="Выключить микрофон" disabled data-av-copy="aria-label:microphone title:mute"><svg aria-hidden="true"><use href="#av-i-mic"/></svg></button>
+        <button class="av-mic" type="button" aria-label="Записать голос" title="Записать голос" disabled hidden data-av-copy="title:record aria-label:record"><svg aria-hidden="true"><use href="#av-i-mic"/></svg></button>
+        <button class="av-sound" type="button" aria-label="Озвучивать ответы" aria-pressed="true" title="Выключить озвучку" data-av-copy="aria-label:speak title:quiet"><svg aria-hidden="true"><use href="#av-i-volume"/></svg></button>
+        <button class="av-stop" type="button" aria-label="Прервать ответ" title="Прервать ответ" hidden data-av-copy="title:stop aria-label:stop"><svg aria-hidden="true"><use href="#av-i-stop"/></svg></button>
+        <button class="av-replay" type="button" aria-label="Воспроизвести озвучку" title="Воспроизвести озвучку" hidden data-av-copy="title:replay aria-label:replay"><svg aria-hidden="true"><use href="#av-i-play"/></svg></button>
         <div class="av-composer" hidden>
-          <input class="av-input" type="text" placeholder="Сообщение" aria-label="Твой вопрос" maxlength="1000" autocomplete="off">
-          <button class="av-send" type="submit" aria-label="Отправить" title="Отправить"><svg aria-hidden="true"><use href="#av-i-send"/></svg></button>
+          <input class="av-input" type="text" placeholder="Сообщение" aria-label="Твой вопрос" maxlength="1000" autocomplete="off" data-av-copy="placeholder:message aria-label:question">
+          <button class="av-send" type="submit" aria-label="Отправить" title="Отправить" data-av-copy="title:send aria-label:send"><svg aria-hidden="true"><use href="#av-i-send"/></svg></button>
         </div>
-        <button class="av-reset" type="button" aria-label="Новый разговор" title="Новый разговор"><svg aria-hidden="true"><use href="#av-i-reset"/></svg></button>
+        <button class="av-reset" type="button" aria-label="Новый разговор" title="Новый разговор" data-av-copy="title:reset aria-label:reset"><svg aria-hidden="true"><use href="#av-i-reset"/></svg></button>
       </form>
-      <span class="av-timer" aria-label="Время разговора" hidden>0:00</span>
+      <span class="av-timer" aria-label="Время разговора" hidden data-av-copy="aria-label:time">0:00</span>
       <audio class="av-audio" hidden></audio>
     </div>
   </section>

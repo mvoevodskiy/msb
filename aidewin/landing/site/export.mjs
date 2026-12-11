@@ -4,7 +4,7 @@
 import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { renderHero, loadCopy, loadYaml, readPublicAsset, publicDir, siteDir } from './render.mjs';
+import { languages, renderHero, loadCopy, loadYaml, readPublicAsset, publicDir, siteDir } from './render.mjs';
 
 const heroDir = path.resolve(siteDir, '..');
 const outDir = path.join(heroDir, 'dist');
@@ -57,22 +57,34 @@ const inlineAssets = content => {
 const voiceRoot = path.resolve(heroDir, '..', 'aide-voice');
 const withChat = !process.argv.includes('--no-chat');
 const widget = withChat ? readFileSync(path.join(voiceRoot, 'widget.html'), 'utf8') : '';
-let staticHtml = heroHtml.replace('</body>', () => widget + '</body>');
-let standalone = inlineAssets(heroHtml);
+const inlineStyles = [];
+const versions = new Map();
 const inlineScripts = [];
 for (const [tag, file] of [...stylesheets, ...scripts]) {
   const source = readFileSync(path.join(publicDir, file), 'utf8');
   writeFileSync(path.join(outDir, file), source);
-  staticHtml = staticHtml.replace(tag, () => tag.replace(`"${file}"`, `"${file}?v=${version(source)}"`));
+  versions.set(tag, tag.replace(`"${file}"`, `"${file}?v=${version(source)}"`));
   if (file.endsWith('.css')) {
     const css = inlineAssets(source).replace(/<\/style/gi, '<\\/style');
-    standalone = standalone.replace(tag, () => `<style>${css}</style>`);
+    inlineStyles.push([tag, `<style>${css}</style>`]);
   } else {
     inlineScripts.push(`<script>${source.replace(/<\/script/gi, '<\\/script')}</script>`);
-    standalone = standalone.replace(tag, '');
   }
 }
-writeFileSync(path.join(outDir, 'index.html'), staticHtml);
+const filename = (prefix, locale) => prefix + (locale === 'ru' ? '' : '.' + locale) + '.html';
+for (const locale of languages) {
+  const localized = locale === 'ru' ? copy : loadCopy(locale);
+  let staticHtml = renderHero(localized, undefined, code => filename('index', code));
+  for (const [tag, versioned] of versions) staticHtml = staticHtml.replace(tag, () => versioned);
+  staticHtml = staticHtml.replace('</body>', () => widget + '</body>');
+  writeFileSync(path.join(outDir, filename('index', locale)), staticHtml);
+
+  let standalone = inlineAssets(renderHero(localized, undefined, code => filename('hero-preview', code)));
+  for (const [tag, style] of inlineStyles) standalone = standalone.replace(tag, () => style);
+  for (const [tag] of scripts) standalone = standalone.replace(tag, '');
+  standalone = standalone.replace('</body>', () => `${inlineScripts.join('\n')}\n</body>`);
+  writeFileSync(path.join(heroDir, filename('hero-preview', locale)), standalone);
+}
 // The server-side knowledge file shares the current product facts, without checkout or prices.
 const {plans} = loadYaml(path.join(heroDir, 'content'), 'pricing.yaml');
 const faq = loadYaml(path.join(heroDir, 'content'), 'faq.yaml');
@@ -83,11 +95,8 @@ const knowledge = {
 if (process.argv.includes('--sync-knowledge')) {
   writeFileSync(path.join(voiceRoot, 'content', 'knowledge.json'), JSON.stringify(knowledge, null, 2) + '\n');
 }
-standalone = standalone.replace('</body>', () => `${inlineScripts.join('\n')}\n</body>`);
-writeFileSync(path.join(heroDir, 'hero-preview.html'), standalone);
-
 // dist/assets is a generated directory. Remove files left by earlier builds.
 for (const entry of readdirSync(assetsDir, {withFileTypes: true})) {
   if (entry.isFile() && !assetPaths.has(`assets/${entry.name}`)) unlinkSync(path.join(assetsDir, entry.name));
 }
-console.log('Created hero-preview.html (offline) and dist/ (site files).');
+console.log('Built landing pages and offline previews:', languages.join(', '));

@@ -1,0 +1,498 @@
+hero.title: Aide — your AI agent in Telegram
+hero.description: Send a task in Telegram and get a finished document back. See how Aide works in an interactive demo.
+hero.eyebrow: Give Aide a task
+hero.line1: Your
+hero.line2: AI agent.
+hero.line3: Right in
+hero.sub: Send a task. Get the finished work back.
+hero.cta_demo: Watch demo
+nav.demo: How it works
+nav.revision: Revisions
+nav.team: Team
+nav.onboarding: Meet Aide
+nav.pricing: Plans
+nav.access: Get Aide
+demo.revision.play: Watch demo
+demo.revision.before: Before
+demo.revision.instruction: Edit
+demo.revision.after: After
+demo.revision.stages: Revision stages
+demo.revision.updated: Updated
+demo.thoughts.0.text: Thinking…
+demo.thoughts.1.text: Working it out…
+demo.thoughts.2.text: Drafting…
+demo.labels.today: Today
+demo.labels.chats: Chats
+demo.labels.search: Search
+demo.labels.all: All
+demo.labels.personal: Personal
+demo.labels.bot: bot
+demo.labels.allMessages: All messages
+demo.labels.allMessagesHint: Messages from all topics
+demo.labels.typing: typing…
+demo.labels.message: Message
+demo.labels.recording: Recording…
+demo.labels.recordingHint: Voice message demo — your microphone stays off
+demo.labels.voiceLabel: Play sample voice message
+demo.labels.voiceStop: Stop playback
+demo.labels.voiceLoading: Stop loading voice message
+demo.labels.voiceUnavailable: Couldn’t play the voice message. Try again or read the transcript.
+demo.labels.transcript: Voice transcript
+demo.labels.back: Back
+demo.labels.openTopics: Open bot topics
+demo.labels.send: Send demo message
+demo.labels.voice: Show voice message
+demo.labels.play: Play conversation
+demo.labels.pause: Pause
+demo.labels.replay: Replay conversation
+demo.labels.resume: Resume conversation
+demo.labels.stepPrompt: Task
+demo.labels.stepResponse: Reply
+demo.labels.stepResult: Result
+demo.labels.stages: Demo stages
+demo.labels.showResult: Open result
+demo.labels.fileSize: HTML · 156 KB
+demo.labels.responseTime: Response time
+demo.labels.context: Chat context
+demo.labels.metricsHint: Response times and context usage are illustrative figures for this demo.
+demo.labels.seconds: s
+demo.labels.demoNote: Demo conversation
+demo.labels.chooseBots: Choose a bot
+demo.labels.chooseScenario: Choose a topic
+demo.labels.openBotTopics: Open topics
+demo.labels.sources: Sources
+demo.labels.sourceNote: Voice message and chat history
+demo.labels.sourceCount: Data from this example
+demo.labels.resultPreview: Sample result
+demo.labels.resultReady: Finished work
+demo.labels.documentLabel: Document created in the demo
+demo.labels.close: Close
+demo.labels.download: Download sample HTML
+demo.labels.documentNote: This sample uses demonstration data. External services are offline.
+demo.labels.botListHint: Choose an assistant
+demo.labels.contacts: Contacts
+demo.labels.calls: Calls
+demo.labels.settings: Settings
+demo.labels.chooseTopic: Choose a conversation topic
+demo.labels.topicHint: Each conversation stays in its own topic
+demo.labels.voicePreview: Voice message
+demo.labels.footerHint: Edit copy and scenarios in YAML
+demo.labels.topicsOf: Bot topics
+demo.bots.0.description: Personal assistant
+demo.bots.1.name: Editor
+demo.bots.1.description: Content for your channel
+demo.scenarios.0.topic: AI overview
+demo.scenarios.0.preview: Overview.html · Ready
+demo.scenarios.0.voice: Show me what an agent can do. I need three examples for my channel covering text, a cover image and a web page.
+demo.scenarios.0.response: I’ve put together three examples with notes. Open the overview as a web page.
+demo.scenarios.0.file: Overview.html
+demo.scenarios.0.revision.request: Cut the vague bits. Add a specific first task and a way to check the result.
+demo.scenarios.0.revision.response: I’ve added a sample task and a quick checklist.
+demo.scenarios.0.revision.result.publication: AI overview
+demo.scenarios.0.revision.result.subtitle: Start with an article you’ve bookmarked.
+demo.scenarios.0.revision.result.coverAlt: AI overview with an article analysis and a review checklist
+demo.scenarios.0.revision.result.items.0.title: First task
+demo.scenarios.0.revision.result.items.0.text: “Find three claims in the article. Quote a passage for each one and explain how it supports the claim.”
+demo.scenarios.0.revision.result.items.1.title: How to check
+demo.scenarios.0.revision.result.items.1.text: Check the quotes against the original and flag conclusions the article doesn’t support.
+demo.scenarios.0.result.coverAlt: A spread showing three sample tasks for AI
+demo.scenarios.0.result.title: Three ways to try AI
+demo.scenarios.0.result.subtitle: Three ideas for your next piece. Explore a few approaches before choosing the one that fits your task.
+demo.scenarios.0.result.items.0.title: Review an article
+demo.scenarios.0.result.items.0.text: Pull out the key points and questions worth checking.
+demo.scenarios.0.result.items.1.title: Design a cover
+demo.scenarios.0.result.items.1.text: Describe your idea, lighting, colours and details.
+demo.scenarios.0.result.items.2.title: Build a page
+demo.scenarios.0.result.items.2.text: Turn your content into an HTML file you can open and share.
+demo.scenarios.1.topic: Bike shop
+demo.scenarios.1.preview: Site-plan.html · Ready
+demo.scenarios.1.voice: Help me build a page for my bike repair shop. Describe the services and show examples of our work.
+demo.scenarios.1.response: I’ve drafted a layout and some copy. Take a look and tell me what you’d like to change.
+demo.scenarios.1.file: Site-plan.html
+demo.scenarios.1.revision.request: Add brake adjustments and a “How to book” section.
+demo.scenarios.1.revision.response: I’ve added the service and booking details.
+demo.scenarios.1.revision.result.publication: Bike shop
+demo.scenarios.1.revision.result.subtitle: Bike repairs and seasonal tune-ups.
+demo.scenarios.1.revision.result.coverAlt: Bicycle wheel with a disc brake in a workshop
+demo.scenarios.1.revision.result.items.0.title: Brake adjustments
+demo.scenarios.1.revision.result.items.0.text: We’ll check your pads and adjust the brakes for a confident ride.
+demo.scenarios.1.revision.result.items.1.title: How to book
+demo.scenarios.1.revision.result.items.1.text: Tell us what’s wrong with your bike. Attach a photo and let us know when you’re free.
+demo.scenarios.1.revision.result.details.label: What to send the mechanic
+demo.scenarios.1.revision.result.details.text: “Hi! My brakes started squeaking after it rained. I’ve attached a photo. Could you check my bike on Friday?”
+demo.scenarios.1.result.coverAlt: A bike on a repair stand beside a workbench
+demo.scenarios.1.result.title: Your local bike shop
+demo.scenarios.1.result.subtitle: Bike repairs close to home. See how we service your bike.
+demo.scenarios.1.result.items.0.title: What we fix
+demo.scenarios.1.result.items.0.text: We service drivetrains, check wheels and get your bike ready for the season.
+demo.scenarios.1.result.items.1.title: Our work
+demo.scenarios.1.result.items.1.text: Add photos of your shop and completed repairs here.
+demo.scenarios.2.topic: First issue
+demo.scenarios.2.preview: Issue.html · Ready
+demo.scenarios.2.voice: Plan the first issue for my tech channel. Include a real-world example.
+demo.scenarios.2.response: I’ve drafted the first issue with three examples. Open it to review and edit.
+demo.scenarios.2.file: Issue.html
+demo.scenarios.2.revision.request: Shorten the opening and add a question for the reader.
+demo.scenarios.2.revision.response: Done. I’ve updated the issue.
+demo.scenarios.2.revision.result.publication: First issue
+demo.scenarios.2.revision.result.title: Three tasks for AI
+demo.scenarios.2.revision.result.subtitle: Start with one small task.
+demo.scenarios.2.revision.result.coverAlt: A magazine spread with columns of text and purple illustrations
+demo.scenarios.2.revision.result.items.0.title: Try it with your own content
+demo.scenarios.2.revision.result.items.0.text: Choose a bookmarked article. Ask for the key points, then design a cover and put together a short page.
+demo.scenarios.2.revision.result.items.1.title: A question for the reader
+demo.scenarios.2.revision.result.items.1.text: What will you ask AI to do today?
+demo.scenarios.2.result.coverAlt: A spread illustrating copy, a cover and a web page
+demo.scenarios.2.result.title: Three things AI can do for you
+demo.scenarios.2.result.subtitle: AI can help with everyday writing and design. Here are three simple ways to get started.
+demo.scenarios.2.result.items.0.title: Review a text
+demo.scenarios.2.result.items.0.text: Identify the main claims and questions to check in a long article.
+demo.scenarios.2.result.items.1.title: Plan a cover
+demo.scenarios.2.result.items.1.text: Describe the composition, mood and format.
+demo.scenarios.2.result.items.2.title: Build a page
+demo.scenarios.2.result.items.2.text: Combine the text and cover in a finished HTML file.
+team.eyebrow: Working together
+team.heading: Build your team of agents
+team.preference.text: End each piece with a specific next step
+team.labels.roleGroup: Choose a team role
+team.labels.roleHint: Pick an agent to see how they take the work further.
+team.labels.memoryPending: Save it with Aide first
+team.labels.memorySaving: Aide remembers your format
+team.labels.memorySaved: Saved with Aide · available to all agents
+team.labels.memoryApplied: Preference applied
+team.labels.memoryAvailable: Knows your preference
+team.labels.memoryNotSaved: Preference not saved yet
+team.labels.play: Watch the team
+team.labels.pause: Pause
+team.labels.resume: Resume demo
+team.labels.replay: Replay team demo
+team.labels.complete: Every agent now uses your preference.
+team.labels.sourceNote: Saved preference and task for the selected agent
+team.labels.stages: Selected agent’s workflow
+team.labels.chats: Agent chats
+team.labels.nextStep: Next step
+team.labels.prompt: Task
+team.labels.answer: Reply
+team.labels.done: Result
+team.roles.0.role: Assistant
+team.roles.0.description: Turns ideas into finished work
+team.roles.0.topic: AI overview
+team.roles.0.copy.lead: Start with a voice message. Aide drafts an overview you can pass to the Editor or discuss with the Analyst. Pick an agent to see their chat.
+team.roles.0.copy.growth-title: Agents for your tasks
+team.roles.0.copy.growth-text: Start with Aide and add specialists as you need them.
+team.roles.0.copy.chats-title: Preferences across chats
+team.roles.0.copy.chats-text: Tell Aide how you like to receive your work. That preference will be available in all your chats.
+team.roles.0.copy.memory-title: Shared memory
+team.roles.0.copy.memory-rule: End the overview with one clear task
+team.roles.0.copy.memory-explanation: Choose a verified claim and send it to the Editor.
+team.roles.0.note: Remembers how you work
+team.roles.0.request: Remember this for all agents. End every piece with a clear next step. Add it to the overview.
+team.roles.0.response: Saved for the whole team. I’ve added a next step to the overview. Pick a verified claim and send it to the Editor as an idea for an issue.
+team.roles.0.resultAction: Open AI overview
+team.roles.0.file: Overview-v3.html
+team.roles.0.nextStep: Choose a verified claim and send it to the Editor. Include the source link and explain why it matters to readers.
+team.roles.1.name: Editor
+team.roles.1.role: Editor
+team.roles.1.description: Writes and revises posts
+team.roles.1.topic: First issue
+team.roles.1.copy.lead: Send the finished piece to the Editor. They’ll get it ready to publish in your preferred format and point out what to check in the preview.
+team.roles.1.copy.growth-title: Add an editor
+team.roles.1.copy.growth-text: Ask the Editor for a headline and a proofread. Leave research to Aide.
+team.roles.1.copy.chats-title: Your style in every issue
+team.roles.1.copy.chats-text: The Editor already knows from another chat that you like a short intro and a question for the reader.
+team.roles.1.copy.memory-title: Publishing on schedule
+team.roles.1.copy.memory-rule: End the issue with a step towards publication
+team.roles.1.copy.memory-explanation: Schedule the issue and check the opening in the preview.
+team.roles.1.note: Uses the rule in another chat
+team.roles.1.request: Get this issue ready to publish.
+team.roles.1.response: I kept the short opening and the question for the reader. I’ve added a final step to schedule the issue and check the opening in Telegram’s preview.
+team.roles.1.resultAction: Open the edited issue
+team.roles.1.file: Issue-v3.html
+team.roles.1.nextStep: Schedule tomorrow’s issue. Before it goes out, check the headline and first paragraph in Telegram’s preview.
+team.roles.2.name: Analyst
+team.roles.2.role: Analyst
+team.roles.2.description: New agent · compares options
+team.roles.2.topic: Issue format
+team.roles.2.copy.lead: Ask the Analyst when you’re choosing between ideas. They’ll compare options against your criteria and suggest a simple way to test your choice.
+team.roles.2.copy.growth-title: Add an analyst
+team.roles.2.copy.growth-text: Ask the Analyst to compare formats while the Editor works on the issue.
+team.roles.2.copy.chats-title: Criteria from other chats
+team.roles.2.copy.chats-text: The Analyst uses what you told Aide about your audience and deadlines.
+team.roles.2.copy.memory-title: Choosing by criteria
+team.roles.2.copy.memory-rule: End the comparison with what to test first
+team.roles.2.copy.memory-explanation: Pick one task and test the instructions on it.
+team.roles.2.note: Applies your preference to a new task
+team.roles.2.request: The Editor has drafted our first issue. Compare three formats for the next one, an analysis, a roundup and a guide.
+team.roles.2.response: I compared all three. I’d suggest a guide for the next issue. Pick one task and describe it in three steps.
+team.roles.2.resultAction: Open format comparison
+team.roles.2.file: Issue-formats.html
+team.roles.2.nextStep: Pick a small task for the reader. Describe it in three steps and try them yourself before publishing.
+team.roles.2.result.publication: Next issue
+team.roles.2.result.title: Which format to try first
+team.roles.2.result.subtitle: Three ideas for your tech channel.
+team.roles.2.result.coverAlt: Editorial spread with a content plan
+team.roles.2.result.items.0.title: Analysis
+team.roles.2.result.items.0.text: Good for explaining a single idea and testing the argument. You’ll need source material and fact-checking.
+team.roles.2.result.items.1.title: Roundup
+team.roles.2.result.items.1.text: Compare several discoveries. Explain who will find each one useful and why.
+team.roles.2.result.items.2.title: Guide
+team.roles.2.result.items.2.text: Give readers a small win. Choose a task they can repeat step by step.
+onboarding.eyebrow: Getting started
+onboarding.heading: Meet your agent
+onboarding.lead: In your first conversation, Aide asks what you do, where you’d like to start and how you prefer to receive the result.
+onboarding.providersHeading: Supported tools
+onboarding.providers.0.detail: In this demo
+onboarding.invitationEyebrow: First task
+onboarding.invitation: Your turn
+onboarding.promise: Once you’ve met Aide, pick a task.
+onboarding.examples.0: Prepare a proposal for a client
+onboarding.examples.1: Brainstorm ideas for a website
+onboarding.examples.2: Compare options and choose one
+onboarding.examples.3: Plan a project launch
+onboarding.examples.4: Pull the key points from a long article
+onboarding.pricingAction: Get started with Aide
+onboarding.labels.play: Watch intro
+onboarding.labels.pause: Pause
+onboarding.labels.resume: Resume intro
+onboarding.labels.replay: Replay intro
+onboarding.labels.waiting: bot
+onboarding.labels.connected: Codex · signed in via ChatGPT
+onboarding.labels.complete: Intro complete.
+onboarding.labels.send: Send sample reply
+onboarding.integration.heading: Deepgram for voice messages
+onboarding.integration.safety: Speech recognition is set up separately. This demo illustrates the process.
+onboarding.integration.confirmationLabel: Voice settings
+onboarding.integration.saving: Saving voice settings…
+onboarding.integration.connected: Setup complete.
+onboarding.integration.record: Recording…
+onboarding.integration.transcribing: Transcribing…
+onboarding.result.file: Logo-options.webp
+onboarding.result.caption: A wheel with spokes on the left and a copper wrench on the right.
+onboarding.result.alt: A navy wheel on light paper and a copper wrench emblem on charcoal paper
+onboarding.siteMockup.file: Bike-shop.html
+onboarding.siteMockup.title: Bike shop website
+onboarding.siteMockup.action: Open site mockup
+onboarding.siteMockup.openLabel: Open bike shop website
+onboarding.siteMockup.previewTitle: Bike repairs
+onboarding.summary.heading: Bike shop recap
+onboarding.summary.status: Mockup ready
+onboarding.summary.columns.0: Stage
+onboarding.summary.columns.1: Result
+onboarding.summary.rows.0.0: Voice messages
+onboarding.summary.rows.0.1: Two transcripts
+onboarding.summary.rows.1.0: Logo
+onboarding.summary.rows.1.1: Blue wheel with spokes
+onboarding.summary.rows.2.0: Website
+onboarding.summary.rows.2.1: Hero and booking
+onboarding.summary.quoteLabel: Booking copy
+onboarding.summary.quote: Tell us what’s wrong with your bike. Feel free to attach a photo.
+onboarding.summary.photoAlt: Workbench and bike wheel in a website mockup
+onboarding.summary.emblemAlt: Selected wheel logo
+onboarding.summary.action: Open HTML mockup
+onboarding.greeting: Hi! I’m all set up. What’s your name and what do you do?
+onboarding.turns.0.request: I’m Alex. I run a bike repair shop.
+onboarding.turns.0.response: Nice to meet you, Alex! What should we start with?
+onboarding.turns.1.request: I’m building a website for the shop. I need a logo first.
+onboarding.turns.1.response: Got it. How would you like to see the options and feedback?
+onboarding.turns.2.request: Two options with brief notes. Please remember that.
+onboarding.turns.2.response: I’ll remember to give you two options with short notes for the shop. Let’s get started.
+onboarding.turns.3.request: Let’s set up voice messages. I often dictate tasks.
+onboarding.turns.3.response: Voice messages need a speech recognition service. I’ll show you how it looks once it’s set up.
+onboarding.turns.4.request: All set. Let’s try it.
+onboarding.turns.4.response: Voice is ready. Tell me what you have in mind for the logo.
+onboarding.turns.5.recording.voice: Make two logos for a bike repair shop. One with a wheel, one with a wrench. No text.
+onboarding.turns.5.response: I’ll make two sketches without lettering. Where will people see the logo most often?
+onboarding.turns.6.request: On the website and as a profile picture. Both should be clear at small sizes.
+onboarding.turns.6.response: Here are the two sketches. Which one should we go with?
+onboarding.turns.7.request: Let’s use the one with spokes. Keep it navy.
+onboarding.turns.7.response: I’ll use the navy wheel for the website mockups and profile picture.
+onboarding.turns.8.request: Now let’s make the top of the home page with this logo.
+onboarding.turns.8.response: Which services should we highlight and how can people book? You can send a voice message.
+onboarding.turns.9.recording.voice: We repair bikes and adjust brakes. Message us to book. Keep the address private for now.
+onboarding.turns.9.response: “Bike repairs and brake adjustments.” I’ll add a “Message the mechanic” button and leave out the address.
+onboarding.turns.10.request: Mention that they can send a photo. We’ll discuss timing after inspection.
+onboarding.turns.10.response: “Tell us what’s wrong with your bike. Feel free to attach a photo. We’ll give you an estimate after inspection.”
+onboarding.turns.11.request: Shorten that to two sentences for the profile.
+onboarding.turns.11.response: “We repair bikes and adjust brakes. Message us to book and attach a photo if you like.”
+onboarding.turns.12.request: Great. What’s next?
+onboarding.turns.12.response: I’ve attached the HTML mockup with the navy logo, services and booking section. “Message the mechanic” opens a sample message.
+onboarding.turns.13.request: Can you recap what we did and where to see the result?
+onboarding.turns.13.response: Here’s everything in one message.
+pricing.eyebrow: Plans
+pricing.heading: Choose your Aide plan
+pricing.lead: Compare limits and setup options.
+pricing.plans.0.name: Start
+pricing.plans.0.action: Choose Start
+pricing.plans.0.fit: Up to three agents for everyday tasks.
+pricing.plans.0.features.0: Up to 3 bots and files up to 20 MB
+pricing.plans.0.features.1: Aide installation and updates
+pricing.plans.0.features.2: Voice messages
+pricing.plans.0.features.3: You arrange hosting and model access
+pricing.plans.1.name: Full
+pricing.plans.1.action: Choose Full
+pricing.plans.1.fit: More roles, extensions and support within a day.
+pricing.plans.1.features.0: Up to 7 bots and files up to 50 MB
+pricing.plans.1.features.1: Installation, updates and extensions
+pricing.plans.1.features.2: Off-site backup every 5 days, 3 copies kept
+pricing.plans.1.features.3: You arrange hosting and model access
+pricing.plans.2.name: Maximum
+pricing.plans.2.action: Choose Maximum
+pricing.plans.2.fit: Aide manages your server and model access.
+pricing.plans.2.features.0: Unlimited bots and files up to 500 MB
+pricing.plans.2.features.1: Server, monitoring and updates
+pricing.plans.2.features.2: Help creating a bot and setting up model access
+pricing.plans.2.features.3: Extensions and daily off-site backups
+faq.0.heading: What your agent can do
+faq.0.items.0.question: What can I ask Aide to do?
+faq.0.items.0.answer: Ask Aide to review material, compare options, write a draft or mock up a web page. You can request edits in the same chat and get an updated file.
+faq.0.items.1.question: Can I get a table, image and conclusions in the chat?
+faq.0.items.1.answer: Yes. Aide can put a comparison table, a quote, a list and an illustration into one Telegram message. For longer replies, ask for the conclusion first and a suggested next step at the end.
+faq.0.items.1.link.label: See an example in Meet Aide
+faq.0.items.2.question: What can I send besides text?
+faq.0.items.2.answer: Send a voice message, photo or file. Try dictating a task and attaching the material you want Aide to use. Voice transcription requires a connected service such as Deepgram. File support depends on the format and the task.
+faq.0.items.3.question: What can Aide remember between conversations?
+faq.0.items.3.answer: Ask Aide to remember a decision, preference or working rule, such as giving you two options with short notes. Your team can use saved preferences in other chats. Bots can have different roles, and topics keep tasks organised within a chat.
+faq.0.items.4.question: Can I set reminders or schedule checks?
+faq.0.items.4.answer: Yes. Ask for a deadline reminder or regular status checks with alerts only when something changes. Aide needs access to any external service it checks. Tell it how often to check and when to notify you.
+faq.0.items.5.question: Can my agent send messages or publish content?
+faq.0.items.5.answer: With the right tool connected and your permission, Aide can follow your instructions. For example, ask it to prepare a draft and send it only after you approve it. Review important material before sending.
+faq.1.heading: Getting started
+faq.1.items.0.question: Do I need to install an app?
+faq.1.items.0.answer: You can use Aide in Telegram on your phone or computer. There’s no separate Aide app to install.
+faq.1.items.1.question: What do I need to get started?
+faq.1.items.1.answer: For Start and Full, you’ll need a Telegram bot, an account with a supported hosting provider and access to a model. The setup wizard guides you through it. With Maximum, the Aide team handles the server and model access and can help you create a bot.
+faq.1.items.2.question: Are there limits on messages and files?
+faq.1.items.2.answer: Aide has no daily message cap. Your model provider may limit demanding requests. Maximum file size depends on your plan.
+faq.1.items.3.question: Can I try Aide before paying?
+faq.1.items.3.answer: A trial may be available by arrangement. We’ll discuss availability and terms before you pay. You can also explore the interactive demos on this page.
+faq.1.items.3.link.label: Refund terms
+ui.beforeSetup: Before you start
+ui.faqHeading: Frequently asked questions
+ui.firstStep: First step
+ui.startQuestion: What will you start with?
+ui.planInvitation: Choose a plan to set up Aide and send your first task in Telegram.
+ui.choosePlan: Choose a plan
+ui.backToTop: Aide, back to top
+ui.documents: Documents and support
+ui.terms: Terms of service
+ui.privacy: Privacy policy
+ui.consent: Consent to data processing
+ui.refunds: Refunds
+ui.skip: Skip to content
+ui.navigation: Site navigation
+ui.questions: FAQ
+ui.telegramDemo: Telegram demo
+ui.taskResult: Task result
+ui.revisionEyebrow: Keep working
+ui.revisionHeading: Make it your own
+ui.revisionLead: Refine the task in the same conversation and get an updated result.
+ui.revisionDemo: Editing in the chat
+ui.revisionResult: Revised result
+ui.openRevision: Open final result
+ui.noScript: Enable JavaScript to watch the conversation demo.
+ui.firstChat: Sample first conversation in Telegram
+ui.introChat: Meet Aide
+ui.afterPayment: After payment
+ui.setupSelf: On Start and Full, the wizard helps you set up your bot. You provide hosting and model access.
+ui.setupManaged: With Maximum, the Aide team handles the server, model access, updates and monitoring.
+ui.setupLink: View setup steps
+ui.howToPay: Payment options
+ui.paymentMethods: Pay by card or via the Faster Payments System (SBP) through T-Bank. Your receipt arrives electronically.
+ui.trial: A trial may be available by arrangement. We’ll discuss availability and terms before you pay.
+ui.chooseAgent: Choose an agent
+ui.understand: Understand the task
+ui.write: Write and revise
+ui.compare: Compare and choose
+ui.teamStructure: How the team works
+ui.saveOnce: Save once
+ui.sharedAgents: Agents sharing your preference
+ui.teamDemo: Team demo in Telegram
+ui.agentChat: Chat with an agent
+ui.teamSteps: Team workflow
+ui.shop: Bike repair shop
+ui.servicesHeading: Bike repairs and brake adjustments
+ui.wheelAlt: Bike wheel and disc brake in a workshop
+ui.shopServices: Workshop services
+ui.servicesCopy: We repair bikes, check pads and adjust brakes. We’ll confirm the repair time after inspection.
+ui.bookingCopy: Tell us what’s wrong with your bike. Attach a photo if you like.
+ui.contact: Message the mechanic
+ui.sampleMessage: “Hi! My brakes are squeaking. I’ve attached a photo. When can I bring the bike in for a check?”
+ui.month: month
+ui.sound: Demo sound
+ui.enable: Turn sound on
+ui.disable: Turn sound off
+ui.cover: Blue glass ribbon
+ui.opening: Opening mockup…
+ui.failed: Couldn’t load the mockup. Please try again.
+ui.hint: Enable sound next to the demo or in the header.
+ui.unsupported: Your browser couldn’t enable demo sound.
+ui.on: Sound on.
+ui.off: Sound off.
+ui.language: Language
+ui.banner: This website is under development and does not constitute a binding offer.
+ui.widget.title: Talk to Aide
+ui.widget.subtitle: Voice and replies in Russian
+ui.widget.expand: Enter full screen
+ui.widget.full: Full screen
+ui.widget.close: Minimise chat
+ui.widget.mode: Conversation mode
+ui.widget.voice: Voice
+ui.widget.chat: Chat
+ui.widget.idle: Aide is ready
+ui.widget.dialog: Conversation
+ui.widget.hello: Hi! Ask me how Aide can help with your work or how to get started.
+ui.widget.checking: Checking connection…
+ui.widget.controls: Call controls
+ui.widget.start: Start call
+ui.widget.microphone: Microphone
+ui.widget.mute: Mute microphone
+ui.widget.record: Record voice message
+ui.widget.speak: Read replies aloud
+ui.widget.quiet: Turn off voice output
+ui.widget.stop: Interrupt reply
+ui.widget.replay: Play reply
+ui.widget.message: Message
+ui.widget.question: Your question
+ui.widget.send: Send
+ui.widget.reset: New conversation
+ui.widget.time: Call duration
+ui.widget.connecting: Connecting microphone
+ui.widget.listening: Listening
+ui.widget.recording: Recording
+ui.widget.muted: Microphone muted
+ui.widget.thinking: Aide is thinking
+ui.widget.speaking: Aide is speaking
+ui.widget.unavailable: Chat is unavailable right now.
+ui.widget.textOnly: Text chat is available in this browser.
+ui.widget.fixture: Demo with sample replies.
+ui.widget.callHint: Tap the green phone and speak in Russian.
+ui.widget.chatHint: Type a question or send a voice message.
+ui.widget.hangup: End call
+ui.widget.unmute: Unmute microphone
+ui.widget.sendClip: Send recording
+ui.widget.cancel: Cancel recording
+ui.widget.shrink: Exit full screen
+ui.widget.micHint: Unmute your microphone to continue.
+ui.widget.requestError: No response. Please try again.
+ui.widget.playbackError: Playback didn’t start.
+ui.widget.transcribing: Transcribing…
+ui.widget.waiting: Aide is thinking…
+ui.widget.playHint: Press ▶ to hear the reply.
+ui.widget.textFallback: Audio unavailable. Read the reply in chat.
+ui.widget.noSpeech: Speech not recognised. Try again.
+ui.widget.aborted: Request interrupted.
+ui.widget.capturing: Recording…
+ui.widget.listenHint: I’m listening. Go ahead.
+ui.widget.micError: Check your microphone or switch to chat.
+ui.widget.permission: Requesting microphone access…
+ui.widget.denied: No microphone access. You can type in chat.
+ui.widget.requestMic: Requesting microphone…
+ui.widget.empty: Empty recording. Try again.
+ui.widget.retry: Recording failed. Try again or type your question.
+ui.widget.limit: Record up to 15 seconds. Tap Send when you finish.
+ui.widget.micUnavailable: Microphone unavailable. Type a question instead.
+ui.widget.enable: Turn on voice output
+ui.widget.stopped: Stopped. Ask your next question.
+ui.widget.cannotPlay: Couldn’t play the reply.
+ui.widget.answering: Aide is speaking…
+ui.widget.listenAgain: Couldn’t play the reply. I’m listening.

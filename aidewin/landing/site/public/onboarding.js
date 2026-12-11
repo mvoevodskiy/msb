@@ -261,7 +261,7 @@
         input.textContent = '';
         break;
       case 'record':
-        audio.voice(step.turn.recording.voiceAudio, -recordingLead);
+        audio.voice(step.turn.recording, -recordingLead);
         break;
       case 'sent':
         append(outgoing(step.turn, messageTime, true));
@@ -347,7 +347,7 @@
     } else {
       updateControls();
       const step = steps[index];
-      if (step?.kind === 'record') audio.voice(step.turn.recording.voiceAudio, elapsed / 1000 - recordingLead);
+      if (step?.kind === 'record') audio.voice(step.turn.recording, elapsed / 1000 - recordingLead);
     }
     frame = requestAnimationFrame(tick);
   }

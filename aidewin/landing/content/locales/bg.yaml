@@ -1,0 +1,498 @@
+hero.title: Aide - вашият AI агент в Telegram
+hero.description: Възложете задача в Telegram и получете готов материал. Интерактивен пример за работата на Aide.
+hero.eyebrow: Възложете задача
+hero.line1: Вашият
+hero.line2: AI агент.
+hero.line3: Директно в
+hero.sub: Възложете задача - получете готов материал.
+hero.cta_demo: Вижте демото
+nav.demo: Как работи
+nav.revision: Редакции
+nav.team: Екип
+nav.onboarding: Запознаване
+nav.pricing: Тарифи
+nav.access: Свържете Aide
+demo.revision.play: Вижте демото
+demo.revision.before: Преди
+demo.revision.instruction: Редакция
+demo.revision.after: След
+demo.revision.stages: Етапи на редакцията
+demo.revision.updated: Актуализирано
+demo.thoughts.0.text: Обмислям…
+demo.thoughts.1.text: Премислям…
+demo.thoughts.2.text: Формулирам…
+demo.labels.today: Днес
+demo.labels.chats: Чатове
+demo.labels.search: Търсене
+demo.labels.all: Всички
+demo.labels.personal: Лични
+demo.labels.bot: бот
+demo.labels.allMessages: Всички съобщения
+demo.labels.allMessagesHint: Съобщения от всички теми
+demo.labels.typing: пише…
+demo.labels.message: Съобщение
+demo.labels.recording: Запис на гласово съобщение…
+demo.labels.recordingHint: Демонстрационно гласово съобщение - микрофонът не се използва
+demo.labels.voiceLabel: Чуйте примерното гласово съобщение
+demo.labels.voiceStop: Спрете възпроизвеждането
+demo.labels.voiceLoading: Спрете зареждането на гласовото съобщение
+demo.labels.voiceUnavailable: Гласовото съобщение не се възпроизведе. Опитайте отново или прочетете транскрипцията.
+demo.labels.transcript: Транскрипция на гласовото съобщение
+demo.labels.back: Назад
+demo.labels.openTopics: Отворете темите на бота
+demo.labels.send: Изпратете съобщение в демонстрацията
+demo.labels.voice: Покажете гласовото съобщение
+demo.labels.play: Възпроизведете разговора
+demo.labels.pause: Пауза
+demo.labels.replay: Повторете разговора
+demo.labels.resume: Продължете разговора
+demo.labels.stepPrompt: Задача
+demo.labels.stepResponse: Отговор
+demo.labels.stepResult: Резултат
+demo.labels.stages: Етапи на демонстрационния разговор
+demo.labels.showResult: Отворете резултата
+demo.labels.fileSize: HTML · 156 KB
+demo.labels.responseTime: Време за отговор
+demo.labels.context: Контекст на разговора
+demo.labels.metricsHint: Времето за отговор и запълването на контекста са демонстрационни данни, а не измервания на свързан агент.
+demo.labels.seconds: с
+demo.labels.demoNote: Демонстрационен разговор
+demo.labels.chooseBots: Изберете бот
+demo.labels.chooseScenario: Изберете тема на разговора
+demo.labels.openBotTopics: Отворете темите
+demo.labels.sources: Какво използваме
+demo.labels.sourceNote: Гласова задача и разговор
+demo.labels.sourceCount: Данни от текущия пример
+demo.labels.resultPreview: Примерен резултат
+demo.labels.resultReady: Готов материал
+demo.labels.documentLabel: Документ, подготвен в демонстрацията
+demo.labels.close: Затворете
+demo.labels.download: Изтеглете примерен HTML
+demo.labels.documentNote: "Демонстрационен материал: реални източници и външни услуги не са свързани."
+demo.labels.botListHint: Изберете помощник
+demo.labels.contacts: Контакти
+demo.labels.calls: Обаждания
+demo.labels.settings: Настройки
+demo.labels.chooseTopic: Изберете тема за разговор
+demo.labels.topicHint: Разговорите остават в отделни теми
+demo.labels.voicePreview: Гласово съобщение
+demo.labels.footerHint: Текстовете и сценариите се редактират в YAML
+demo.labels.topicsOf: Теми на бота
+demo.bots.0.description: Личен помощник
+demo.bots.1.name: Редактор
+demo.bots.1.description: Материали за вашия канал
+demo.scenarios.0.topic: AI обзор
+demo.scenarios.0.preview: Обзор.html · Готово
+demo.scenarios.0.voice: "Покажи какво мога да възложа на агент. За канала ми трябват три примера: текст, корица и страница."
+demo.scenarios.0.response: Събрах три примера с пояснения. Можеш да отвориш обзора като обикновена страница.
+demo.scenarios.0.file: Обзор.html
+demo.scenarios.0.revision.request: Махни общите фрази. Добави конкретна първа задача и критерии за проверка.
+demo.scenarios.0.revision.response: Добавих готова задача и кратък списък за проверка на резултата.
+demo.scenarios.0.revision.result.publication: AI обзор
+demo.scenarios.0.revision.result.subtitle: Започни с една статия от отметките.
+demo.scenarios.0.revision.result.coverAlt: Развор на AI обзор с илюстрация за анализ на статия и списък за проверка
+demo.scenarios.0.revision.result.items.0.title: Първа задача
+demo.scenarios.0.revision.result.items.0.text: „Изведи три основни тези от статията. Към всяка добави цитат и обясни как я потвърждава.“
+demo.scenarios.0.revision.result.items.1.title: Как да проверите
+demo.scenarios.0.revision.result.items.1.text: Сверете цитатите с оригинала и отбележете изводите, които не са потвърдени в статията.
+demo.scenarios.0.result.coverAlt: Развор с три примера за задачи към AI
+demo.scenarios.0.result.title: Какво да опитате с AI
+demo.scenarios.0.result.subtitle: Три идеи за следващия ви материал. Всяка задача има свой подход и преди да започнете, е полезно да разгледате различни варианти.
+demo.scenarios.0.result.items.0.title: Анализирайте статия
+demo.scenarios.0.result.items.0.text: Извлечете най-важното от дълъг текст и въпросите, които трябва да проверите.
+demo.scenarios.0.result.items.1.title: Създайте корица
+demo.scenarios.0.result.items.1.text: Опишете идеята и уточнете светлината, цветовете и детайлите на изображението.
+demo.scenarios.0.result.items.2.title: Създайте страница
+demo.scenarios.0.result.items.2.text: Превърнете готовия материал в HTML, който можете да отворите и изпратите.
+demo.scenarios.1.topic: Сервиз
+demo.scenarios.1.preview: План-сайт.html · Готово
+demo.scenarios.1.voice: Помогни ми да създам страница за моя сервиз за велосипеди. Добави описание на услугите и примери за ремонти.
+demo.scenarios.1.response: Подготвих структура и първите текстове. Можеш да ги разгледаш и да уточниш детайлите.
+demo.scenarios.1.file: План-сайт.html
+demo.scenarios.1.revision.request: Добави настройка на спирачките и раздел „Как да запиша час“.
+demo.scenarios.1.revision.response: Добавих услугата и раздел за записване на час.
+demo.scenarios.1.revision.result.publication: Сервиз
+demo.scenarios.1.revision.result.subtitle: Ремонт на велосипеди и подготовка за сезона.
+demo.scenarios.1.revision.result.coverAlt: Велосипедно колело с дискова спирачка в сервиз
+demo.scenarios.1.revision.result.items.0.title: Настройка на спирачки
+demo.scenarios.1.revision.result.items.0.text: Ще проверим накладките и ще настроим спирачките за уверено каране.
+demo.scenarios.1.revision.result.items.1.title: Как да запиша час
+demo.scenarios.1.revision.result.items.1.text: Разкажете какво се е случило с велосипеда. Прикачете снимка и посочете кога ви е удобно.
+demo.scenarios.1.revision.result.details.label: Какво да напишете на майстора
+demo.scenarios.1.revision.result.details.text: „Здравейте! След дъжда спирачките започнаха да скърцат. Прикачвам снимка. Ще можете ли да погледнете велосипеда в петък?“
+demo.scenarios.1.result.coverAlt: Велосипед на стойка за ремонт до работна маса
+demo.scenarios.1.result.title: Велосервиз наблизо. Ясно и по същество.
+demo.scenarios.1.result.subtitle: Велосервиз близо до дома. Обслужваме велосипеди и показваме как работим.
+demo.scenarios.1.result.items.0.title: Какво ремонтираме
+demo.scenarios.1.result.items.0.text: Обслужваме трансмисията, проверяваме колелата и подготвяме велосипеда за сезона.
+demo.scenarios.1.result.items.1.title: Наши ремонти
+demo.scenarios.1.result.items.1.text: Място за снимки на сервиза и завършените ремонти.
+demo.scenarios.2.topic: Първи брой
+demo.scenarios.2.preview: Брой.html · Готово
+demo.scenarios.2.voice: Състави план за първия брой на технологичен канал. Добави реалистичен пример.
+demo.scenarios.2.response: Подготвих първия брой с три примера. Можеш да го отвориш и редактираш.
+demo.scenarios.2.file: Брой.html
+demo.scenarios.2.revision.request: Съкрати началото. Добави въпрос към читателя.
+demo.scenarios.2.revision.response: Готово. Броят е обновен.
+demo.scenarios.2.revision.result.publication: Първи брой
+demo.scenarios.2.revision.result.title: Три задачи за AI
+demo.scenarios.2.revision.result.subtitle: Започнете с една малка задача.
+demo.scenarios.2.revision.result.coverAlt: Страници от първия брой с текстови колони и лилави илюстрации
+demo.scenarios.2.revision.result.items.0.title: Опитайте със свой материал.
+demo.scenarios.2.revision.result.items.0.text: Вземете статия от отметките. Помолете Aide да изведе най-важното, а след това измислете корица и сглобете кратка страница.
+demo.scenarios.2.revision.result.items.1.title: Въпрос към читателя
+demo.scenarios.2.revision.result.items.1.text: Каква задача ще възложите на AI днес?
+demo.scenarios.2.result.coverAlt: Развор с илюстрации на текст, корица и уеб страница
+demo.scenarios.2.result.title: Три задачи за AI
+demo.scenarios.2.result.subtitle: AI вече помага с рутинни задачи - от текстове до дизайн. В този брой събрахме три лесни идеи, с които можете да започнете.
+demo.scenarios.2.result.items.0.title: Анализирайте текст
+demo.scenarios.2.result.items.0.text: Изведете тезите и въпросите за проверка.
+demo.scenarios.2.result.items.1.title: Измислете корица
+demo.scenarios.2.result.items.1.text: Опишете композицията, настроението и желания формат.
+demo.scenarios.2.result.items.2.title: Създайте страница
+demo.scenarios.2.result.items.2.text: Съчетайте текста и корицата в готов HTML.
+team.eyebrow: Работа с екипа
+team.heading: Съберете свой екип от агенти
+team.preference.text: В края на материала - конкретна следваща стъпка
+team.labels.roleGroup: Изберете роля в екипа
+team.labels.roleHint: Изберете агент и вижте как ще продължи работата.
+team.labels.memoryPending: Първо ще го запазим в Aide
+team.labels.memorySaving: Aide запомня вашия формат
+team.labels.memorySaved: Запазено в Aide · достъпно за всички агенти
+team.labels.memoryApplied: Приложих предпочитанието ви
+team.labels.memoryAvailable: Знае предпочитанието ви
+team.labels.memoryNotSaved: Предпочитанието още не е запазено
+team.labels.play: Вижте работата на екипа
+team.labels.pause: Пауза
+team.labels.resume: Продължете демонстрацията
+team.labels.replay: Повторете работата на екипа
+team.labels.complete: Оттук нататък всеки агент ще работи според предпочитанието ви.
+team.labels.sourceNote: Запазено работно предпочитание и задача към избрания агент
+team.labels.stages: Етапи от работата на избрания агент
+team.labels.chats: Чатове с агенти
+team.labels.nextStep: Следваща стъпка
+team.labels.prompt: Задача
+team.labels.answer: Отговор
+team.labels.done: Резултат
+team.roles.0.role: Помощник
+team.roles.0.description: Превръща идеите в готови материали
+team.roles.0.topic: AI обзор
+team.roles.0.copy.lead: Започнете с гласова задача към Aide. Той ще подготви обзор, който след това можете да възложите на Редактора или да обсъдите с Аналитика. Изберете агент и вижте неговия чат.
+team.roles.0.copy.growth-title: Агенти за вашите задачи
+team.roles.0.copy.growth-text: Започнете с Aide и добавяйте специалисти според задачите си.
+team.roles.0.copy.chats-title: Предпочитания във всички чатове
+team.roles.0.copy.chats-text: Кажете на Aide как предпочитате да получавате материалите. Запазеното предпочитание ще е достъпно във всички ваши чатове.
+team.roles.0.copy.memory-title: Обща памет
+team.roles.0.copy.memory-rule: Една конкретна задача в края на обзора
+team.roles.0.copy.memory-explanation: Изберете проверена теза и я възложете на Редактора.
+team.roles.0.note: Запазва предпочитания от вас формат
+team.roles.0.request: "Запомни за всички агенти: в края на материала добавяй конкретна следваща стъпка. Включи я в обзора."
+team.roles.0.response: "Запомних за целия екип. Добавих следваща стъпка в обзора: избери една от проверените тези и я възложи на Редактора като идея за брой."
+team.roles.0.resultAction: Отворете AI обзора
+team.roles.0.file: Обзор-v3.html
+team.roles.0.nextStep: Избери една от проверените тези и я възложи на Редактора. Добави връзка към източника и обясни с какво тезата ще е полезна на читателя.
+team.roles.1.name: Редактор
+team.roles.1.role: Редактор
+team.roles.1.description: Пише и редактира публикации
+team.roles.1.topic: Първи брой
+team.roles.1.copy.lead: Възложете готовия материал на Редактора. Той ще подготви броя за публикуване, ще спази уговорения формат и ще посочи какво да проверите в предварителния преглед.
+team.roles.1.copy.growth-title: Добавете редактор
+team.roles.1.copy.growth-text: Възложете на Редактора заглавието и коректурата. Оставете търсенето на материали на Aide.
+team.roles.1.copy.chats-title: Вашият стил във всеки брой
+team.roles.1.copy.chats-text: Редакторът вече знае от друг чат, че за вас са важни краткото въведение и въпросът към читателя.
+team.roles.1.copy.memory-title: Публикуване по график
+team.roles.1.copy.memory-rule: Стъпка към публикуването в края на броя
+team.roles.1.copy.memory-explanation: Планирайте броя за публикуване и проверете началото в предварителния преглед.
+team.roles.1.note: Прилага правилото в друг разговор
+team.roles.1.request: Подготви този брой за публикуване.
+team.roles.1.response: "Запазих краткото начало и въпроса към читателя. Добавих накрая стъпка за публикуване: планирай броя и провери началото в предварителния преглед на Telegram."
+team.roles.1.resultAction: Отворете броя за публикуване
+team.roles.1.file: Брой-за-публикуване-v3.html
+team.roles.1.nextStep: Планирай броя за утре. Преди публикуване провери заглавието и първия абзац в предварителния преглед на Telegram.
+team.roles.2.name: Аналитик
+team.roles.2.role: Аналитик
+team.roles.2.description: Нов агент · сравнява варианти
+team.roles.2.topic: Формат на броя
+team.roles.2.copy.lead: Свържете Аналитика, когато трябва да изберете измежду няколко идеи. Той ще сравни вариантите по вашите критерии и ще предложи лесен начин да проверите избора си.
+team.roles.2.copy.growth-title: Свържете Аналитика
+team.roles.2.copy.growth-text: Възложете на Аналитика да сравни форматите, докато Редакторът подготвя броя.
+team.roles.2.copy.chats-title: Критерии от други чатове
+team.roles.2.copy.chats-text: Аналитикът ще вземе предвид аудиторията и сроковете, за които сте разказали на Aide.
+team.roles.2.copy.memory-title: Избор според критериите
+team.roles.2.copy.memory-rule: Какво да проверите първо в края на сравнението
+team.roles.2.copy.memory-explanation: Изберете една задача и проверете указанията с нея.
+team.roles.2.note: Прилага предпочитанието в нова задача
+team.roles.2.request: "Редакторът подготви първия брой. За следващия сравни три формата: анализ, подборка и инструкция."
+team.roles.2.response: Сравних трите формата. За следващия брой предлагам инструкция. Следващата стъпка е да избереш една задача и да я опишеш в три действия.
+team.roles.2.resultAction: Отворете сравнението на форматите
+team.roles.2.file: Формати-на-броя.html
+team.roles.2.nextStep: Избери една малка задача за читателя. Опиши я в три действия и ги изпълни сам, преди да публикуваш.
+team.roles.2.result.publication: Следващ брой
+team.roles.2.result.title: Откъде да започнете
+team.roles.2.result.subtitle: Три начина да продължите технологичния канал.
+team.roles.2.result.coverAlt: Редакционен разворот с план на материала
+team.roles.2.result.items.0.title: Анализ
+team.roles.2.result.items.0.text: Подходящо е, когато трябва да обясните една идея и да проверите аргументите. Нужни са изходен материал и проверка на фактите.
+team.roles.2.result.items.1.title: Подборка
+team.roles.2.result.items.1.text: Помага да сравните няколко находки. За всяка трябва да обясните кому и с какво би била полезна.
+team.roles.2.result.items.2.title: Инструкция
+team.roles.2.result.items.2.text: Дава на читателя малък резултат. За следващия брой изберете задача, която може да се повтори стъпка по стъпка.
+onboarding.eyebrow: Първи стъпки
+onboarding.heading: Запознаване с агента
+onboarding.lead: В първия разговор Aide ще попита с какво се занимавате, откъде искате да започнете и в какъв формат предпочитате да получавате резултатите.
+onboarding.providersHeading: Модели за свързване
+onboarding.providers.0.detail: В примера
+onboarding.invitationEyebrow: Първа задача
+onboarding.invitation: Сега сте вие
+onboarding.promise: След запознанството започнете с която и да е задача.
+onboarding.examples.0: Подгответе предложение за клиент
+onboarding.examples.1: Съберете идеи за уебсайт
+onboarding.examples.2: Сравнете вариантите и изберете подходящия
+onboarding.examples.3: Съставете план за стартиране на проект
+onboarding.examples.4: Изведете най-важното от дълга статия
+onboarding.pricingAction: Как да свържете Aide
+onboarding.labels.play: Вижте запознанството
+onboarding.labels.pause: Пауза
+onboarding.labels.resume: Продължете запознанството
+onboarding.labels.replay: Повторете запознанството
+onboarding.labels.waiting: бот
+onboarding.labels.connected: Codex · вход чрез ChatGPT
+onboarding.labels.complete: Демонстрацията приключи.
+onboarding.labels.send: Изпратете реплика от примера
+onboarding.integration.heading: Deepgram за гласови съобщения
+onboarding.integration.safety: Услугата за разпознаване се настройва отделно. В този пример свързването е само условно.
+onboarding.integration.confirmationLabel: Настройка на гласовите съобщения
+onboarding.integration.saving: Запазвам настройката за гласови съобщения…
+onboarding.integration.connected: Настройката е завършена.
+onboarding.integration.record: Запис на гласово съобщение…
+onboarding.integration.transcribing: Транскрибирам гласовото съобщение…
+onboarding.result.file: Варианти-на-лого.webp
+onboarding.result.caption: Вляво - емблема със спици. Вдясно - меден знак с гаечен ключ.
+onboarding.result.alt: Тъмносин знак със спици върху светла хартия и медна емблема със силует на гаечен ключ върху графитена хартия
+onboarding.siteMockup.file: Сайт-на-сервиза.html
+onboarding.siteMockup.title: Уебсайт на велосервиза
+onboarding.siteMockup.action: Отворете макета на сайта
+onboarding.siteMockup.openLabel: Отворете сайта на сервиза
+onboarding.siteMockup.previewTitle: Ремонт на велосипеди
+onboarding.summary.heading: Обобщение за сервиза
+onboarding.summary.status: Макетът е готов
+onboarding.summary.columns.0: Етап
+onboarding.summary.columns.1: Резултат
+onboarding.summary.rows.0.0: Гласови съобщения
+onboarding.summary.rows.0.1: Две транскрипции
+onboarding.summary.rows.1.0: Лого
+onboarding.summary.rows.1.1: Синя емблема със спици
+onboarding.summary.rows.2.0: Уебсайт
+onboarding.summary.rows.2.1: Първи екран и записване на час
+onboarding.summary.quoteLabel: Текст за записване на час
+onboarding.summary.quote: Напишете какво се е случило с велосипеда. Можете да прикачите снимка.
+onboarding.summary.photoAlt: Работна маса и велосипедно колело в макета на сайта
+onboarding.summary.emblemAlt: Избраната емблема със спици
+onboarding.summary.action: Отворете HTML макета
+onboarding.greeting: Здрасти! Току-що ме свързаха. Как се казваш и с какво се занимаваш?
+onboarding.turns.0.request: Казвам се Алексей. Имам сервиз за ремонт на велосипеди.
+onboarding.turns.0.response: Приятно ми е, Алексей! С коя задача да започнем?
+onboarding.turns.1.request: Подготвям сайт за сервиза. Първо ми трябва лого.
+onboarding.turns.1.response: Разбрах. Как предпочиташ да получаваш вариантите и бележките към тях?
+onboarding.turns.2.request: По два варианта и кратки пояснения. Можеш да го запомниш.
+onboarding.turns.2.response: Запомних. За сервиза ще подготвяме по два варианта с кратки пояснения. Можем да започнем.
+onboarding.turns.3.request: Нека свържем гласовите съобщения. Често диктувам задачите.
+onboarding.turns.3.response: За гласовите съобщения е необходима свързана услуга за разпознаване. Ще ти покажа как изглежда готовата настройка.
+onboarding.turns.4.request: Готово, можеш да опиташ.
+onboarding.turns.4.response: Гласовите са готови. Можеш да ми продиктуваш желанията си за логото.
+onboarding.turns.5.recording.voice: Направи два варианта за лого на сервиз за ремонт на велосипеди. Единият с колело, другият с гаечен ключ. Без текст.
+onboarding.turns.5.response: Ще направя две скици без надписи. Къде ще се вижда логото най-често?
+onboarding.turns.6.request: На сайта и на аватара. И двете да се четат лесно в малък размер.
+onboarding.turns.6.response: Готово, ето две скици. Коя да вземем за основа?
+onboarding.turns.7.request: Избираме варианта със спиците. Нека остане тъмносин.
+onboarding.turns.7.response: Разбрах. Ще използвам синьото колело като основа за следващите макети на сайта и аватара.
+onboarding.turns.8.request: Сега ми трябва първият екран на сайта с това лого.
+onboarding.turns.8.response: Кои услуги да откроим и как клиентите да си запазват час? Можеш да отговориш с глас.
+onboarding.turns.9.recording.voice: Ремонтираме велосипеди и настройваме спирачки. За да си запишат час, трябва да ни пишат. Засега не публикувай адреса.
+onboarding.turns.9.response: „Ремонт на велосипеди и настройка на спирачки“. Бутонът под заглавието да е „Пишете на майстора“. Засега не посочвам адрес.
+onboarding.turns.10.request: Добави, че могат да изпратят снимка. Срока за ремонта ще уточним след прегледа.
+onboarding.turns.10.response: „Напишете какво се е случило с велосипеда. Можете да прикачите снимка. Ще посочим срока за ремонт след преглед.“
+onboarding.turns.11.request: А за профила съкрати до две изречения.
+onboarding.turns.11.response: „Ремонтираме велосипеди и настройваме спирачки. За час ни пишете и, ако желаете, прикачете снимка.“
+onboarding.turns.12.request: Чудесно. Какво следва?
+onboarding.turns.12.response: "Сглобих HTML макет на сайта: тъмносин знак, услуги и форма за записване. Бутонът „Пишете на майстора“ отваря пример за съобщение. Прикачих готовия макет."
+onboarding.turns.13.request: "Обобщи: какво направихме и къде да видя резултата?"
+onboarding.turns.13.response: Събрах всичко в едно съобщение.
+pricing.eyebrow: Тарифи
+pricing.heading: Изберете как да свържете Aide
+pricing.lead: Сравнете ограниченията и условията за свързване.
+pricing.plans.0.name: Старт
+pricing.plans.0.action: Поръчайте „Старт“
+pricing.plans.0.fit: До три агента за ежедневни задачи.
+pricing.plans.0.features.0: До 3 бота и файлове до 20 МБ
+pricing.plans.0.features.1: Инсталиране и актуализации на Aide
+pricing.plans.0.features.2: Гласови съобщения
+pricing.plans.0.features.3: Вие свързвате хостинга и достъпа до модела
+pricing.plans.1.name: Пълен
+pricing.plans.1.action: Поръчайте „Пълен“
+pricing.plans.1.fit: Повече роли, разширения и поддръжка до едно денонощие.
+pricing.plans.1.features.0: До 7 бота и файлове до 50 МБ
+pricing.plans.1.features.1: Инсталиране, актуализации и разширения
+pricing.plans.1.features.2: Външно копие на всеки 5 дни, съхраняват се 3 копия
+pricing.plans.1.features.3: Вие свързвате хостинга и достъпа до модела
+pricing.plans.2.name: Максимум
+pricing.plans.2.action: Поръчайте „Максимум“
+pricing.plans.2.fit: Aide поддържа сървъра и достъпа до модела вместо вас.
+pricing.plans.2.features.0: Неограничен брой ботове, файлове до 500 МБ
+pricing.plans.2.features.1: Сървър, наблюдение и актуализации
+pricing.plans.2.features.2: Помощ със създаването на бот и достъпа до модела
+pricing.plans.2.features.3: Разширения и ежедневни външни копия
+faq.0.heading: Какво може агентът
+faq.0.items.0.question: Какви задачи можете да възложите на Aide?
+faq.0.items.0.answer: Помолете Aide да анализира материали, да сравни варианти, да подготви текст или първоначален макет на страница. Aide може да започне с готов вариант, а след това да го редактира в същия чат и да изпрати обновения файл.
+faq.0.items.1.question: Можете ли да получите таблица, изображение и изводи направо в чата?
+faq.0.items.1.answer: Да. Aide може да оформи сравнение като таблица, да открои цитат и да добави списък и илюстрация в едно съобщение в Telegram. При дълъг отговор можете първо да поискате изводите, а накрая - предложение за следваща стъпка.
+faq.0.items.1.link.label: Вижте пример в запознанството
+faq.0.items.2.question: Какво можете да изпратите вместо текст?
+faq.0.items.2.answer: Изпратете гласово съобщение, снимка или файл. Например, продиктувайте задача, приложете материали и помолете Aide да подготви резултат по тях. За транскрипция на гласови съобщения е необходима свързана услуга, например Deepgram. Възможността за обработка на файл зависи от формата и задачата.
+faq.0.items.3.question: Какво може да запомни Aide между разговорите?
+faq.0.items.3.answer: Помолете Aide да запомни решение, предпочитание или работно правило. Например, да подготвя по два варианта с кратки пояснения. Екипът може да използва запазените правила и в други чатове. Ботовете могат да имат различни роли, а темите помагат да разделите задачите в чата.
+faq.0.items.4.question: Може ли да зададете напомняне или проверка по график?
+faq.0.items.4.answer: Да. Например, да ви напомня за срок или редовно да проверява статус и да съобщава само при промени. За проверка на външна услуга е необходим достъп до нея. Можете да опишете честотата и повода за известието в задачата.
+faq.0.items.5.question: Може ли агентът да изпрати съобщение или да публикува материал?
+faq.0.items.5.answer: Ако е свързан подходящ инструмент и сте дали разрешение, Aide може да извърши действието според вашите правила. Например, можете да възложите подготовката на чернова, която да се изпрати само след вашето потвърждение. Проверявайте важните материали преди изпращане.
+faq.1.heading: Свързване
+faq.1.items.0.question: Трябва ли да инсталирате приложение?
+faq.1.items.0.answer: Общувате с Aide в Telegram - на телефон или компютър. Не е необходимо отделно приложение Aide.
+faq.1.items.1.question: Какво да подготвите за свързване?
+faq.1.items.1.answer: За „Старт“ и „Пълен“ са нужни бот в Telegram, акаунт при поддържан хостинг доставчик и достъп до модел. Съветникът ще ви преведе през настройката. При „Максимум“ екипът на Aide поддържа сървъра и достъпа до модела. Може да помогне и със създаването на бот.
+faq.1.items.2.question: Има ли ограничения за съобщенията и файловете?
+faq.1.items.2.answer: Aide няма дневен лимит за съобщения. Доставчикът на модела може да ограничава тежките заявки. Максималният размер на качвания файл зависи от тарифата.
+faq.1.items.3.question: Може ли да опитате преди плащане?
+faq.1.items.3.answer: Пробен период е възможен по договорка. Наличността и условията му се обсъждат преди плащане. Можете да се запознаете с възможностите на Aide и чрез интерактивните сценарии на тази страница.
+faq.1.items.3.link.label: Условия за възстановяване
+ui.beforeSetup: Преди свързването
+ui.faqHeading: Често задавани въпроси
+ui.firstStep: Първа стъпка
+ui.startQuestion: С коя задача ще започнете?
+ui.planInvitation: Изберете тарифа, за да свържете Aide и да му възложите първата задача в Telegram.
+ui.choosePlan: Изберете тарифа
+ui.backToTop: Aide, към началото на страницата
+ui.documents: Документи и поддръжка
+ui.terms: Оферта
+ui.privacy: Политика за поверителност
+ui.consent: Съгласие за обработка на данни
+ui.refunds: Възстановяване на суми
+ui.skip: Към съдържанието
+ui.navigation: Раздели на сайта
+ui.questions: Въпроси
+ui.telegramDemo: Демонстрация на Telegram
+ui.taskResult: Резултат от работата
+ui.revisionEyebrow: Продължете работата
+ui.revisionHeading: Ще го доведем до вашия вариант
+ui.revisionLead: Уточнете задачата в същия разговор и ще получите обновен резултат.
+ui.revisionDemo: Демонстрация на редакция в чата
+ui.revisionResult: Резултат от редакцията
+ui.openRevision: Отворете крайния резултат
+ui.noScript: Включете JavaScript, за да видите примерния разговор.
+ui.firstChat: Пример за първи разговор в Telegram
+ui.introChat: Запознайте се с Aide
+ui.afterPayment: Какво следва след плащането
+ui.setupSelf: При „Старт“ и „Пълен“ съветникът ще помогне да настроите бота, а хостинга и достъпа до модела свързвате вие.
+ui.setupManaged: При „Максимум“ екипът на Aide поема сървъра, достъпа до модела, актуализациите и наблюдението.
+ui.setupLink: Вижте стъпките за свързване
+ui.howToPay: Как протича плащането
+ui.paymentMethods: С карта или чрез СБП в Т-Банк. Ще получите електронна касова бележка.
+ui.trial: Пробен период е възможен по договорка. Наличността и условията му се обсъждат преди плащане.
+ui.chooseAgent: Изберете агент
+ui.understand: Изяснете задачата
+ui.write: Напишете и редактирайте
+ui.compare: Сравнете и изберете
+ui.teamStructure: Как работи екипът
+ui.saveOnce: Запазете веднъж
+ui.sharedAgents: Агенти с общо предпочитание
+ui.teamDemo: Демонстрация на работата на агентите в Telegram
+ui.agentChat: Разговор с агент
+ui.teamSteps: Етапи от работата на екипа
+ui.shop: Велосервиз
+ui.servicesHeading: Ремонт на велосипеди и настройка на спирачки
+ui.wheelAlt: Колело и дискова спирачка в сервиз
+ui.shopServices: Услуги на сервиза
+ui.servicesCopy: Ремонтираме велосипеди, проверяваме накладките и настройваме спирачките. Уточняваме срока за ремонт след преглед.
+ui.bookingCopy: Напишете какво се е случило с велосипеда. Ако желаете, прикачете снимка.
+ui.contact: Пишете на майстора
+ui.sampleMessage: „Здравейте! Спирачките на велосипеда скърцат. Прикачвам снимка. Кога мога да дойда за преглед?“
+ui.month: месец
+ui.sound: Звук на демонстрацията
+ui.enable: Включете звука
+ui.disable: Изключете звука
+ui.cover: Синя стъклена лента
+ui.opening: Отварям макета…
+ui.failed: Макетът не се зареди. Опитайте да го отворите отново.
+ui.hint: Включете звука с бутона до сценария или в горната част на страницата.
+ui.unsupported: Браузърът не успя да включи звука на демонстрацията.
+ui.on: Звукът е включен.
+ui.off: Звукът е изключен.
+ui.language: Език
+ui.banner: Сайтът все още е в разработка и не е оферта.
+ui.widget.title: Разговор с Aide
+ui.widget.subtitle: Глас и отговори на руски
+ui.widget.expand: Отвори на цял екран
+ui.widget.full: Цял екран
+ui.widget.close: Свий чата
+ui.widget.mode: Режим на разговор
+ui.widget.voice: Разговор
+ui.widget.chat: Чат
+ui.widget.idle: Aide е готов
+ui.widget.dialog: Диалог
+ui.widget.hello: Здравей! Попитай как Aide може да ти помогне в работата или как да започнеш.
+ui.widget.checking: Проверявам връзката…
+ui.widget.controls: Управление на разговора
+ui.widget.start: Започни разговор
+ui.widget.microphone: Микрофон
+ui.widget.mute: Изключи микрофона
+ui.widget.record: Запиши гласово съобщение
+ui.widget.speak: Прочитай отговорите
+ui.widget.quiet: Изключи озвучаването
+ui.widget.stop: Прекъсни отговора
+ui.widget.replay: Пусни отговора
+ui.widget.message: Съобщение
+ui.widget.question: Твоят въпрос
+ui.widget.send: Изпрати
+ui.widget.reset: Нов разговор
+ui.widget.time: Времетраене
+ui.widget.connecting: Свързвам микрофона
+ui.widget.listening: Слушам
+ui.widget.recording: Записвам
+ui.widget.muted: Микрофонът е изключен
+ui.widget.thinking: Aide подготвя отговор
+ui.widget.speaking: Aide говори
+ui.widget.unavailable: Чатът в момента е недостъпен.
+ui.widget.textOnly: Този браузър поддържа текстов чат.
+ui.widget.fixture: Демо с примерни отговори.
+ui.widget.callHint: Натисни зелената слушалка и говори на руски.
+ui.widget.chatHint: Напиши въпрос или изпрати гласово съобщение.
+ui.widget.hangup: Завърши разговора
+ui.widget.unmute: Включи микрофона
+ui.widget.sendClip: Изпрати записа
+ui.widget.cancel: Отмени записа
+ui.widget.shrink: Изход от цял екран
+ui.widget.micHint: Включи микрофона, за да продължиш.
+ui.widget.requestError: Няма отговор. Опитай пак.
+ui.widget.playbackError: Възпроизвеждането не започна.
+ui.widget.transcribing: Разпознавам записа…
+ui.widget.waiting: Aide подготвя отговор…
+ui.widget.playHint: Натисни ▶, за да чуеш отговора.
+ui.widget.textFallback: Няма звук. Отговорът е в чата.
+ui.widget.noSpeech: Не разпознах реч. Опитай пак.
+ui.widget.aborted: Заявката е прекъсната.
+ui.widget.capturing: Записвам…
+ui.widget.listenHint: Слушам те. Говори свободно.
+ui.widget.micError: Провери микрофона или премини към чата.
+ui.widget.permission: Искам достъп до микрофона…
+ui.widget.denied: Няма достъп до микрофона. Пиши в чата.
+ui.widget.requestMic: Заявявам микрофон…
+ui.widget.empty: Празен запис. Опитай пак.
+ui.widget.retry: Записът е неуспешен. Опитай пак или напиши въпроса.
+ui.widget.limit: Запис до 15 секунди. Натисни „Изпрати“, когато приключиш.
+ui.widget.micUnavailable: Микрофонът е недостъпен. Напиши въпрос.
+ui.widget.enable: Включи озвучаването
+ui.widget.stopped: Спряно. Задай следващия си въпрос.
+ui.widget.cannotPlay: Не успях да пусна отговора.
+ui.widget.answering: Aide говори…
+ui.widget.listenAgain: Не успях да пусна отговора. Слушам те.

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="{{locale}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,19 +20,20 @@
   <script src="onboarding.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#hero-main">К содержимому</a>
+  <a class="skip-link" href="#hero-main">{{ui.skip}}</a>
   <header class="site-header">
     <a class="brand" href="#hero-main"><img class="brand-mark" src="assets/aide-mark.svg" alt="" width="48" height="40"><span id="yaml-brand">aide.</span></a>
-    <nav class="site-nav" aria-label="Разделы сайта">
-      <a href="#hero-main" id="yaml-nav-demo">Как работает</a>
-      <a href="#revision" id="yaml-nav-revision">До результата</a>
-      <a href="#team" id="yaml-nav-team">Команда</a>
-      <a href="#onboarding" id="yaml-nav-onboarding">Знакомство</a>
-      <a href="#pricing" id="yaml-nav-pricing">Тарифы</a>
-      <a href="#faq">Вопросы</a>
+    <nav class="site-nav" aria-label="{{ui.navigation}}">
+      <a href="#hero-main" id="yaml-nav-demo">{{nav.demo}}</a>
+      <a href="#revision" id="yaml-nav-revision">{{nav.revision}}</a>
+      <a href="#team" id="yaml-nav-team">{{nav.team}}</a>
+      <a href="#onboarding" id="yaml-nav-onboarding">{{nav.onboarding}}</a>
+      <a href="#pricing" id="yaml-nav-pricing">{{nav.pricing}}</a>
+      <a href="#faq">{{ui.questions}}</a>
     </nav>
     <div class="header-actions">
-      <a class="header-access" id="yaml-access" href="#pricing"><span data-icon="agent"></span><span id="yaml-access-label">Подключить Aide</span></a>
+      <a class="header-access" id="yaml-access" href="#pricing"><span data-icon="agent"></span><span id="yaml-access-label">{{nav.access}}</span></a>
+      <!--AIDE_LANGUAGE-->
       <!--AIDE_SOUND_HEADER-->
     </div>
     <span class="visually-hidden" id="sound-status" role="status"></span>
@@ -46,12 +47,12 @@
     <div class="hero-main" data-motion-content>
       <div class="hero-copy">
         <p id="yaml-eyebrow" class="demo-section-eyebrow" hidden></p>
-        <h1 id="yaml-h1">Ваш<br>ИИ-агент.<br>Прямо в<br><em>Telegram.</em></h1>
-        <p id="yaml-lead" class="hero-lead">Поручите задачу - получите готовый материал.</p>
+        <h1 id="yaml-h1">{{hero.line1}}<br>{{hero.line2}}<br>{{hero.line3}}<br><em>Telegram.</em></h1>
+        <p id="yaml-lead" class="hero-lead">{{hero.sub}}</p>
         <div class="demo-panel" id="demo-panel">
           <div class="demo-topics" id="demo-topics" role="group" hidden></div>
           <div class="demo-start-row">
-            <button class="primary-button" id="start-demo" type="button"><span id="start-demo-icon" data-icon="play"></span><span id="yaml-demo-cta">Смотреть сценарий</span></button>
+            <button class="primary-button" id="start-demo" type="button"><span id="start-demo-icon" data-icon="play"></span><span id="yaml-demo-cta">{{hero.cta_demo}}</span></button>
             <!--AIDE_SOUND_INLINE-->
           </div>
           <div class="demo-controls">
@@ -75,7 +76,7 @@
             <span data-icon="arrow"></span>
             <span class="demo-cursor"></span>
           </span>
-          <section class="phone" id="phone" aria-label="Демонстрация Telegram">
+          <section class="phone" id="phone" aria-label="{{ui.telegramDemo}}">
             <i class="hardware-button mute" aria-hidden="true"></i><i class="hardware-button volume-one" aria-hidden="true"></i><i class="hardware-button volume-two" aria-hidden="true"></i><i class="hardware-button power" aria-hidden="true"></i>
             <div class="phone-shell"><div class="phone-screen">
               <div class="ios-status" aria-hidden="true"><span id="ios-time"></span><span class="dynamic-island"><i></i></span><span class="status-icons"><svg viewBox="0 0 22 14"><path d="M2 12V9m5 3V6m5 6V3m5 9V1"/></svg><svg viewBox="0 0 20 15"><path d="M2 5a12 12 0 0 1 16 0M5 8a7 7 0 0 1 10 0m-7 3a3 3 0 0 1 4 0"/><circle cx="10" cy="13" r="1"/></svg><svg viewBox="0 0 26 14"><rect x="1" y="2" width="20" height="10" rx="3"/><path d="M24 5v4"/><rect class="battery-fill" x="4" y="5" width="14" height="4" rx="1"/></svg></span></div>
@@ -90,10 +91,10 @@
             </div></div>
           </section>
 
-          <section class="result-window" id="result-window" aria-label="Результат работы">
+          <section class="result-window" id="result-window" aria-label="{{ui.taskResult}}">
             <div class="browser-toolbar" aria-hidden="true">
               <div class="traffic-lights"><i></i><i></i><i></i></div>
-              <div class="browser-address"><svg viewBox="0 0 16 16"><path d="M4 7h8v7H4zM5.5 7V4a2.5 2.5 0 0 1 5 0v3"/></svg><span id="browser-file">Обзор.html</span></div>
+              <div class="browser-address"><svg viewBox="0 0 16 16"><path d="M4 7h8v7H4zM5.5 7V4a2.5 2.5 0 0 1 5 0v3"/></svg><span id="browser-file">{{demo.scenarios.0.file}}</span></div>
               <svg class="reload-icon" viewBox="0 0 24 24"><path d="M19 10a7 7 0 1 0 .2 5M19 4v6h-6"/></svg>
             </div>
             <div class="result-art">
@@ -130,9 +131,9 @@
     </div>
     <div class="revision-layout" data-motion-content>
       <header class="revision-copy demo-section-intro">
-        <p class="demo-section-eyebrow">Продолжить работу</p>
-        <h2 id="revision-heading">Доведём до вашего варианта</h2>
-        <p class="demo-section-lead">Уточните задачу в том же разговоре - и получите обновлённый результат.</p>
+        <p class="demo-section-eyebrow">{{ui.revisionEyebrow}}</p>
+        <h2 id="revision-heading">{{ui.revisionHeading}}</h2>
+        <p class="demo-section-lead">{{ui.revisionLead}}</p>
         <div class="revision-controls">
           <div class="revision-start-row">
             <button id="revision-play" class="primary-button" type="button" aria-controls="revision-chat"></button>
@@ -145,7 +146,7 @@
         </div>
       </header>
       <div class="revision-device">
-        <div class="phone revision-phone" aria-label="Демонстрация правки в чате">
+        <div class="phone revision-phone" aria-label="{{ui.revisionDemo}}">
           <span class="demo-pointer revision-pointer" id="revision-pointer" aria-hidden="true" hidden>
             <span data-icon="arrow"></span>
             <span class="demo-cursor"></span>
@@ -163,7 +164,7 @@
             <div class="phone-content" id="revision-chat" role="region"></div>
             <div class="composer" id="revision-composer" aria-hidden="true">
               <span class="composer-clip" data-icon="paperclip"></span>
-              <span class="composer-field"><span id="revision-composer-text">Сообщение</span></span>
+              <span class="composer-field"><span id="revision-composer-text">{{demo.labels.message}}</span></span>
               <span class="composer-action" data-icon="mic"></span>
             </div>
             <div class="home-indicator" aria-hidden="true"><i></i></div>
@@ -172,7 +173,7 @@
         <div class="step-switcher revision-stages" id="revision-stages" role="group"></div>
       </div>
       <div class="revision-result">
-        <article class="revision-window" id="revision-result" aria-label="Результат доработки">
+        <article class="revision-window" id="revision-result" aria-label="{{ui.revisionResult}}">
           <div class="browser-toolbar">
             <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="browser-address"><span data-icon="file" aria-hidden="true"></span><span id="revision-filename"></span></div>
@@ -181,7 +182,7 @@
           <div class="revision-pages" id="revision-pages"></div>
         </article>
         <button class="demo-result-link revision-open" id="revision-open" type="button">
-          <span data-icon="expand" aria-hidden="true"></span><span>Открыть итоговый результат</span>
+          <span data-icon="expand" aria-hidden="true"></span><span>{{ui.openRevision}}</span>
         </button>
       </div>
     </div>
@@ -198,6 +199,6 @@
     <article class="dialog-content" id="dialog-content"></article>
     <div class="dialog-actions"><a id="download-document" class="primary-button" download><span data-icon="download"></span><span id="download-document-label"></span></a><p id="document-note"></p></div>
   </dialog>
-  <noscript><p class="noscript-note">Для демонстрации диалога включите JavaScript. Тексты Hero уже загружены из YAML.</p></noscript>
+  <noscript><p class="noscript-note">{{ui.noScript}}</p></noscript>
 </body>
 </html>

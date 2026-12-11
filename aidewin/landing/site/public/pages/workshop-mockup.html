@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="ru">
+<html lang="{{locale}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-  <title>Веломастерская</title>
+  <title>{{ui.shop}}</title>
   <style>
     :root {
       color-scheme: light;
@@ -94,21 +94,21 @@
 <body>
   <main>
     <header>
-      <div class="brand"><img src="assets/onboarding-workshop-mark.webp" alt="" width="44" height="44">Веломастерская</div>
-      <h1>Ремонт велосипедов и настройка тормозов</h1>
-      <img class="cover" src="assets/workshop-brakes.webp" alt="Колесо и дисковый тормоз велосипеда в мастерской" width="1920" height="640">
+      <div class="brand"><img src="assets/onboarding-workshop-mark.webp" alt="" width="44" height="44">{{ui.shop}}</div>
+      <h1>{{ui.servicesHeading}}</h1>
+      <img class="cover" src="assets/workshop-brakes.webp" alt="{{ui.wheelAlt}}" width="1920" height="640">
     </header>
     <div class="info">
       <section aria-labelledby="services-title">
-        <h2 id="services-title">Услуги мастерской</h2>
-        <p>Ремонтируем велосипеды, проверяем колодки и настраиваем тормоза. Срок ремонта уточняем после осмотра.</p>
+        <h2 id="services-title">{{ui.shopServices}}</h2>
+        <p>{{ui.servicesCopy}}</p>
       </section>
       <section aria-labelledby="booking-title">
-        <h2 id="booking-title">Как записаться</h2>
-        <p>Напишите, что случилось с велосипедом. Если удобно, приложите фото.</p>
+        <h2 id="booking-title">{{demo.scenarios.1.revision.result.items.1.title}}</h2>
+        <p>{{ui.bookingCopy}}</p>
         <details>
-          <summary>Написать мастеру</summary>
-          <p>«Здравствуйте! У велосипеда скрипят тормоза. Прикладываю фото. Когда можно приехать на осмотр?»</p>
+          <summary>{{ui.contact}}</summary>
+          <p>{{ui.sampleMessage}}</p>
         </details>
       </section>
     </div>

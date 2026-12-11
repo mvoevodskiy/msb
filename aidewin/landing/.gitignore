@@ -1,3 +1,4 @@
 dist/
 hero-preview.html
+hero-preview.*.html
 node_modules/

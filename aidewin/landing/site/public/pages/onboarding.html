@@ -14,7 +14,7 @@
       <div class="onboarding-playback">
         <div class="onboarding-site-action">
           <button class="demo-result-link onboarding-open-site" id="onboarding-open-site" type="button" aria-controls="document-dialog" hidden>
-            <span data-icon="expand"></span><span id="onboarding-open-site-label">Открыть сайт мастерской</span>
+            <span data-icon="expand"></span><span id="onboarding-open-site-label">{{onboarding.siteMockup.openLabel}}</span>
           </button>
           <span class="onboarding-site-mascot" aria-hidden="true">
             <img class="onboarding-mascot-body" src="assets/motion-wave-agent.webp" alt="" width="256" height="256">
@@ -40,7 +40,7 @@
     </div>
 
     <div class="onboarding-device">
-      <div class="phone onboarding-phone" id="onboarding-phone" aria-label="Пример первого разговора в Telegram">
+      <div class="phone onboarding-phone" id="onboarding-phone" aria-label="{{ui.firstChat}}">
         <span class="demo-pointer onboarding-pointer" id="onboarding-pointer" aria-hidden="true" hidden>
           <span data-icon="arrow"></span><span class="demo-cursor"></span>
         </span>
@@ -63,10 +63,10 @@
             <div class="tg-title"><strong>Aide</strong><span class="tg-subtitle" id="onboarding-subtitle"></span></div>
             <img class="tg-avatar" src="assets/avatar-main.webp" alt="" width="48" height="48">
           </header>
-          <div class="phone-content" id="onboarding-chat" role="region" aria-label="Знакомство с Aide" tabindex="0"><div class="chat-log" id="onboarding-log"></div></div>
+          <div class="phone-content" id="onboarding-chat" role="region" aria-label="{{ui.introChat}}" tabindex="0"><div class="chat-log" id="onboarding-log"></div></div>
           <div class="composer" id="onboarding-composer">
             <span class="composer-clip" data-icon="paperclip" aria-hidden="true"></span>
-            <span class="composer-field" aria-hidden="true"><span id="onboarding-input">Сообщение</span></span>
+            <span class="composer-field" aria-hidden="true"><span id="onboarding-input">{{demo.labels.message}}</span></span>
             <span class="composer-action" id="onboarding-mic" data-icon="mic" aria-hidden="true"></span>
             <button class="composer-action onboarding-send" id="onboarding-send" type="button" data-icon="send" hidden></button>
           </div>

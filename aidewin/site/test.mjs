@@ -141,3 +141,26 @@ test('the voice prefix is forwarded to the configured upstream', async () => {
   upstream.close();
   await Promise.all([once(server, 'close'), once(upstream, 'close')]);
 });
+
+test('landing locales keep the plan links, demo content and selected language', async t => {
+  const {server} = createSite();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  for (const [code, heading] of [['ru', 'Ваш'], ['en', 'Your'], ['de', 'Ihr'], ['bg', 'Вашият']]) {
+    const page = await (await fetch(origin + '/?lang=' + code)).text();
+    assert.ok(page.includes(`<html lang="${code}">`));
+    assert.ok(page.includes(`<h1 id="yaml-h1">${heading}<br>`));
+    assert.ok(page.includes(`value="?lang=${code}" selected`));
+    assert.equal(page.match(/class="faq-item"/g)?.length, 10);
+    assert.equal(page.match(/class="language-picker"/g)?.length, 1);
+    assert.equal(page.includes('{{ui.'), false);
+    for (const plan of ['start', 'full', 'max']) assert.ok(page.includes('/checkout?plan=' + plan));
+    if (code === 'en' || code === 'de') {
+      assert.doesNotMatch(page.split('<div id="aide-voice"')[0], /[А-Яа-яЁё]/u);
+    }
+  }
+  const fallback = await (await fetch(origin + '/?lang=unknown')).text();
+  assert.match(fallback, /<html lang="ru">/);
+});

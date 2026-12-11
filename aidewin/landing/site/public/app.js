@@ -7,6 +7,16 @@
   const content = window.AIDE_HERO;
   if (!content?.demo) return;
   const config = content.demo;
+  const {locale, ui} = content;
+  const language = document.querySelector('.language-picker');
+  language.addEventListener('change', () => {
+    const target = new URL(language.value, location.href);
+    target.hash = location.hash;
+    location.assign(target);
+  });
+  window.addEventListener('pageshow', () => {
+    language.value = language.querySelector('[selected]').value;
+  });
   const L = config.labels;
   const T = config.timing;
   const sound = window.createAideSound(config.assets.keyboard);
@@ -24,7 +34,7 @@
     ? (s.durationMs ?? s.voiceDuration.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0) * 1000)
     : 0;
   const $ = (id) => document.getElementById(id);
-  const deviceClock = new Intl.DateTimeFormat('ru-RU', {
+  const deviceClock = new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   let revisionClockFloor = 0;
@@ -239,7 +249,7 @@
   function playRecording() {
     if (view !== 'chat' || cursor >= voiceAt()) return;
     if (cursor <= voiceLeadMs) sound.cue('hero', 'record');
-    sound.voice('hero', scenario().voiceAudio, (cursor - voiceLeadMs) / 1000);
+    sound.voice('hero', scenario(), (cursor - voiceLeadMs) / 1000);
   }
   function soundHeroStep(previous) {
     if (view !== 'chat') return;
@@ -434,7 +444,7 @@
     return `<div class="message in transcript-message" data-message="transcript" aria-label="${esc(L.transcript)}"><blockquote class="transcript-quote"><p>${esc(s.voice)}</p></blockquote>${showWave ? transcriptWave() : ''}${meta}</div>`;
   }
   function metrics(contextPercent, responseMs) {
-    const seconds = (responseMs / 1000).toLocaleString('ru-RU',{maximumFractionDigits:1});
+    const seconds = (responseMs / 1000).toLocaleString(locale,{maximumFractionDigits:1});
     const percent = Math.min(100,Math.max(0,Number(contextPercent)));
     const circles = '●'.repeat(Math.ceil(percent / (100/3))) + '○'.repeat(3-Math.ceil(percent/(100/3)));
     return `<div class="agent-metrics" title="${esc(L.metricsHint)}" aria-label="${esc(L.responseTime)}: ${seconds} ${esc(L.seconds)}. ${esc(L.context)}: ${percent}%. ${esc(L.metricsHint)}"><span>⏱ ${seconds} ${esc(L.seconds)}</span><span aria-hidden="true">·</span><span class="context-circles" aria-hidden="true">${circles}</span><span>${percent}%</span></div>`;
@@ -655,7 +665,7 @@
     $('result-window').setAttribute('aria-label',`${L.documentLabel}: ${s.file}`);
   }
   const coverFor = s => s.result.cover || config.assets.cover;
-  const coverAlt = s => s.result.coverAlt || 'Синяя стеклянная лента';
+  const coverAlt = s => s.result.coverAlt || ui.cover;
   const coverAvatarFor = s => s.avatar ?? bots.get(s.botId)?.avatar;
   function setImage(image, src) {
     image.classList.remove('image-unavailable');
@@ -666,7 +676,7 @@
     if (original && coverFor(original) !== coverFor(s)) {
       return {src: coverFor(original), alt: coverAlt(original)};
     }
-    return {src: config.assets.cover, alt: 'Синяя стеклянная лента'};
+    return {src: config.assets.cover, alt: ui.cover};
   }
   function coverMarkup(s, className = '') {
     const fallback = coverFallback(s);
@@ -740,13 +750,13 @@
     ]);
     if (!documentIsOpen(request)) return;
     const inlineStyle='body{font-family:Arial,sans-serif;margin:0;background:#f4f7fc;color:#14233d}main{max-width:880px;margin:30px auto;background:#fff;border-radius:24px;overflow:hidden;padding:0 36px 30px}img{width:calc(100% + 72px);margin-left:-36px;max-height:340px;object-fit:cover}h2{font-size:38px;letter-spacing:-.04em;line-height:1.05}p{line-height:1.5;color:#5b6980}.result-items{display:grid;gap:22px;margin:25px 0}.result-item{display:flex;gap:18px}.result-item>span{color:#0869ff}.result-item svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8}h3{margin:0 0 6px}.result-item p{margin:0}.note{border-top:1px solid #e3eaf7;padding-top:18px;font-size:12px}@media(max-width:600px){main{margin:0;border-radius:0;padding:0 22px 22px}img{width:calc(100% + 44px);margin-left:-22px}h2{font-size:30px}}';
-    const html=`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.result.title)}</title><style>${inlineStyle}</style><main>${documentBody(cover,s,avatar)}<p class="note">${esc(L.documentNote)}</p></main></html>`;
+    const html=`<!doctype html><html lang="${locale}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(s.result.title)}</title><style>${inlineStyle}</style><main>${documentBody(cover,s,avatar)}<p class="note">${esc(L.documentNote)}</p></main></html>`;
     setDocumentDownload(html, s.file);
   }
 
   async function openHtmlPage(page) {
     const title = `<h2 class="visually-hidden" id="dialog-title">${esc(page.title)}</h2>`;
-    const request = showDocument(page.file, `${title}<p role="status">Открываю макет…</p>`);
+    const request = showDocument(page.file, `${title}<p role="status">${esc(ui.opening)}</p>`);
     try {
       const assets = await Promise.all(Object.values(page.assets).map(async path => [path, await portableCover(path)]));
       if (!documentIsOpen(request)) return;
@@ -760,12 +770,12 @@
       $('dialog-content').append(frame);
       setDocumentDownload(html, page.file);
     } catch {
-      if (documentIsOpen(request)) $('dialog-content').innerHTML = `${title}<p role="status">Макет не загрузился. Попробуйте открыть его ещё раз.</p>`;
+      if (documentIsOpen(request)) $('dialog-content').innerHTML = `${title}<p role="status">${esc(ui.failed)}</p>`;
     }
   }
   function voicePreview(s = scenario(), revisionVoice = null) {
     if (!sound.enabled) {
-      $('sound-status').textContent = 'Включите звук кнопкой рядом со сценарием или в шапке.';
+      $('sound-status').textContent = ui.hint;
       return;
     }
     claimPlayback('voice');
@@ -801,7 +811,7 @@
     };
     activeVoiceMessage = message;
     loading();
-    if (s.voiceAudio) {
+    if (locale === 'ru' && s.voiceAudio) {
       voiceAudio = document.createElement('audio');
       voiceAudio.hidden = true;
       voiceAudio.src = s.voiceAudio;
@@ -820,8 +830,8 @@
     }
     const utterance = new SpeechSynthesisUtterance(s.voice);
     voiceUtterance = utterance;
-    utterance.lang='ru-RU'; utterance.rate=1.05;
-    const voice=window.speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith('ru'));
+    utterance.lang=locale; utterance.rate=1.05;
+    const voice=window.speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith(locale));
     if(voice)utterance.voice=voice;
     utterance.onstart = started;
     utterance.onend = finish;
@@ -835,7 +845,7 @@
   function syncSoundControls() {
     for (const button of soundToggles) {
       button.setAttribute('aria-pressed', String(sound.enabled));
-      button.title = sound.enabled ? 'Выключить звук' : 'Включить звук';
+      button.title = sound.enabled ? ui.disable : ui.enable;
     }
   }
   async function toggleSound(event) {
@@ -846,17 +856,17 @@
       const trigger = event.currentTarget;
       for (const button of soundToggles) button.disabled = true;
       const recordings = content.onboarding?.turns.flatMap(turn => turn.recording?.voiceAudio ?? []) ?? [];
-      await sound.enable([...config.scenarios.map(s => s.voiceAudio), ...recordings].filter(Boolean));
+      await sound.enable(locale === 'ru' ? [...config.scenarios.map(s => s.voiceAudio), ...recordings].filter(Boolean) : []);
       for (const button of soundToggles) button.disabled = false;
       trigger.focus({preventScroll: true});
       if (!sound.enabled) {
-        $('sound-status').textContent = 'Браузер не смог включить звук демонстрации.';
+        $('sound-status').textContent = ui.unsupported;
         return;
       }
       if (playing && !document.hidden) playRecording();
     }
     syncSoundControls();
-    $('sound-status').textContent = sound.enabled ? 'Звук включён.' : 'Звук выключен.';
+    $('sound-status').textContent = sound.enabled ? ui.on : ui.off;
   }
   soundToggles.forEach(button => button.addEventListener('click', toggleSound));
   $('start-demo').addEventListener('click', () => {
@@ -1344,7 +1354,7 @@
       claim: () => claimPlayback('onboarding'),
       registerPause: handler => { pauseOnboarding = handler; },
       cue: name => sound.cue('onboarding', name),
-      voice: (url, offset) => sound.voice('onboarding', url, offset),
+      voice: (recording, offset) => sound.voice('onboarding', recording, offset),
       previewVoice: (message, recording) => voicePreview(recording, message),
       stopSound: () => sound.stop('onboarding'),
       typeRequest: (field, text, elapsedMs) => typeRequest(field, text, elapsedMs, 'onboarding'),

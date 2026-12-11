@@ -22,13 +22,51 @@ export function loadYaml(directory = contentDir, name = 'copy-personal.yaml') {
   return parse(readFileSync(path.join(directory, name), 'utf8'));
 }
 
-/** Each scene keeps its own copy and uses the same safe browser boot. */
-export function loadCopy() {
-  return {
+export const languages = ['ru', 'en', 'de', 'bg'];
+
+export function loadCopy(locale = 'ru') {
+  if (!languages.includes(locale)) throw new Error('Unknown landing locale');
+  const copy = {
+    locale,
     ...loadYaml(),
     team: loadYaml(contentDir, 'team.yaml'),
     onboarding: loadYaml(contentDir, 'onboarding.yaml'),
+    pricing: loadYaml(contentDir, 'pricing.yaml'),
+    faq: loadYaml(contentDir, 'faq.yaml'),
+    ui: loadYaml(contentDir, 'ui.yaml'),
   };
+  if (locale === 'ru') return copy;
+  const translations = loadYaml(path.join(contentDir, 'locales'), locale + '.yaml');
+  // Apply text overrides only. Timings, assets, prices and routes stay shared.
+  function translate(object, prefix = '') {
+    for (const [name, value] of Object.entries(object)) {
+      const key = prefix + name;
+      if (value && typeof value === 'object') translate(value, key + '.');
+      else if (typeof value === 'string' && /[А-Яа-яЁё]/.test(value)) {
+        if (typeof translations[key] !== 'string' || !translations[key].trim()) {
+          throw new Error('Missing translation: ' + locale + '/' + key);
+        }
+        object[name] = translations[key];
+      }
+    }
+  }
+  translate(copy);
+  return copy;
+}
+
+function fillLabels(html, copy) {
+  return html.replace(/{{([a-zA-Z0-9_.-]+)}}/g, (_, key) => {
+    const value = key.split('.').reduce((item, part) => item?.[part], copy);
+    if (typeof value !== 'string') throw new Error('Missing label: ' + key);
+    return escapeHtml(value);
+  });
+}
+
+function languagePicker(copy, href) {
+  const options = languages.map(code =>
+    `<option lang="${code}" value="${escapeHtml(href(code))}"${copy.locale === code ? ' selected' : ''}>${code.toUpperCase()}</option>`
+  );
+  return `<select class="language-picker" aria-label="${escapeHtml(copy.ui.language)}">${options.join('')}</select>`;
 }
 
 export function replaceElement(html, id, innerHtml) {
@@ -69,8 +107,7 @@ export function fillStory(html, copy) {
   return html;
 }
 
-function renderPricing() {
-  const copy = loadYaml(contentDir, 'pricing.yaml');
+function renderPricing(copy) {
   let html = readFileSync(path.join(publicDir, 'pages', 'pricing.html'), 'utf8');
   for (const key of ['eyebrow', 'heading', 'lead']) {
     html = replaceElement(html, `pricing-${key}`, escapeHtml(copy[key]));
@@ -81,7 +118,7 @@ function renderPricing() {
     return `<article class="pricing-card${highlighted}">
       <h3>${escapeHtml(plan.name)}</h3>
       <p class="pricing-fit">${escapeHtml(plan.fit)}</p>
-      <p class="pricing-price"><strong>${escapeHtml(plan.monthly)}</strong> / месяц</p>
+      <p class="pricing-price"><strong>${escapeHtml(plan.monthly)}</strong> / {{ui.month}}</p>
       <ul class="pricing-features">${features}</ul>
       <a class="primary-button" href="${escapeHtml(plan.url)}"><span data-icon="${escapeHtml(plan.icon)}" aria-hidden="true"></span>${escapeHtml(plan.action)}</a>
     </article>`;
@@ -89,8 +126,7 @@ function renderPricing() {
   return replaceElement(html, 'pricing-plans', plans.join(''));
 }
 
-function renderFaq() {
-  const groups = loadYaml(contentDir, 'faq.yaml');
+function renderFaq(groups) {
   const html = readFileSync(path.join(publicDir, 'pages', 'faq.html'), 'utf8');
   const renderItem = ({question, answer, link}) => {
     const action = link ? `<a class="landing-text-link" href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a>` : '';
@@ -108,21 +144,22 @@ function renderFaq() {
 
 function soundControl(inHeader) {
   const placement = inHeader ? ' id="demo-sound"' : '';
-  return `<button class="sound-toggle${inHeader ? '' : ' sound-toggle-inline'}"${placement} data-sound-toggle type="button" aria-label="Звук демонстрации" aria-pressed="false" title="Включить звук">
+  return `<button class="sound-toggle${inHeader ? '' : ' sound-toggle-inline'}"${placement} data-sound-toggle type="button" aria-label="{{ui.sound}}" aria-pressed="false" title="{{ui.enable}}">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="sound-off" d="m16 10 5 5m0-5-5 5"/></svg>
   </button>`;
 }
 
-export function renderHero(copy = loadCopy(), template = readFileSync(path.join(publicDir, 'pages', 'index.html'), 'utf8')) {
+export function renderHero(copy = loadCopy(), template = readFileSync(path.join(publicDir, 'pages', 'index.html'), 'utf8'), href = code => '?lang=' + code) {
   const page = template
     .replace('<!--AIDE_TEAM_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'team.html'), 'utf8'))
     .replace('<!--AIDE_ONBOARDING_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'onboarding.html'), 'utf8'))
-    .replace('<!--AIDE_PRICING_SECTION-->', renderPricing)
-    .replace('<!--AIDE_FAQ_SECTION-->', renderFaq)
+    .replace('<!--AIDE_PRICING_SECTION-->', () => renderPricing(copy.pricing))
+    .replace('<!--AIDE_FAQ_SECTION-->', () => renderFaq(copy.faq))
     .replace('<!--AIDE_FOOTER-->', () => readFileSync(path.join(publicDir, 'pages', 'footer.html'), 'utf8'))
+    .replace('<!--AIDE_LANGUAGE-->', () => languagePicker(copy, href))
     .replace('<!--AIDE_SOUND_HEADER-->', () => soundControl(true))
     .replaceAll('<!--AIDE_SOUND_INLINE-->', () => soundControl(false));
-  let html = fillStory(page, copy);
+  let html = fillStory(fillLabels(page, copy), copy);
   const initialRole = copy.team?.roles.find(role => role.id === copy.team.initialRole);
   const labels = {
     'yaml-brand': copy.hero.brand,
@@ -171,9 +208,10 @@ export function renderHero(copy = loadCopy(), template = readFileSync(path.join(
   const siteMockup = copy.onboarding?.siteMockup;
   const browserCopy = siteMockup ? {...copy, onboarding: {...copy.onboarding, siteMockup: {
     ...siteMockup,
-    html: readFileSync(path.join(publicDir, 'pages', 'workshop-mockup.html'), 'utf8'),
+    html: fillLabels(readFileSync(path.join(publicDir, 'pages', 'workshop-mockup.html'), 'utf8'), copy),
   }}} : copy;
-  const boot = JSON.stringify(browserCopy).replace(/[<>&\u2028\u2029]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  const {pricing, faq, ...clientCopy} = browserCopy;
+  const boot = JSON.stringify(clientCopy).replace(/[<>&\u2028\u2029]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
   return html
     .replace('<!--AIDE_TITLE-->', escapeHtml(copy.hero.title))
     .replace('<!--AIDE_DESCRIPTION-->', escapeHtml(copy.hero.description))

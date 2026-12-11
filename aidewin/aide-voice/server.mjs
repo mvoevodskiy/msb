@@ -243,7 +243,7 @@ const landingTypes = new Map([
 
 async function serveLocalLanding(res, pathname) {
   const requested = pathname === '/' ? '/index.html' : decodeURIComponent(pathname);
-  if (requested !== '/index.html' && !/^\/(?:assets\/)?[a-z0-9_-]+\.(?:css|js|svg|webp|mp3)$/.test(requested)) {
+  if (!/^\/index(?:\.(?:en|de|bg))?\.html$/.test(requested) && !/^\/(?:assets\/)?[a-z0-9_-]+\.(?:css|js|svg|webp|mp3)$/.test(requested)) {
     throw new RequestError(404, 'Маршрут не найден.');
   }
   try {

@@ -9,7 +9,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
+import { languages, loadCopy, renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const voiceDir = path.join(root, '..', 'aide-voice');
@@ -196,8 +196,12 @@ function devBanner(site) {
   return `<p class="dev-banner" role="status">${escapeHtml(text)}</p>`;
 }
 
-function landingDocument(bannerHtml) {
-  let html = renderHero();
+function landingDocument(bannerHtml, locale) {
+  const copy = loadCopy(locale);
+  let html = renderHero(copy);
+  if (bannerHtml && locale !== 'ru') {
+    bannerHtml = `<p class="dev-banner" role="status">${escapeHtml(copy.ui.banner)}</p>`;
+  }
   if (bannerHtml) {
     const style = '<style>.dev-banner{width:100%;margin:0;padding:14px 24px;background:#20222a;color:#ffe14a;text-align:center;font:700 16px/1.45 sans-serif}</style>';
     html = html.replace('</head>', `${style}</head>`).replace('<body>', `<body>${bannerHtml}`);
@@ -272,7 +276,7 @@ export function createSite(options = {}) {
   const host = hostClient(content.how);
   const boot = `<script>window.AIDE_PLANS=${JSON.stringify(plans)};window.AIDE_HOST=${JSON.stringify(host)};window.AIDE_SUPPORT=${JSON.stringify(content.site.support || {})};</script>`;
   const bannerHtml = devBanner(content.site);
-  const landingHtml = landingDocument(bannerHtml);
+  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale)]));
   const voiceUpstream = String(options.voiceUpstream || '').replace(/\/$/, '');
   const voiceProxyToken = options.voiceProxyToken || '';
   const files = Object.fromEntries(Object.values(pages).map((name) => [name, readFileSync(path.join(publicDir, 'pages', name), 'utf8')]));
@@ -349,7 +353,8 @@ export function createSite(options = {}) {
         return;
       }
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-        send(res, 200, landingHtml, 'text/html; charset=utf-8');
+        const locale = url.searchParams.get('lang');
+        send(res, 200, landingPages.get(locale) ?? landingPages.get('ru'), 'text/html; charset=utf-8');
         return;
       }
       if (req.method === 'GET' && url.pathname === '/business') {

@@ -1,0 +1,498 @@
+hero.title: Aide – Ihr KI-Agent in Telegram
+hero.description: Geben Sie Aide eine Aufgabe in Telegram und sehen Sie in der interaktiven Demo, wie daraus ein fertiger Entwurf wird.
+hero.eyebrow: Aufgabe stellen
+hero.line1: Ihr
+hero.line2: KI-Agent.
+hero.line3: Direkt in
+hero.sub: Aufgabe senden und das Ergebnis direkt im Chat erhalten.
+hero.cta_demo: Demo starten
+nav.demo: So geht’s
+nav.revision: Überarbeiten
+nav.team: Team
+nav.onboarding: Kennenlernen
+nav.pricing: Tarife
+nav.access: Aide starten
+demo.revision.play: Demo starten
+demo.revision.before: Vorher
+demo.revision.instruction: Überarbeitung
+demo.revision.after: Nachher
+demo.revision.stages: Überarbeitungsschritte
+demo.revision.updated: Aktualisiert
+demo.thoughts.0.text: Ich denke nach…
+demo.thoughts.1.text: Ich tüftele…
+demo.thoughts.2.text: Ich formuliere…
+demo.labels.today: Heute
+demo.labels.chats: Chats
+demo.labels.search: Suche
+demo.labels.all: Alle
+demo.labels.personal: Privat
+demo.labels.bot: Bot
+demo.labels.allMessages: Alle Nachrichten
+demo.labels.allMessagesHint: Nachrichten aus allen Themen
+demo.labels.typing: schreibt …
+demo.labels.message: Nachricht
+demo.labels.recording: Sprachnachricht wird aufgenommen…
+demo.labels.recordingHint: Sprachdemos - kein Mikrofon wird verwendet
+demo.labels.voiceLabel: Beispiel-Sprachnachricht anhören
+demo.labels.voiceStop: Wiedergabe stoppen
+demo.labels.voiceLoading: Laden stoppen
+demo.labels.voiceUnavailable: Die Sprachnachricht konnte nicht abgespielt werden. Versuchen Sie es erneut oder lesen Sie die Transkription.
+demo.labels.transcript: Transkription der Sprachnachricht
+demo.labels.back: Zurück
+demo.labels.openTopics: Bot-Themen öffnen
+demo.labels.send: Nachricht in der Demo senden
+demo.labels.voice: Sprachnachricht anzeigen
+demo.labels.play: Dialog abspielen
+demo.labels.pause: Pausieren
+demo.labels.replay: Dialog wiederholen
+demo.labels.resume: Dialog fortsetzen
+demo.labels.stepPrompt: Aufgabe
+demo.labels.stepResponse: Antwort
+demo.labels.stepResult: Ergebnis
+demo.labels.stages: Schritte des Demo-Dialogs
+demo.labels.showResult: Ergebnis öffnen
+demo.labels.fileSize: HTML · 156 KB
+demo.labels.responseTime: Antwortzeit
+demo.labels.context: Gesprächskontext
+demo.labels.metricsHint: Antwortzeit und Kontextauslastung sind Demo-Werte, keine Messwerte des verbundenen Agenten.
+demo.labels.seconds: Sek.
+demo.labels.demoNote: Demo-Dialog
+demo.labels.chooseBots: Bot auswählen
+demo.labels.chooseScenario: Gesprächsthema auswählen
+demo.labels.openBotTopics: Themen öffnen
+demo.labels.sources: Verwendete Quellen
+demo.labels.sourceNote: Sprachauftrag und Chatverlauf
+demo.labels.sourceCount: Daten dieses Beispiels
+demo.labels.resultPreview: Ergebnisbeispiel
+demo.labels.resultReady: Fertiges Material
+demo.labels.documentLabel: Im Demo erstelltes Dokument
+demo.labels.close: Schließen
+demo.labels.download: HTML-Beispiel herunterladen
+demo.labels.documentNote: "Demomaterial: Es sind keine echten Quellen oder externen Dienste verbunden."
+demo.labels.botListHint: Assistent auswählen
+demo.labels.contacts: Kontakte
+demo.labels.calls: Anrufe
+demo.labels.settings: Einstellungen
+demo.labels.chooseTopic: Gesprächsthema auswählen
+demo.labels.topicHint: Gespräche bleiben in ihren Themen
+demo.labels.voicePreview: Sprachnachricht
+demo.labels.footerHint: Texte und Szenarien werden in YAML bearbeitet
+demo.labels.topicsOf: Bot-Themen
+demo.bots.0.description: Persönlicher Assistent
+demo.bots.1.name: Redakteur
+demo.bots.1.description: Inhalte für Ihren Kanal
+demo.scenarios.0.topic: KI-Überblick
+demo.scenarios.0.preview: KI-Überblick.html · Fertig
+demo.scenarios.0.voice: "Zeig mir, was ich einem Agenten auftragen kann. Für meinen Kanal brauche ich drei Beispiele: Text, Cover und Seite."
+demo.scenarios.0.response: Ich habe drei Beispiele mit Erklärungen zusammengestellt. Den Überblick kannst du wie eine normale Seite öffnen.
+demo.scenarios.0.file: Überblick.html
+demo.scenarios.0.revision.request: Lass die allgemeinen Floskeln weg. Ergänze einen konkreten ersten Auftrag und Kriterien zur Überprüfung.
+demo.scenarios.0.revision.response: Ich habe einen konkreten Auftrag und eine kurze Prüfliste ergänzt.
+demo.scenarios.0.revision.result.publication: KI-Überblick
+demo.scenarios.0.revision.result.subtitle: Beginnen Sie mit einem Artikel aus Ihren Lesezeichen.
+demo.scenarios.0.revision.result.coverAlt: Doppelseite mit einer Illustration zur KI-Artikelanalyse und Prüfliste
+demo.scenarios.0.revision.result.items.0.title: Erster Auftrag
+demo.scenarios.0.revision.result.items.0.text: „Zieh drei Kernaussagen aus dem Artikel. Ergänze zu jeder ein Zitat und erkläre, wie es die Aussage belegt.“
+demo.scenarios.0.revision.result.items.1.title: So prüfen Sie das Ergebnis
+demo.scenarios.0.revision.result.items.1.text: Gleichen Sie die Zitate mit dem Original ab und markieren Sie Schlussfolgerungen, die der Artikel nicht belegt.
+demo.scenarios.0.result.coverAlt: Doppelseite mit drei Beispielen für KI-Aufträge
+demo.scenarios.0.result.title: Was Sie mit KI ausprobieren können
+demo.scenarios.0.result.subtitle: Drei Ideen für Ihren nächsten Beitrag. Vergleichen Sie die Ansätze und wählen Sie einen für Ihren Beitrag.
+demo.scenarios.0.result.items.0.title: Artikel analysieren
+demo.scenarios.0.result.items.0.text: Kernaussagen aus einem langen Text und Fragen, die Sie prüfen sollten.
+demo.scenarios.0.result.items.1.title: Cover gestalten
+demo.scenarios.0.result.items.1.text: Beschreiben Sie die Idee und legen Sie Licht, Farben und Details fest.
+demo.scenarios.0.result.items.2.title: Seite erstellen
+demo.scenarios.0.result.items.2.text: Fertiges Material in HTML umwandeln, das Sie öffnen und versenden können.
+demo.scenarios.1.topic: Werkstatt
+demo.scenarios.1.preview: Websiteplan.html · Fertig
+demo.scenarios.1.voice: Hilf mir, eine Website für meine Fahrradwerkstatt zu erstellen. Füge eine Beschreibung der Leistungen und Beispiele unserer Arbeit hinzu.
+demo.scenarios.1.response: Ich habe die Struktur und erste Texte vorbereitet. Du kannst sie ansehen und Details ergänzen.
+demo.scenarios.1.file: Websiteplan.html
+demo.scenarios.1.revision.request: Ergänze die Bremsenwartung und einen Abschnitt „Termin vereinbaren“.
+demo.scenarios.1.revision.response: Ich habe die Leistung und den Abschnitt zur Terminvereinbarung ergänzt.
+demo.scenarios.1.revision.result.publication: Werkstatt
+demo.scenarios.1.revision.result.subtitle: Fahrradreparatur und Vorbereitung auf die Saison.
+demo.scenarios.1.revision.result.coverAlt: Fahrrad mit Scheibenbremse in der Werkstatt
+demo.scenarios.1.revision.result.items.0.title: Bremsen einstellen
+demo.scenarios.1.revision.result.items.0.text: Wir prüfen die Bremsbeläge und stellen die Bremsen für eine sichere Fahrt ein.
+demo.scenarios.1.revision.result.items.1.title: So vereinbaren Sie einen Termin
+demo.scenarios.1.revision.result.items.1.text: Erzählen Sie, was mit Ihrem Fahrrad passiert ist. Fügen Sie ein Foto hinzu und nennen Sie eine passende Zeit.
+demo.scenarios.1.revision.result.details.label: Nachricht an die Werkstatt
+demo.scenarios.1.revision.result.details.text: „Guten Tag! Seit dem Regen quietschen die Bremsen. Anbei ein Foto. Könnten Sie sich das Fahrrad am Freitag ansehen?“
+demo.scenarios.1.result.coverAlt: Fahrrad am Reparaturständer neben einer Werkbank
+demo.scenarios.1.result.title: Fahrradwerkstatt. Alles auf den Punkt.
+demo.scenarios.1.result.subtitle: Ihre Fahrradwerkstatt um die Ecke. Wir warten Fahrräder und zeigen, wie wir arbeiten.
+demo.scenarios.1.result.items.0.title: Was wir reparieren
+demo.scenarios.1.result.items.0.text: Wir warten die Schaltung, prüfen die Räder und machen Ihr Fahrrad fit für die Saison.
+demo.scenarios.1.result.items.1.title: Unsere Arbeiten
+demo.scenarios.1.result.items.1.text: Platz für Fotos Ihrer Werkstatt und abgeschlossener Arbeiten.
+demo.scenarios.2.topic: Ausgabe 1
+demo.scenarios.2.preview: Ausgabe.html · Fertig
+demo.scenarios.2.voice: Erstelle den Plan für die erste Ausgabe meines Tech-Kanals. Füge ein konkretes Beispiel hinzu.
+demo.scenarios.2.response: Ich habe die erste Ausgabe mit drei Beispielen vorbereitet. Du kannst sie öffnen und weiterbearbeiten.
+demo.scenarios.2.file: Ausgabe.html
+demo.scenarios.2.revision.request: Kürze den Einstieg und füge eine Frage an die Leserschaft hinzu.
+demo.scenarios.2.revision.response: Erledigt. Die Ausgabe ist aktualisiert.
+demo.scenarios.2.revision.result.publication: Ausgabe 1
+demo.scenarios.2.revision.result.title: Drei Aufgaben für KI
+demo.scenarios.2.revision.result.subtitle: Beginnen Sie mit einer kleinen Aufgabe.
+demo.scenarios.2.revision.result.coverAlt: Doppelseiten der ersten Ausgabe mit Textspalten und violetten Illustrationen
+demo.scenarios.2.revision.result.items.0.title: Mit Ihrem eigenen Material ausprobieren
+demo.scenarios.2.revision.result.items.0.text: Nehmen Sie einen Artikel aus Ihren Lesezeichen. Lassen Sie die Kernaussagen herausarbeiten, entwerfen Sie dann ein Titelbild und erstellen Sie eine kurze Seite.
+demo.scenarios.2.revision.result.items.1.title: Frage an die Leserschaft
+demo.scenarios.2.revision.result.items.1.text: Welche Aufgabe geben Sie der KI heute?
+demo.scenarios.2.result.coverAlt: Doppelseite mit Illustrationen zu Text, Titelbild und Website
+demo.scenarios.2.result.title: Drei Aufgaben für KI
+demo.scenarios.2.result.subtitle: KI hilft bei Routineaufgaben - von Texten bis zum Design. Hier sind drei einfache Ideen für den Einstieg.
+demo.scenarios.2.result.items.0.title: Text analysieren
+demo.scenarios.2.result.items.0.text: Finden Sie Kernaussagen und offene Fragen im Artikel.
+demo.scenarios.2.result.items.1.title: Titelbild entwerfen
+demo.scenarios.2.result.items.1.text: Legen Sie Bildaufbau, Stimmung und Format fest.
+demo.scenarios.2.result.items.2.title: Seite erstellen
+demo.scenarios.2.result.items.2.text: Verbinden Sie Text und Titelbild zu einer fertigen HTML-Seite.
+team.eyebrow: Mit dem Team arbeiten
+team.heading: Ihr eigenes Agententeam
+team.preference.text: Am Ende jedes Materials - ein konkreter nächster Schritt
+team.labels.roleGroup: Teamrolle auswählen
+team.labels.roleHint: Wählen Sie einen Agenten und sehen Sie, wie er die Arbeit fortsetzt.
+team.labels.memoryPending: Zuerst bei Aide speichern
+team.labels.memorySaving: Aide speichert Ihre Arbeitsweise
+team.labels.memorySaved: Bei Aide gespeichert · für alle Agenten verfügbar
+team.labels.memoryApplied: Hat Ihre Präferenz übernommen
+team.labels.memoryAvailable: Kennt Ihre Präferenz
+team.labels.memoryNotSaved: Präferenz noch nicht gespeichert
+team.labels.play: Teamarbeit ansehen
+team.labels.pause: Pausieren
+team.labels.resume: Vorführung fortsetzen
+team.labels.replay: Teamarbeit wiederholen
+team.labels.complete: Jetzt berücksichtigt jeder Agent Ihre Präferenz.
+team.labels.sourceNote: Gespeicherte Arbeitspräferenz und Auftrag an den ausgewählten Agenten
+team.labels.stages: Arbeitsschritte des ausgewählten Agenten
+team.labels.chats: Agenten-Chats
+team.labels.nextStep: Nächster Schritt
+team.labels.prompt: Aufgabe
+team.labels.answer: Antwort
+team.labels.done: Ergebnis
+team.roles.0.role: Assistent
+team.roles.0.description: Macht aus Ideen fertige Inhalte
+team.roles.0.topic: KI-Überblick
+team.roles.0.copy.lead: Beginnen Sie mit einem Sprachauftrag an Aide. Er erstellt einen Überblick, den Sie anschließend an den Redakteur weitergeben oder mit dem Analysten besprechen können. Wählen Sie einen Agenten und sehen Sie sich seinen Chat an.
+team.roles.0.copy.growth-title: Agenten für Ihre Aufgaben
+team.roles.0.copy.growth-text: Beginnen Sie mit Aide und ergänzen Sie Fachleute, wenn neue Aufgaben dazukommen.
+team.roles.0.copy.chats-title: Ihre Präferenzen in allen Chats
+team.roles.0.copy.chats-text: Sagen Sie Aide, in welchem Format Sie Materialien bevorzugen. Die gespeicherte Präferenz steht in allen Ihren Chats zur Verfügung.
+team.roles.0.copy.memory-title: Gemeinsames Gedächtnis
+team.roles.0.copy.memory-rule: Am Ende des Überblicks - ein konkreter nächster Auftrag
+team.roles.0.copy.memory-explanation: Wählen Sie eine geprüfte Aussage aus und geben Sie sie an den Redakteur weiter.
+team.roles.0.note: Merkt sich Ihre Arbeitsweise
+team.roles.0.request: "Merke dir für alle Agenten: Am Ende jedes Materials soll ein konkreter nächster Schritt stehen. Ergänze ihn im Überblick."
+team.roles.0.response: "Für das ganze Team gespeichert. Ich habe im Überblick einen nächsten Schritt ergänzt: Wähle eine geprüfte Aussage aus und gib sie als Idee für eine Ausgabe an den Redakteur weiter."
+team.roles.0.resultAction: KI-Überblick öffnen
+team.roles.0.file: KI-Überblick-v3.html
+team.roles.0.nextStep: Wählen Sie eine geprüfte Aussage aus und geben Sie sie an den Redakteur weiter. Fügen Sie den Quellenlink hinzu und erklären Sie, wie die Aussage der Leserschaft hilft.
+team.roles.1.name: Redakteur
+team.roles.1.role: Redakteur
+team.roles.1.description: Schreibt und überarbeitet Beiträge
+team.roles.1.topic: Ausgabe 1
+team.roles.1.copy.lead: Geben Sie das fertige Material an den Redakteur weiter. Er bereitet die Ausgabe zur Veröffentlichung vor, berücksichtigt das vereinbarte Format und zeigt Ihnen, was Sie in der Vorschau prüfen sollten.
+team.roles.1.copy.growth-title: Redakteur hinzufügen
+team.roles.1.copy.growth-text: Überlassen Sie dem Redakteur Überschrift und Korrektur. Die Recherche übernimmt Aide.
+team.roles.1.copy.chats-title: Ihr Stil in jeder Ausgabe
+team.roles.1.copy.chats-text: Der Redakteur weiß aus einem anderen Chat bereits, dass Ihnen ein kurzer Einstieg und eine Frage an die Leserschaft wichtig sind.
+team.roles.1.copy.memory-title: Veröffentlichung nach Plan
+team.roles.1.copy.memory-rule: Am Ende der Ausgabe - ein Schritt zur Veröffentlichung
+team.roles.1.copy.memory-explanation: Planen Sie die Ausgabe ein und prüfen Sie den Einstieg in der Telegram-Vorschau.
+team.roles.1.note: Wendet die Regel in einem anderen Gespräch an
+team.roles.1.request: Bereite diese Ausgabe zur Veröffentlichung vor.
+team.roles.1.response: "Ich habe den Einstieg gekürzt und die Frage ergänzt. Als Nächstes: Plane die Ausgabe ein und prüfe den Einstieg in der Telegram-Vorschau."
+team.roles.1.resultAction: Ausgabe zur Veröffentlichung öffnen
+team.roles.1.file: Ausgabe-v3.html
+team.roles.1.nextStep: Plane die Ausgabe für morgen ein. Prüfe vor der Veröffentlichung Überschrift und ersten Absatz in der Telegram-Vorschau.
+team.roles.2.name: Analyst
+team.roles.2.role: Analyst
+team.roles.2.description: Neuer Agent · vergleicht Optionen
+team.roles.2.topic: Ausgabeformat
+team.roles.2.copy.lead: Binden Sie den Analysten ein, wenn Sie zwischen mehreren Ideen wählen müssen. Er vergleicht die Optionen anhand Ihrer Kriterien und schlägt eine einfache Prüfung vor.
+team.roles.2.copy.growth-title: Analysten hinzufügen
+team.roles.2.copy.growth-text: Beauftragen Sie den Analysten mit einem Formatvergleich, während der Redakteur an der Ausgabe arbeitet.
+team.roles.2.copy.chats-title: Kriterien aus anderen Chats
+team.roles.2.copy.chats-text: Der Analyst berücksichtigt Zielgruppe und Termine, die Sie Aide genannt haben.
+team.roles.2.copy.memory-title: Entscheidung nach Kriterien
+team.roles.2.copy.memory-rule: "Am Ende des Vergleichs: Was zuerst prüfen?"
+team.roles.2.copy.memory-explanation: Wählen Sie eine Aufgabe aus und testen Sie die Anleitung damit.
+team.roles.2.note: Berücksichtigt Ihre Präferenzen bei neuen Aufgaben
+team.roles.2.request: "Der Redakteur hat die erste Ausgabe vorbereitet. Vergleiche für die nächste drei Formate: Analyse, Sammlung und Anleitung."
+team.roles.2.response: Ich habe drei Formate verglichen. Für die nächste Ausgabe empfehle ich eine Anleitung. Als Nächstes wählen wir eine Aufgabe und beschreiben sie in drei Schritten.
+team.roles.2.resultAction: Formatvergleich öffnen
+team.roles.2.file: Ausgabeformate.html
+team.roles.2.nextStep: Wählen Sie eine kleine Aufgabe für Ihre Leserschaft. Beschreiben Sie sie in drei Schritten und probieren Sie sie vor der Veröffentlichung selbst aus.
+team.roles.2.result.publication: Nächste Ausgabe
+team.roles.2.result.title: Mit welchem Format starten?
+team.roles.2.result.subtitle: Drei Möglichkeiten, den Tech-Kanal fortzuführen.
+team.roles.2.result.coverAlt: Doppelseite mit einem redaktionellen Plan
+team.roles.2.result.items.0.title: Analyse
+team.roles.2.result.items.0.text: Geeignet, wenn Sie eine Idee erklären und Argumente prüfen möchten. Dafür brauchen Sie Ausgangsmaterial und eine Faktenprüfung.
+team.roles.2.result.items.1.title: Zusammenstellung
+team.roles.2.result.items.1.text: Damit lassen sich mehrere Fundstücke vergleichen. Erklären Sie bei jedem Punkt, wem er nützt und warum.
+team.roles.2.result.items.2.title: Anleitung
+team.roles.2.result.items.2.text: Sie liefert Ihrer Leserschaft ein konkretes Ergebnis. Wählen Sie für die nächste Ausgabe eine Aufgabe, die sich Schritt für Schritt wiederholen lässt.
+onboarding.eyebrow: Erste Schritte
+onboarding.heading: Aide kennenlernen
+onboarding.lead: Im ersten Gespräch fragt Aide, was Sie machen, womit Sie starten möchten und in welchem Format Sie das Ergebnis bevorzugen.
+onboarding.providersHeading: KI-Dienste zur Anbindung
+onboarding.providers.0.detail: Im Beispiel
+onboarding.invitationEyebrow: Erster Auftrag
+onboarding.invitation: Jetzt sind Sie dran
+onboarding.promise: Nach dem Kennenlernen können Sie mit jeder Aufgabe loslegen.
+onboarding.examples.0: Ein Angebot für einen Kunden vorbereiten
+onboarding.examples.1: Ideen für eine Website sammeln
+onboarding.examples.2: Optionen vergleichen und eine auswählen
+onboarding.examples.3: Den Projektstart planen
+onboarding.examples.4: Das Wichtigste aus einem langen Artikel herausarbeiten
+onboarding.pricingAction: Aide verbinden
+onboarding.labels.play: Kennenlernen ansehen
+onboarding.labels.pause: Pausieren
+onboarding.labels.resume: Kennenlernen fortsetzen
+onboarding.labels.replay: Kennenlernen wiederholen
+onboarding.labels.waiting: Bot
+onboarding.labels.connected: Codex · Anmeldung über ChatGPT
+onboarding.labels.complete: Beispiel zum Kennenlernen abgeschlossen.
+onboarding.labels.send: Beispielnachricht senden
+onboarding.integration.heading: Deepgram für Sprachnachrichten
+onboarding.integration.safety: Der Transkriptionsdienst wird separat eingerichtet. Die Anbindung wird hier nur beispielhaft gezeigt.
+onboarding.integration.confirmationLabel: Sprachnachrichten einrichten
+onboarding.integration.saving: Sprachnachrichten werden eingerichtet…
+onboarding.integration.connected: Einrichtung abgeschlossen.
+onboarding.integration.record: Sprachnachricht wird aufgenommen…
+onboarding.integration.transcribing: Sprachnachricht wird transkribiert…
+onboarding.result.file: Logo-Varianten.webp
+onboarding.result.caption: "Links: ein Logo mit Speichen. Rechts: ein kupferfarbenes Zeichen mit einem Schraubenschlüssel."
+onboarding.result.alt: Dunkelblaues Speichenlogo auf hellem Papier und kupferfarbenes Schraubenschlüssel-Emblem auf dunklem Papier
+onboarding.siteMockup.file: Werkstatt-Website.html
+onboarding.siteMockup.title: Website der Fahrradwerkstatt
+onboarding.siteMockup.action: Website-Entwurf öffnen
+onboarding.siteMockup.openLabel: Website der Werkstatt öffnen
+onboarding.siteMockup.previewTitle: Fahrradreparatur
+onboarding.summary.heading: Zusammenfassung der Werkstatt
+onboarding.summary.status: Entwurf fertig
+onboarding.summary.columns.0: Schritt
+onboarding.summary.columns.1: Ergebnis
+onboarding.summary.rows.0.0: Sprachnachrichten
+onboarding.summary.rows.0.1: Zwei Transkriptionen
+onboarding.summary.rows.1.0: Logo
+onboarding.summary.rows.1.1: Blaues Speichenlogo
+onboarding.summary.rows.2.0: Website
+onboarding.summary.rows.2.1: Startseite und Terminvereinbarung
+onboarding.summary.quoteLabel: Nachricht für die Terminvereinbarung
+onboarding.summary.quote: Schreiben Sie, was mit Ihrem Fahrrad passiert ist. Ein Foto können Sie anhängen.
+onboarding.summary.photoAlt: Werkbank und Fahrrad auf einer Werkstatt-Website
+onboarding.summary.emblemAlt: Ausgewähltes Speichenlogo
+onboarding.summary.action: HTML-Entwurf öffnen
+onboarding.greeting: Hallo! Ich bin gerade eingerichtet worden. Wie heißt du und was machst du?
+onboarding.turns.0.request: Ich heiße Alex. Ich habe eine Fahrradwerkstatt.
+onboarding.turns.0.response: Freut mich, Alex! Womit fangen wir an?
+onboarding.turns.1.request: Ich erstelle gerade die Website für meine Werkstatt. Zuerst brauche ich ein Logo.
+onboarding.turns.1.response: Verstanden. Wie möchtest du Varianten und Hinweise am liebsten bekommen?
+onboarding.turns.2.request: Zwei Varianten mit kurzen Erläuterungen. Das kannst du dir merken.
+onboarding.turns.2.response: Gespeichert. Für die Werkstatt erstellen wir jeweils zwei Varianten mit kurzen Erläuterungen. Wir können loslegen.
+onboarding.turns.3.request: Lass uns Sprachnachrichten aktivieren. Ich diktiere Aufgaben oft.
+onboarding.turns.3.response: Für Sprachnachrichten braucht es einen angebundenen Transkriptionsdienst. Ich zeige dir, wie die fertige Einrichtung aussieht.
+onboarding.turns.4.request: Fertig, du kannst es ausprobieren.
+onboarding.turns.4.response: Sprachnachrichten sind eingerichtet. Du kannst deine Wünsche zum Logo diktieren.
+onboarding.turns.5.recording.voice: Erstelle zwei Logoentwürfe für eine Fahrradwerkstatt. Einen mit einem Rad, den anderen mit einem Schraubenschlüssel. Ohne Text.
+onboarding.turns.5.response: Ich erstelle zwei Skizzen ohne Schrift. Wo wird das Logo am häufigsten zu sehen sein?
+onboarding.turns.6.request: Auf der Website und als Profilbild. Beide sollen auch in kleiner Größe gut erkennbar sein.
+onboarding.turns.6.response: Fertig, hier sind zwei Skizzen. Welche nehmen wir als Grundlage?
+onboarding.turns.7.request: Wir nehmen die Speichen-Variante. Dunkelblau soll bleiben.
+onboarding.turns.7.response: Alles klar. Ich nehme das blaue Rad als Grundlage für die nächsten Website- und Profilbildentwürfe.
+onboarding.turns.8.request: Jetzt brauche ich die Startseite der Website mit diesem Logo.
+onboarding.turns.8.response: Welche Leistungen sollen darauf stehen, und wie können Kunden einen Termin vereinbaren? Du kannst auch per Sprachnachricht antworten.
+onboarding.turns.9.recording.voice: Wir reparieren Fahrräder und stellen Bremsen ein. Für einen Termin soll man uns schreiben. Die Adresse bitte noch nicht veröffentlichen.
+onboarding.turns.9.response: „Fahrradreparatur und Bremsen einstellen.“ Unter der Überschrift steht „Nachricht an die Werkstatt“. Die Adresse lasse ich weg.
+onboarding.turns.10.request: Füge hinzu, dass man ein Foto schicken kann. Die Reparaturdauer klären wir nach der Besichtigung.
+onboarding.turns.10.response: „Beschreiben Sie, was mit Ihrem Fahrrad ist. Sie können ein Foto anhängen. Die Reparaturdauer nennen wir nach der Besichtigung.“
+onboarding.turns.11.request: Und kürze es fürs Profil auf zwei Sätze.
+onboarding.turns.11.response: „Wir reparieren Fahrräder und stellen Bremsen ein. Schreiben Sie uns für einen Termin und fügen Sie gern ein Foto hinzu.“
+onboarding.turns.12.request: Super. Was machen wir als Nächstes?
+onboarding.turns.12.response: "Ich habe eine HTML-Website erstellt: mit dunkelblauem Logo, Leistungen und Terminbereich. Über „Nachricht an die Werkstatt“ wird ein Nachrichtenbeispiel geöffnet. Der fertige Entwurf ist angehängt."
+onboarding.turns.13.request: Fasse zusammen, was wir gemacht haben und wo ich das Ergebnis finde.
+onboarding.turns.13.response: Ich habe alles in einer Nachricht zusammengefasst.
+pricing.eyebrow: Tarife
+pricing.heading: Welcher Tarif passt zu Ihnen?
+pricing.lead: Vergleichen Sie Leistungen und Voraussetzungen.
+pricing.plans.0.name: Start
+pricing.plans.0.action: „Start“ buchen
+pricing.plans.0.fit: Bis zu drei Agenten für alltägliche Aufgaben.
+pricing.plans.0.features.0: Bis zu 3 Bots und Dateien bis 20 MB
+pricing.plans.0.features.1: Installation und Updates von Aide
+pricing.plans.0.features.2: Sprachnachrichten
+pricing.plans.0.features.3: Hosting und Modellzugang stellen Sie selbst bereit.
+pricing.plans.1.name: Komplett
+pricing.plans.1.action: „Komplett“ buchen
+pricing.plans.1.fit: Mehr Rollen, Erweiterungen und Support innerhalb von 24 Stunden.
+pricing.plans.1.features.0: Bis zu 7 Bots und Dateien bis 50 MB
+pricing.plans.1.features.1: Installation, Updates und Erweiterungen
+pricing.plans.1.features.2: Externe Sicherung alle 5 Tage, drei Sicherungen werden aufbewahrt
+pricing.plans.1.features.3: Hosting und Modellzugang stellen Sie selbst bereit.
+pricing.plans.2.name: Maximum
+pricing.plans.2.action: „Maximum“ buchen
+pricing.plans.2.fit: Aide übernimmt Server und Modellzugang für Sie.
+pricing.plans.2.features.0: Unbegrenzt viele Bots, Dateien bis 500 MB
+pricing.plans.2.features.1: Server, Monitoring und Updates
+pricing.plans.2.features.2: Hilfe beim Erstellen eines Bots und Einrichten des Modellzugangs
+pricing.plans.2.features.3: Erweiterungen und tägliche externe Sicherungen
+faq.0.heading: Was kann der Agent?
+faq.0.items.0.question: Welche Aufgaben kann ich Aide geben?
+faq.0.items.0.answer: Lassen Sie Materialien analysieren, Optionen vergleichen, einen Text vorbereiten oder einen ersten Seitenentwurf erstellen. Aide kann mit einer fertigen Version beginnen, sie im selben Chat überarbeiten und die aktualisierte Datei schicken.
+faq.0.items.1.question: Kann ich direkt im Chat eine Tabelle, ein Bild und eine Zusammenfassung bekommen?
+faq.0.items.1.answer: Ja. Aide kann einen Vergleich als Tabelle aufbereiten, ein Zitat hervorheben, eine Liste und eine Illustration in eine Telegram-Nachricht einfügen. Bei längeren Antworten können Sie um eine Zusammenfassung am Anfang und einen nächsten Schritt am Ende bitten.
+faq.0.items.1.link.label: Beispiel im Kennenlernen ansehen
+faq.0.items.2.question: Was kann ich statt Text senden?
+faq.0.items.2.answer: Senden Sie eine Sprachnachricht, ein Foto oder eine Datei. Diktieren Sie zum Beispiel einen Auftrag, hängen Sie Material an und bitten Sie um ein Ergebnis. Für die Transkription von Sprachnachrichten braucht es einen angebundenen Dienst, etwa Deepgram. Welche Dateien verarbeitet werden können, hängt von Format und Aufgabe ab.
+faq.0.items.3.question: Was kann Aide zwischen Gesprächen speichern?
+faq.0.items.3.answer: "Bitten Sie Aide, eine Entscheidung, Vorliebe oder Arbeitsregel zu speichern. Zum Beispiel: stets zwei Varianten mit kurzen Erläuterungen erstellen. Das Team kann gespeicherte Regeln auch in anderen Chats berücksichtigen. Bots können unterschiedliche Rollen haben; Themen helfen, Aufträge innerhalb eines Chats zu trennen."
+faq.0.items.4.question: Kann ich Erinnerungen oder regelmäßige Prüfungen einrichten?
+faq.0.items.4.answer: Ja. Zum Beispiel können Sie sich an einen Termin erinnern lassen oder regelmäßig einen Status prüfen und nur über Änderungen informiert werden. Für externe Dienste benötigen Sie den entsprechenden Zugriff. Häufigkeit und Anlass können Sie im Auftrag festlegen.
+faq.0.items.5.question: Kann der Agent Nachrichten senden oder Inhalte veröffentlichen?
+faq.0.items.5.answer: Wenn das passende Tool verbunden ist und Sie es freigegeben haben, kann Aide nach Ihren Vorgaben handeln. Sie können zum Beispiel einen Entwurf vorbereiten lassen und den Versand erst nach Ihrer Bestätigung erlauben. Prüfen Sie wichtige Inhalte vor dem Versand.
+faq.1.heading: So verbinden Sie Aide
+faq.1.items.0.question: Muss ich eine App installieren?
+faq.1.items.0.answer: Sie kommunizieren mit Aide über Telegram - auf dem Smartphone oder Computer. Eine separate Aide-App ist nicht erforderlich.
+faq.1.items.1.question: Was muss ich für die Einrichtung vorbereiten?
+faq.1.items.1.answer: Für „Start“ und „Komplett“ benötigen Sie einen Telegram-Bot, ein Konto bei einem unterstützten Hosting-Anbieter und Zugang zu einem Modell. Der Assistent führt Sie durch die Einrichtung. Bei „Maximum“ verwaltet das Aide-Team den Server und den Modellzugang und kann Ihnen auch beim Erstellen des Bots helfen.
+faq.1.items.2.question: Gibt es Beschränkungen für Nachrichten und Dateien?
+faq.1.items.2.answer: Seitens Aide gibt es kein tägliches Nachrichtenlimit. Der Modellanbieter kann umfangreiche Anfragen begrenzen. Die maximale Dateigröße hängt vom Tarif ab.
+faq.1.items.3.question: Kann ich Aide vor dem Kauf ausprobieren?
+faq.1.items.3.answer: Eine Testphase ist nach Absprache möglich. Verfügbarkeit und Bedingungen klären wir vor dem Kauf. Die interaktiven Szenarien auf dieser Seite zeigen ebenfalls, was Aide kann.
+faq.1.items.3.link.label: Rückerstattungsbedingungen
+ui.beforeSetup: Vor dem Start
+ui.faqHeading: Häufige Fragen
+ui.firstStep: Erster Schritt
+ui.startQuestion: Womit möchten Sie anfangen?
+ui.planInvitation: Wählen Sie einen Tarif, um Aide zu verbinden und ihm Ihren ersten Auftrag in Telegram zu geben.
+ui.choosePlan: Tarif auswählen
+ui.backToTop: Aide, zum Seitenanfang
+ui.documents: Dokumente und Support
+ui.terms: Vertragsangebot
+ui.privacy: Datenschutzerklärung
+ui.consent: Einwilligung zur Datenverarbeitung
+ui.refunds: Rückerstattungen
+ui.skip: Zum Inhalt springen
+ui.navigation: Seitennavigation
+ui.questions: Fragen
+ui.telegramDemo: Telegram-Demo
+ui.taskResult: Arbeitsergebnis
+ui.revisionEyebrow: Weiterarbeiten
+ui.revisionHeading: Bis es für Sie passt
+ui.revisionLead: Präzisieren Sie den Auftrag im selben Gespräch und erhalten Sie ein überarbeitetes Ergebnis.
+ui.revisionDemo: Demo einer Überarbeitung im Chat
+ui.revisionResult: Überarbeitetes Ergebnis
+ui.openRevision: Endergebnis öffnen
+ui.noScript: Aktivieren Sie JavaScript, um den Dialog abzuspielen. Die Hero-Texte sind bereits aus YAML geladen.
+ui.firstChat: Beispiel für das erste Gespräch in Telegram
+ui.introChat: Aide kennenlernen
+ui.afterPayment: Was nach dem Kauf passiert
+ui.setupSelf: Bei „Start“ und „Komplett“ hilft Ihnen der Einrichtungsassistent beim Bot. Hosting und Modellzugang stellen Sie selbst bereit.
+ui.setupManaged: Bei „Maximum“ übernimmt das Aide-Team Server, Modellzugang, Updates und Monitoring.
+ui.setupLink: Einrichtungsschritte ansehen
+ui.howToPay: So läuft die Zahlung
+ui.paymentMethods: Mit Karte oder per SBP über T-Bank. Die Quittung erhalten Sie elektronisch.
+ui.trial: Eine Testphase ist nach Absprache möglich. Verfügbarkeit und Bedingungen klären wir vor dem Kauf.
+ui.chooseAgent: Agent auswählen
+ui.understand: Aufgabe verstehen
+ui.write: Schreiben und überarbeiten
+ui.compare: Vergleichen und auswählen
+ui.teamStructure: So arbeitet das Team
+ui.saveOnce: Einmal speichern
+ui.sharedAgents: Agenten mit gemeinsamer Präferenz
+ui.teamDemo: Demo der Zusammenarbeit der Agenten in Telegram
+ui.agentChat: Gespräch mit einem Agenten
+ui.teamSteps: Arbeitsschritte des Teams
+ui.shop: Fahrradwerkstatt
+ui.servicesHeading: Fahrradreparatur und Bremseneinstellung
+ui.wheelAlt: Fahrrad mit Scheibenbremse in einer Werkstatt
+ui.shopServices: Leistungen der Werkstatt
+ui.servicesCopy: Wir reparieren Fahrräder, prüfen Bremsbeläge und stellen Bremsen ein. Die Reparaturdauer klären wir nach der Besichtigung.
+ui.bookingCopy: Beschreiben Sie, was mit dem Fahrrad passiert ist. Wenn Sie möchten, fügen Sie ein Foto hinzu.
+ui.contact: Werkstatt anschreiben
+ui.sampleMessage: „Guten Tag! Die Bremsen meines Fahrrads quietschen. Anbei ein Foto. Könnten Sie sich das Fahrrad am Freitag ansehen?“
+ui.month: Monat
+ui.sound: Demoton
+ui.enable: Ton einschalten
+ui.disable: Ton ausschalten
+ui.cover: Blaues Glasband
+ui.opening: Entwurf wird geöffnet…
+ui.failed: Der Entwurf konnte nicht geladen werden. Versuchen Sie es erneut.
+ui.hint: Schalten Sie den Ton über die Schaltfläche neben dem Szenario oder oben in der Kopfzeile ein.
+ui.unsupported: Der Browser konnte den Demoton nicht einschalten.
+ui.on: Ton eingeschaltet.
+ui.off: Ton ausgeschaltet.
+ui.language: Sprache
+ui.banner: Diese Website befindet sich noch in Entwicklung und ist kein verbindliches Angebot.
+ui.widget.title: Mit Aide sprechen
+ui.widget.subtitle: Sprache und Antworten auf Russisch
+ui.widget.expand: Vollbild öffnen
+ui.widget.full: Vollbild
+ui.widget.close: Chat minimieren
+ui.widget.mode: Gesprächsmodus
+ui.widget.voice: Gespräch
+ui.widget.chat: Chat
+ui.widget.idle: Aide ist bereit
+ui.widget.dialog: Verlauf
+ui.widget.hello: Hallo! Wie kann Aide bei der Arbeit helfen? Fragen Sie mich auch gerne zur Einrichtung.
+ui.widget.checking: Verbindung wird geprüft…
+ui.widget.controls: Anrufsteuerung
+ui.widget.start: Anrufen
+ui.widget.microphone: Mikrofon
+ui.widget.mute: Mikrofon ausschalten
+ui.widget.record: Sprachnachricht aufnehmen
+ui.widget.speak: Antworten vorlesen
+ui.widget.quiet: Sprachausgabe ausschalten
+ui.widget.stop: Antwort stoppen
+ui.widget.replay: Antwort abspielen
+ui.widget.message: Nachricht
+ui.widget.question: Ihre Frage
+ui.widget.send: Senden
+ui.widget.reset: Neues Gespräch
+ui.widget.time: Gesprächsdauer
+ui.widget.connecting: Mikrofon wird verbunden
+ui.widget.listening: Ich höre zu
+ui.widget.recording: Aufnahme läuft
+ui.widget.muted: Mikrofon aus
+ui.widget.thinking: Aide denkt nach
+ui.widget.speaking: Aide spricht
+ui.widget.unavailable: Der Chat ist derzeit nicht verfügbar.
+ui.widget.textOnly: Dieser Browser unterstützt den Textchat.
+ui.widget.fixture: Demo mit Beispielantworten.
+ui.widget.callHint: Grünen Hörer antippen und Russisch sprechen.
+ui.widget.chatHint: Schreiben Sie eine Frage oder senden Sie eine Sprachnachricht.
+ui.widget.hangup: Auflegen
+ui.widget.unmute: Mikrofon einschalten
+ui.widget.sendClip: Aufnahme senden
+ui.widget.cancel: Aufnahme abbrechen
+ui.widget.shrink: Vollbild verlassen
+ui.widget.micHint: Zum Fortfahren Mikrofon einschalten.
+ui.widget.requestError: Keine Antwort. Bitte erneut versuchen.
+ui.widget.playbackError: Wiedergabe konnte nicht starten.
+ui.widget.transcribing: Transkription läuft…
+ui.widget.waiting: Aide denkt nach…
+ui.widget.playHint: Zum Anhören ▶ drücken.
+ui.widget.textFallback: Kein Ton. Die Antwort steht im Chat.
+ui.widget.noSpeech: Sprache nicht erkannt. Bitte erneut versuchen.
+ui.widget.aborted: Anfrage abgebrochen.
+ui.widget.capturing: Aufnahme läuft…
+ui.widget.listenHint: Ich höre zu. Sprechen Sie einfach los.
+ui.widget.micError: Prüfen Sie das Mikrofon oder wechseln Sie zum Chat.
+ui.widget.permission: Mikrofonzugriff wird angefragt…
+ui.widget.denied: Kein Mikrofonzugriff. Schreiben Sie im Chat.
+ui.widget.requestMic: Mikrofon wird angefragt…
+ui.widget.empty: Leere Aufnahme. Bitte erneut versuchen.
+ui.widget.retry: Aufnahme fehlgeschlagen. Versuchen Sie es erneut oder schreiben Sie Ihre Frage.
+ui.widget.limit: Bis zu 15 Sekunden aufnehmen. Anschließend auf Senden tippen.
+ui.widget.micUnavailable: Mikrofon nicht verfügbar. Sie können Ihre Frage schreiben.
+ui.widget.enable: Sprachausgabe einschalten
+ui.widget.stopped: Gestoppt. Stellen Sie Ihre nächste Frage.
+ui.widget.cannotPlay: Antwort konnte nicht abgespielt werden.
+ui.widget.answering: Aide spricht…
+ui.widget.listenAgain: Wiedergabe fehlgeschlagen. Ich höre zu.
