@@ -1,5 +1,5 @@
 (() => {
-  const {t, page, locale, currency, plan, preview, provider} = JSON.parse(document.querySelector('#flow').textContent);
+  const {t, page, locale, currency, plan, preview} = JSON.parse(document.querySelector('#flow').textContent);
   const details = document.querySelector('.ticket details');
   if (details && matchMedia('(max-width:850px)').matches) details.open = false;
   const cookie = document.querySelector('#cookie');
@@ -58,14 +58,12 @@
       const output = form.querySelector('[role=status]');
       const data = new FormData(form);
       const payment = page === 'checkout';
-      if (provider) { location.assign(provider); return; }
-      if (payment && currency !== 'RUB') return;
       submit.disabled = true;
       output.textContent = '…';
       try {
         const result = await post('/api/orders', {
           name:data.get('name'), contact:data.get('contact'),
-          ...(payment ? {kind:'payment',tariffId:plan,offerAccepted:data.has('offer'),privacyAccepted:data.has('privacy'),subscriptionAccepted:data.has('subscription')}
+          ...(payment ? {kind:'payment',currency,tariffId:plan,offerAccepted:data.has('offer'),privacyAccepted:data.has('privacy'),subscriptionAccepted:data.has('subscription')}
             : {kind:'appeal',note:[data.get('topic'),data.get('note')].filter(Boolean).join('\n')})
         });
         if (payment) {
@@ -80,7 +78,7 @@
     };
     if (submit && !preview) submit.disabled = false;
   }
-  if (sync && !preview) {
+  if (sync && !preview && currency === 'RUB') {
     const id = params.get('id') || sessionStorage.getItem('aide-order');
     if (!id) { sync.textContent = t.missing; return; }
     bindBot(id);

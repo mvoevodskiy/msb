@@ -53,6 +53,9 @@ export async function register(app, ctx) {
     if (!safeEqual(bearer, config.siteIntakeToken)) return next(apiError(401, 'UNAUTHORIZED', 'Заявка не принята.'));
     next();
   }
+  app.post('/api/site/external-orders', siteIntake, async (req, res) => {
+    res.status(201).json(await portalDesk.openSiteOrder({...req.body, kind:'payment', subscriptionAccepted:false}, true));
+  });
   app.post('/api/site/orders', siteIntake, async (req, res) => {
     res.status(201).json(await portalDesk.openSiteOrder(req.body || {}));
   });

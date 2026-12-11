@@ -214,6 +214,10 @@ test('preview keeps plan and currency across all service pages without posting o
         assert.ok(html.includes(`<html lang="${lang}">`));
         assert.equal(html.match(/<h1>/g)?.length,1);
         assert.doesNotMatch(html,/undefined|example\.invalid|{{|\[ИНН\]/);
+        if (page === 'checkout') {
+          assert.match(html,/name="name" required/);
+          assert.match(html,/name="contact" required/);
+        }
         const state = JSON.parse(html.match(/id="flow">([^<]+)</)[1]);
         assert.deepEqual([state.plan,state.locale,state.currency],[plan,lang,currency]);
         assert.ok(html.includes(`plan=${plan}&amp;lang=${lang}&amp;currency=${currency}`));
@@ -223,4 +227,45 @@ test('preview keeps plan and currency across all service pages without posting o
   const manual = await (await fetch(base + '/checkout?lang=bg&plan=start&currency=EUR')).text();
   assert.ok(manual.includes('/success?plan=start&amp;lang=bg&amp;currency=EUR'));
   assert.equal((await fetch(base + '/api/orders',{method:'POST'})).status,403);
+});
+
+test('hosted checkout creates a linked CRM request without starting a RUB payment', async t => {
+  const {DatabaseSync} = await import('node:sqlite');
+  const {migratePortal} = await import('../../overlay/crm-portal/portal-schema.mjs');
+  const {createPortalDesk} = await import('../../overlay/crm-portal/portal-desk.mjs');
+  const db = new DatabaseSync(':memory:');
+  migratePortal(db);
+  let bankCalls = 0;
+  const desk = createPortalDesk({db, config:{portalJobsUrl:'http://localhost',portalServiceToken:'test'},
+    fetchImpl:async () => { bankCalls++; throw Error(); }});
+  const requests = [];
+  const crm = http.createServer(async (req,res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    requests.push(req.url);
+    const order = await desk.openSiteOrder(body,true);
+    res.writeHead(201).end(JSON.stringify(order));
+  });
+  crm.listen(0,'127.0.0.1');
+  await once(crm,'listening');
+  const {server,content} = createSite({crmUrl:'http://127.0.0.1:' + crm.address().port,crmToken:'test'});
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(() => {server.close(); crm.close(); db.close();});
+  for (const currency of ['EUR','USD']) {
+    content.tariffs.alternative_payments[currency] = {enabled:true,reference_param:'ref',
+      full:{amount:17,checkout_url:'https://example.invalid/pay?plan=full'}};
+    const submit = contact => fetch('http://127.0.0.1:' + server.address().port + '/api/orders',{
+      method:'POST',body:JSON.stringify({kind:'payment',currency,tariffId:'full',name:'Anna',contact,
+        offerAccepted:true,privacyAccepted:true,amount:1})});
+    assert.equal((await submit('')).status,400);
+    const result = await (await submit('test@example.invalid')).json();
+    assert.equal(result.paymentUrl,'https://example.invalid/pay?plan=full&ref=' + result.installationId);
+    const row = db.prepare('SELECT name,body FROM portal_payment_requests WHERE id=?').get(result.requestId);
+    assert.equal(row.name,'Anna');
+    for (const value of [result.installationId,'test@example.invalid','17 ' + currency,'full']) assert.ok(row.body.includes(value));
+  }
+  assert.deepEqual(requests,['/api/site/external-orders','/api/site/external-orders']);
+  assert.equal(bankCalls,0);
 });

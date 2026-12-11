@@ -43,7 +43,9 @@ textarea {resize:vertical}
 small {color:#596984;font-size:.88em}
 .go {display:inline-flex;align-items:center;justify-content:center;gap:12px;text-align:center;font-weight:650;text-decoration:none;background:var(--blue);color:white;padding:16px 24px;border-radius:100px;line-height:1.25;box-shadow:0 6px 18px #0869ff25}
 .go:hover {color:white;background:#0057dc}
-.symbol {background:#e7f1ff;color:#0965fc;border-radius:50%;display:grid;place-items:center;width:72px;height:72px;font-size:38px}
+.symbol {background:#e7f1ff;color:#0965fc;border-radius:50%;display:grid;place-items:center;flex:none;width:clamp(60px,7vw,84px);aspect-ratio:1;font-size:clamp(34px,4vw,46px);line-height:1}
+.payment-status {display:flex;align-items:center;gap:clamp(14px,2vw,24px)}
+#pay-sync {margin:0;font-size:clamp(17px,1.55vw,22px);font-weight:500;line-height:1.4;color:#243858}
 .wizard ol {display:flex;gap:8px;padding:0;list-style:none;margin:24px 0 36px}
 .wizard li {flex:1;border-bottom:4px solid #dae4f4;padding-bottom:6px;font-weight:600}
 .wizard li[aria-current] {border-color:var(--blue);color:var(--blue)}

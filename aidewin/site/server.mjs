@@ -234,7 +234,30 @@ export function createSite(options = {}) {
           send(res, 400, JSON.stringify({ message: 'Номер карты на сайт не принимается.' }), 'application/json; charset=utf-8');
           return;
         }
-        const created = await crm('/api/site/orders', body);
+        let created;
+        if (body.kind === 'payment' && body.currency && body.currency !== 'RUB') {
+          const {currency,tariffId,name,contact,offerAccepted,privacyAccepted} = body;
+          const config = content.tariffs.alternative_payments?.[currency];
+          const rate = config?.[tariffId];
+          const ref = config?.reference_param;
+          if (typeof currency !== 'string' || config?.enabled !== true ||
+              !content.tariffs.plans.some(p => p.id === tariffId) ||
+              typeof ref !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(ref) ||
+              body.subscriptionAccepted || typeof name !== 'string' || !name.trim() ||
+              typeof contact !== 'string' || !contact.trim() || offerAccepted !== true || privacyAccepted !== true) {
+            send(res,400,'{}','application/json');
+            return;
+          }
+          const target = new URL(rate.checkout_url);
+          created = await crm('/api/site/external-orders', {
+            name,contact,offerAccepted,privacyAccepted,tariffId,currency,amount:rate.amount,
+          });
+          if (!/^site_[a-f0-9]{16}$/.test(created.installationId)) throw Error('Invalid order reference');
+          target.searchParams.set(ref,created.installationId);
+          created.paymentUrl = target.href;
+        } else {
+          created = await crm('/api/site/orders', body);
+        }
         send(res, 201, JSON.stringify(created), 'application/json; charset=utf-8');
         return;
       }

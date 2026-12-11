@@ -45,9 +45,9 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
   if (page === 'checkout') {
     const rub = currency === 'RUB';
     body = `<div class="grid"><section class="card">
-      <h2>${rub ? t.details : t.pay}</h2>
+      <h2>${t.details}</h2>
       <form method="post" id="pay-form">
-        ${rub ? fields + `<small>${t.receipt}</small>` : ''}
+        ${fields}<small>${t.receipt}</small>
         <p>${rub ? ui.paymentMethods : ui.externalPayment}</p>
         ${terms}
         ${rub ? `<label class="check"><input type="checkbox" name="subscription"><span>${t.recurring.replace('{price}',price)}<br><small>${t.once}</small></span></label>` : ''}
@@ -56,8 +56,8 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
       </section>${ticket}</div>`;
   } else if (status) {
     body = `<div class="grid"><section class="card">
-      <div class="symbol">${page==='error' ? '↻' : preview ? '✓' : '…'}</div>
-      <p id="pay-sync" role="status">${page==='error' ? t.failed : preview ? t.paidInfo : t.wait}</p>
+      <div class="payment-status"><div class="symbol" aria-hidden="true">${page==='error' ? '↻' : preview ? '✓' : '…'}</div>
+      <p id="pay-sync" role="status">${page==='error' ? t.failed : preview ? t.paidInfo : t.wait}</p></div>
       <div class="actions">${page==='success' ? action(link('setup'),t.setup) : action(link('checkout'),t.retry)}
       <a href="${help}">${t.support} ↗</a></div>
       ${page==='success' ? `<div class="actions">${bot}<a href="${link('checkout')}">${t.retry}</a></div>` : ''}
@@ -82,7 +82,7 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
     body = `<article class="card paper"><div class="notice">${t.draft}</div>${document.replace(/href="\/(privacy|offer|consent)"/g,(_,p)=>`href="${link(p)}"`)}</article>`;
   }
   const title = preview && page==='success' ? t.paid : titles[page];
-  const state = {t, preview, page, plan:plan.id, locale, currency, provider:currency!=='RUB' && page==='checkout' && !preview ? rate.url : null};
+  const state = {t, preview, page, plan:plan.id, locale, currency};
   return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
     <title>${title} · Aide</title><link rel="icon" href="/assets/favicon.svg">

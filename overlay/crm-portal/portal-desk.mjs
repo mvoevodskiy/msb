@@ -334,7 +334,11 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       };
     },
 
-    async openSiteOrder(body) {
+    async openSiteOrder(body, external = false) {
+      if (external && (!/^[A-Z]{3}$/.test(body.currency) || body.currency === 'RUB' ||
+          !Number.isFinite(body.amount) || body.amount <= 0)) {
+        throw apiError(400, 'BAD_EXTERNAL_PRICE', 'Некорректная сумма или валюта.');
+      }
       rejectCard(body);
       const name = String(body.name || '').trim();
       const contact = String(body.contact || '').trim();
@@ -361,6 +365,7 @@ export function createPortalDesk({ db, config, fetchImpl }) {
             ? 'Согласие на подписку: ежемесячное списание подтверждено плательщиком.'
             : 'Подписка не выбрана: платёж разовый, карта не сохраняется.')
           : '',
+        external ? `Внешняя оплата: ${body.amount} ${body.currency}. Оферта и политика приняты.` : '',
         `Контакт: ${contact}`,
         `Установка: ${installationId}`,
         note ? `Комментарий: ${note}` : '',
@@ -371,7 +376,7 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       journal(installationId, 'site_order', String(request.lastInsertRowid), 'site');
       let paymentUrl = '';
       let bank = 'off';
-      if (kind === 'payment' && portal) {
+      if (kind === 'payment' && !external && portal) {
         try {
           const link = await portal.pay({
             tariff_id: tariffId,
