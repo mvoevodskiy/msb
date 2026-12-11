@@ -2,7 +2,7 @@
 .onboarding {
   --onboarding-control-size: clamp(44px, 3.3vw, 74px);
   padding: var(--demo-section-before) var(--gutter)
-    calc(var(--demo-section-after) + var(--demo-section-before) + var(--demo-extra-after, 0px));
+    var(--demo-section-after);
   scroll-margin-top: 100px;
 }
 .onboarding-layout {

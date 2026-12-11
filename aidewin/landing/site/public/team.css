@@ -10,7 +10,7 @@
   --team-phone-font: clamp(13.5px, 1.04vw, 25px);
   position: relative;
   isolation: isolate;
-  padding: var(--demo-section-before) var(--gutter) calc(var(--demo-section-after) + var(--demo-extra-after, 0px));
+  padding: var(--demo-section-before) var(--gutter) var(--demo-section-after);
   scroll-margin-top: 100px;
 }
 .team-layout {

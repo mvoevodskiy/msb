@@ -1294,42 +1294,10 @@
   revisionLayoutObserver.observe(revisionDevice);
   renderRevision();
 
-  const heading = $('yaml-h1');
-  const heroLayout = heading.closest('.hero-main');
-  const subtitle = document.querySelector('.hero-lead');
-  const demoPanel = $('demo-panel');
-  const visual = $('hero-visual');
-  const composition = visual.parentElement;
-  const desktopLayout = matchMedia('(min-width: 761px)');
-  const wideLayout = matchMedia('(min-width: 1440px)');
-  const phone = $('phone');
-  const result = $('result-window');
-
-  function alignPhoneToHeading() {
-    const bottomPadding = parseFloat(getComputedStyle(main).paddingBottom) || 0;
-    const extraGap = Math.max(0, main.getBoundingClientRect().bottom - heroLayout.getBoundingClientRect().bottom - bottomPadding);
-    revision.parentElement.style.setProperty('--demo-extra-after', `${extraGap}px`);
-    if (!desktopLayout.matches) {
-      positionDemoPointer();
-      return;
-    }
-    const titleRight = heading.getBoundingClientRect().right;
-    const minimumLeft = Math.max(
-      titleRight + 40,
-      subtitle.getBoundingClientRect().right + 12,
-      demoPanel.getBoundingClientRect().right + 12,
-    );
-    const centeredLeft = (titleRight + result.getBoundingClientRect().left - phone.offsetWidth) / 2;
-    const left = wideLayout.matches ? Math.max(minimumLeft, centeredLeft) : minimumLeft;
-    composition.style.setProperty('--phone-offset', `${left - visual.getBoundingClientRect().left}px`);
-    positionDemoPointer();
-  }
-
-  const layoutObserver = new ResizeObserver(alignPhoneToHeading);
-  for (const element of [main, heroLayout, heading, subtitle, demoPanel, visual, phone, result]) layoutObserver.observe(element);
-  desktopLayout.addEventListener('change', alignPhoneToHeading);
-  wideLayout.addEventListener('change', alignPhoneToHeading);
-  alignPhoneToHeading();
+  const layoutObserver = new ResizeObserver(positionDemoPointer);
+  layoutObserver.observe($('hero-visual'));
+  layoutObserver.observe($('phone'));
+  positionDemoPointer();
 
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){pause('environment');stopVoice();}

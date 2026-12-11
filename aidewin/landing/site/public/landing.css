@@ -1,5 +1,5 @@
 .landing-section {
-  width: min(100%, 1580px);
+  width: min(100%, 2800px);
   margin-inline: auto;
   padding: var(--demo-section-before) var(--gutter) var(--demo-section-after);
 }
@@ -224,3 +224,24 @@
 }
 .footer-links a { padding-block: .25em; }
 .footer-links a:hover { color: var(--blue); text-decoration: underline; }
+
+/* Match the type scale of the product sections on large monitors. */
+@media (min-width: 1440px) {
+  .pricing-grid, .pricing-details {
+    font-size: clamp(17px, 1.18vw, 30px);
+  }
+  .pricing-grid { gap: min(1.65vw, 44px); margin-top: min(3vw, 80px); }
+  .pricing-card { padding: min(2.05vw, 54px); }
+  .pricing-card h3 { font-size: min(2.6vw, 68px); }
+  .pricing-price strong { font-size: min(3vw, 78px); }
+  .pricing-card .primary-button { font-size: inherit; }
+  .pricing-details { gap: min(2.4vw, 62px); margin-top: min(3vw, 78px); padding: min(2.25vw, 58px); }
+  .pricing-details > div { row-gap: 0; }
+  .faq-list { max-width: min(68vw, 1740px); gap: min(2.4vw, 64px); }
+  .faq-group { gap: min(.8vw, 21px); }
+  .faq-group h3 { font-size: min(1.7vw, 44px); }
+  .faq-item summary { font-size: min(1.42vw, 36px); padding-inline: min(2vw, 52px); }
+  .faq-answer { max-width: 76ch; font-size: min(1.2vw, 30px); padding-inline: min(2vw, 52px); }
+  .faq-indicator { width: 1.5em; height: 1.5em; }
+  .faq-indicator::before, .faq-indicator::after { width: .6em; }
+}

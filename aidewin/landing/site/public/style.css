@@ -161,25 +161,66 @@
   .demo-topics button { white-space: normal; }
 }
 
-/* Position the upright phone independently from the panel. */
-.hero-main {
-  --scene-baseline: clamp(12px, 1.4vw, 24px);
+/* Keep the phone and the document in adjacent tracks at any browser zoom. */
+.hero-composition { --phone-left: 0px; min-width: 0; }
+.hero-composition .phone { transform: none; }
+.demo-controls-inner { position: relative; width: max-content; }
+@media (width > 760px) {
+  .hero-main {
+    grid-template-columns: max(270px, 26vw) minmax(0, 1fr);
+    gap: clamp(20px, 2.75vw, 88px);
+    align-items: end;
+  }
+  .hero-copy { padding-bottom: 0; }
+  .hero-composition .hero-visual {
+    display: grid;
+    grid-template-columns: var(--phone-w) minmax(0, 1fr);
+    grid-template-rows: 100%;
+    align-items: end;
+    column-gap: clamp(12px, 1.4vw, 48px);
+    height: max(560px, calc(var(--phone-w) * 2.16));
+    min-height: 0;
+    max-height: none;
+  }
+  .hero-composition .scene-floor { inset-inline: 0; }
+  .hero-composition :is(.phone, .result-window) {
+    position: relative;
+    inset: auto;
+    min-width: 0;
+    width: 100%;
+  }
+  .hero-composition .result-window {
+    height: 94%;
+    transform-origin: left bottom;
+    transform: perspective(150vw) rotateY(-7deg) rotateZ(-3deg);
+  }
+  .hero-composition .result-art { height: 23%; }
+  .hero-composition .result-body { padding: 3.5% 6% 2%; }
+  .hero-composition .result-body h2 { font-size: clamp(22px, 2.05vw, 58px); }
+  .hero-composition .result-items { gap: clamp(8px, .8vw, 22px); }
+  .hero-composition .result-sources { margin-top: .75em; }
+  .hero-composition .result-details .result-item p { font-size: .69em; }
+  .hero-composition .result-subtitle { margin-bottom: .85em; }
+  .hero { padding-top: clamp(22px, 2vw, 60px); }
 }
-.hero-composition{--phone-left:2%;min-width:0}
-.hero-composition .result-window {
-  top: auto;
-  bottom: var(--scene-baseline);
-  transform-origin: left bottom;
+@media (760px < width <= 960px) {
+  .hero-main { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .hero-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 24px;
+    align-items: center;
+  }
+  .hero-copy .demo-panel { grid-area: 1 / 2 / 4; width: 100%; }
+  .hero-copy .hero-lead { margin-bottom: 0; }
+  .hero-composition {
+    width: min(100%, 720px);
+    margin-inline: auto;
+    --phone-w: 270px;
+  }
+  .site-header { flex-wrap: wrap; }
+  .site-header .site-nav { order: 3; width: 100%; justify-content: space-between; }
 }
-.hero-composition .phone {
-  left: var(--phone-left);
-  top: auto;
-  bottom: var(--scene-baseline);
-  transform: none;
-}
-.demo-controls-inner{position:relative;width:max-content}
-@media(min-width:2000px){.hero-composition{--phone-left:1%}}
-@media(max-width:1150px) and (min-width:761px){.hero-composition{--phone-left:0%}}
 @media (max-width: 760px) {
   .hero-composition {
     --phone-left: calc((100% - var(--phone-w)) / 2);
@@ -216,28 +257,6 @@
     align-self: end;
     margin: 0 5% 4%;
     font-size: 12px;
-  }
-}
-
-/* Leave room for the heading and the demo panel beside the phone. */
-@media (min-width: 761px) {
-  .hero h1 {
-    width: max-content;
-    max-width: 100%;
-  }
-
-  .hero-composition {
-    --phone-shift: clamp(24px, 4vw, 96px);
-    --phone-left: var(--phone-offset, calc(2% - var(--phone-shift) - clamp(12px, 1.875vw, 32px)));
-  }
-
-  .hero-main {
-    align-items: end;
-    --scene-baseline: calc(clamp(12px, 1.4vw, 24px) + 20px);
-  }
-
-  .hero-copy {
-    padding-bottom: var(--scene-baseline);
   }
 }
 
@@ -478,8 +497,8 @@
 
 /* Both section transitions share the same sum of end and start padding. */
 :root {
-  --demo-section-before: clamp(28px, 2.1vw, 75px);
-  --demo-section-after: clamp(28px, 2.3vw, 64px);
+  --demo-section-before: clamp(28px, 3.8vw, 120px);
+  --demo-section-after: clamp(28px, 3.8vw, 120px);
 }
 @media (761px <= width <= 1150px), (max-width: 360px) {
   :root { --demo-section-after: 24px; }
@@ -488,7 +507,7 @@
 /* Continuation: a short chat beside a large view of the delivered page. */
 .revision {
   padding: var(--demo-section-before) clamp(20px, 7.7vw, 180px)
-    calc(var(--demo-section-after) + var(--demo-extra-after, 0px));
+    var(--demo-section-after);
   background:
     radial-gradient(ellipse at 76% 25%, #e5e6fc 0, transparent 49%),
     radial-gradient(ellipse at 43% 71%, #e8eeff 0, transparent 70%),
