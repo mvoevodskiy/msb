@@ -302,4 +302,16 @@ server.once('error', (error) => {
   console.error('Не удалось открыть ' + origin + ': ' + error.code);
   process.exitCode = 1;
 });
-server.listen(port, host, () => console.log(localOrigin + '/' + (fixture ? ' (тестовый режим)' : '')));
+server.listen(port, host, () => {
+  console.log(localOrigin + '/' + (fixture ? ' (тестовый режим)' : ''));
+  if (fixture) return;
+  import('./cursor.mjs').then(({warmCursorAgent, stopCursorAgent}) => {
+    warmCursorAgent().catch(error => console.error('Cursor:', error.code || error.name || 'unknown'));
+    const stop = () => {
+      stopCursorAgent();
+      process.exit(0);
+    };
+    process.once('SIGTERM', stop);
+    process.once('SIGINT', stop);
+  });
+});

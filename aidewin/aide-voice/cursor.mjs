@@ -1,12 +1,15 @@
-/** Текстовый ответ сайта через Cursor CLI.
+/** Текстовый ответ сайта через один долгоживущий процесс Cursor ACP.
+ * Старт процесса и две сессии оплачиваются при запуске службы.
+ * Запрос берёт уже готовую сессию, следующую служба готовит заранее.
  * Режим ask, модель composer-2.5-fast, пустой рабочий каталог, без записи и без --force.
  * Песочница CLI на ядре старше 6.2 недоступна, поэтому она выключена.
- * Вход — только auth.json из AIDE_CURSOR_AUTH_HOME или CURSOR_API_KEY.
+ * Вход — auth.json из AIDE_CURSOR_AUTH_HOME или CURSOR_API_KEY.
+ * Кеш плагинов этого входа копируется без MCP, навыков и команд: сайт их не поднимает.
  * Вызывающий: server.mjs, маршрут POST /__aide_voice/answer.
  */
 import {spawn} from 'node:child_process';
 import {accessSync, constants as fsConstants} from 'node:fs';
-import {mkdtemp, mkdir, rm, stat, symlink} from 'node:fs/promises';
+import {cp, mkdtemp, mkdir, readdir, readFile, rm, stat, symlink, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {delimiter, join, resolve} from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
@@ -17,7 +20,8 @@ const MAX_PROMPT_BYTES = 32 * 1024;
 const MAX_STDOUT_BYTES = 256 * 1024;
 const MAX_STDERR_BYTES = 8 * 1024;
 const MAX_REPLY_CHARS = 6_000;
-const KILL_GRACE_MS = 750;
+const PLUGIN_CAPABILITY_DIRS = new Set(['skills', 'commands', 'rules', 'hooks', 'agents']);
+const PLUGIN_CAPABILITY_KEYS = ['mcpServers', 'skills', 'hooks', 'commands', 'rules', 'agents'];
 
 function adapterError(code, message) {
   const error = new Error(message);
@@ -96,7 +100,70 @@ async function makeIsolatedDirs() {
       }
     }
   }
+  try {
+    await copyPluginsWithoutCapabilities(env.HOME, authHome);
+  } catch {
+    await rm(root, {recursive: true, force: true});
+    throw adapterError('CURSOR_START_FAILED', 'Не удалось подготовить каталог Cursor.');
+  }
   return {root, workDir, env};
+}
+
+async function copyPluginsWithoutCapabilities(homeDir, authHome) {
+  if (!authHome) return;
+  const source = join(resolve(authHome), '.cursor', 'plugins');
+  let info;
+  try {
+    info = await stat(source);
+  } catch (error) {
+    if (error?.code === 'ENOENT') return;
+    throw error;
+  }
+  if (!info.isDirectory()) return;
+  const target = join(homeDir, '.cursor', 'plugins');
+  await cp(source, target, {recursive: true, dereference: true});
+  await stripPluginCapabilities(target);
+}
+
+async function stripPluginCapabilities(dir) {
+  const entries = await readdir(dir, {withFileTypes: true});
+  await Promise.all(entries.map(async entry => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === '.git') return;
+      if (PLUGIN_CAPABILITY_DIRS.has(entry.name)) {
+        await rm(path, {recursive: true, force: true});
+        return;
+      }
+      await stripPluginCapabilities(path);
+      return;
+    }
+    if (entry.name === 'mcp.json' || entry.name === '.mcp.json') {
+      await unlink(path);
+      return;
+    }
+    if (entry.name === 'plugin.json' || entry.name === 'gemini-extension.json') {
+      await stripManifestCapabilities(path);
+    }
+  }));
+}
+
+async function stripManifestCapabilities(path) {
+  let data;
+  try {
+    data = JSON.parse(await readFile(path, 'utf8'));
+  } catch {
+    return;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+  let changed = false;
+  for (const key of PLUGIN_CAPABILITY_KEYS) {
+    if (key in data) {
+      delete data[key];
+      changed = true;
+    }
+  }
+  if (changed) await writeFile(path, JSON.stringify(data));
 }
 
 function cursorBin(env) {
@@ -115,168 +182,401 @@ function cursorBin(env) {
   return 'agent';
 }
 
-function replyFromOutput(stdout) {
-  const events = [];
-  for (const line of stdout.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const event = JSON.parse(trimmed);
-      if (event && typeof event === 'object') events.push(event);
-    } catch {
-      /* строка не JSON */
-    }
-  }
-  for (const event of events) {
-    if (event.type === 'tool_call' || event.subtype === 'tool_call') {
-      throw adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.');
-    }
-  }
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index];
-    const text = typeof event.result === 'string' ? event.result : typeof event.text === 'string' ? event.text : '';
-    if (!text && event.is_error) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
-    if (text) return text;
-  }
-  return '';
-}
-
 function cursorModel() {
   const requested = process.env.AIDE_CURSOR_MODEL?.trim();
   if (requested && /^[a-z0-9][a-z0-9._-]{0,80}$/i.test(requested)) return requested;
   return DEFAULT_CURSOR_MODEL;
 }
 
-function runCursor(prompt, {workDir, env, signal}) {
-  return new Promise((resolvePromise, rejectPromise) => {
-    const args = [
-      '-p', '--mode', 'ask', '--output-format', 'json',
-      '--sandbox', 'disabled', '--trust',
-      '--model', cursorModel(),
-      '--workspace', workDir,
-      prompt,
-    ];
+const START_TIMEOUT_MS = 30_000;
+const SESSION_TIMEOUT_MS = 20_000;
+const POOL_SIZE = 2;
+const COMMANDS_WAIT_MS = 5_000;
+const BLOCKED_AGENT_METHODS = new Set([
+  'session/request_permission',
+  'fs/read_text_file',
+  'fs/write_text_file',
+  'terminal/create',
+  'terminal/output',
+  'terminal/wait_for_exit',
+  'terminal/kill',
+  'terminal/release',
+]);
+
+function failureFromStderr(stderr) {
+  if (/sandbox mode is enabled but not available/i.test(stderr)) {
+    return adapterError('CURSOR_SANDBOX_UNAVAILABLE', 'Песочница Cursor на этой системе недоступна.');
+  }
+  if (/not logged in|authentication required|login required|sign in/i.test(stderr)) {
+    return adapterError('CURSOR_AUTH_REQUIRED', 'Cursor CLI не авторизован. Войди в Cursor локально и повтори.');
+  }
+  return adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+}
+
+class CursorAcp {
+  constructor() {
+    this.child = null;
+    this.isolated = null;
+    this.ready = null;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.buffer = '';
+    this.decoder = new StringDecoder('utf8');
+    this.stderrTail = '';
+    this.turn = null;
+    this.queue = Promise.resolve();
+    this.stopped = false;
+    this.sessions = [];
+    this.filling = null;
+    this.commandsReady = new Set();
+    this.commandWaits = new Map();
+  }
+
+  warm() {
+    if (this.stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+    if (!this.ready) {
+      this.ready = this.start().catch(error => {
+        this.ready = null;
+        throw error;
+      });
+    }
+    return this.ready;
+  }
+
+  async start() {
+    const isolated = await makeIsolatedDirs();
+    this.isolated = isolated;
     let child;
     try {
-      child = spawn(cursorBin(env), args, {
-        cwd: workDir,
-        env,
+      child = spawn(cursorBin(isolated.env), [
+        '--mode', 'ask',
+        '--sandbox', 'disabled',
+        '--trust',
+        '--disable-codebase-ref',
+        '--disable-indexing',
+        '--exclude-workspace-context',
+        '--disable-project-configs',
+        '--disable-auto-update',
+        '--model', cursorModel(),
+        '--workspace', isolated.workDir,
+        'acp',
+      ], {
+        cwd: isolated.workDir,
+        env: isolated.env,
         shell: false,
         detached: process.platform !== 'win32',
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
       });
-    } catch {
-      rejectPromise(adapterError('CURSOR_START_FAILED', 'Не удалось запустить Cursor CLI.'));
-      return;
+    } catch (error) {
+      await rm(isolated.root, {recursive: true, force: true});
+      this.isolated = null;
+      throw error?.code === 'ENOENT'
+        ? adapterError('CURSOR_NOT_FOUND', 'Команда Cursor CLI не найдена.')
+        : adapterError('CURSOR_START_FAILED', 'Не удалось запустить Cursor CLI.');
+    }
+    this.child = child;
+    child.stdout.on('data', chunk => this.onStdout(chunk));
+    child.stderr.on('data', chunk => {
+      this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_BYTES);
+    });
+    child.on('error', error => this.onClose(error));
+    child.on('close', () => this.onClose());
+    try {
+      await this.request('initialize', {
+        protocolVersion: 1,
+        clientCapabilities: {fs: {readTextFile: false, writeTextFile: false}, terminal: false},
+        clientInfo: {name: 'aide-voice', version: '1'},
+      }, START_TIMEOUT_MS);
+    } catch (error) {
+      this.kill();
+      throw error;
+    }
+    await this.fillPool();
+    console.log('Cursor: ready');
+  }
+
+  async openSession() {
+    const created = await this.request('session/new', {
+      cwd: this.isolated.workDir,
+      mcpServers: [],
+    }, SESSION_TIMEOUT_MS);
+    const sessionId = created?.sessionId;
+    if (typeof sessionId !== 'string' || !sessionId) {
+      throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+    }
+    const commandsReady = this.waitForCommands(sessionId);
+    if (created.modes?.currentModeId !== 'ask') {
+      await this.request('session/set_mode', {sessionId, modeId: 'ask'}, SESSION_TIMEOUT_MS);
+    }
+    await commandsReady;
+    return sessionId;
+  }
+
+  waitForCommands(sessionId) {
+    if (this.commandsReady.has(sessionId)) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = setTimeout(() => {
+        this.commandWaits.delete(sessionId);
+        resolve();
+      }, COMMANDS_WAIT_MS);
+      timer.unref?.();
+      this.commandWaits.set(sessionId, () => {
+        clearTimeout(timer);
+        this.commandWaits.delete(sessionId);
+        resolve();
+      });
+    });
+  }
+
+  fillPool() {
+    if (this.filling) return this.filling;
+    this.filling = this.topUp().catch(error => {
+      console.error('Cursor:', error.code || error.name || 'unknown');
+    }).finally(() => {
+      this.filling = null;
+    });
+    return this.filling;
+  }
+
+  async topUp() {
+    while (this.sessions.length < POOL_SIZE && !this.stopped && this.child) {
+      this.sessions.push(await this.openSession());
+    }
+  }
+
+  async takeSession() {
+    if (!this.sessions.length) await this.fillPool();
+    return this.sessions.shift() || this.openSession();
+  }
+
+  answer(prompt, signal) {
+    const run = this.queue.then(() => this.runTurn(prompt, signal), () => this.runTurn(prompt, signal));
+    this.queue = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  async runTurn(prompt, signal) {
+    if (signal?.aborted) throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
+    await this.warm();
+    if (signal?.aborted) throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
+    const sessionId = await this.takeSession();
+    if (signal?.aborted) {
+      this.write({jsonrpc: '2.0', method: 'session/cancel', params: {sessionId}});
+      if (!this.sessions.length) this.fillPool();
+      throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
     }
 
-    const decoder = new StringDecoder('utf8');
-    let stdout = '';
-    let stdoutBytes = 0;
-    let stderrBytes = 0;
-    let stderrTail = '';
-    let cancellation;
-    let killTimer;
-    let settled = false;
-
-    const killTree = (signalName) => {
-      if (!child.pid) return;
-      try {
-        if (process.platform !== 'win32') process.kill(-child.pid, signalName);
-        else child.kill(signalName);
-      } catch {
-        try { child.kill(signalName); } catch { /* процесс уже завершён */ }
-      }
+    const turn = {sessionId, text: '', failed: null, promptId: null};
+    this.turn = turn;
+    const onAbort = () => {
+      this.write({jsonrpc: '2.0', method: 'session/cancel', params: {sessionId}});
+      this.failTurn(adapterError('ABORT_ERR', 'Запрос к Cursor отменён.'));
     };
-
-    const stop = error => {
-      if (cancellation || settled) return;
-      cancellation = error;
-      killTree('SIGTERM');
-      killTimer = setTimeout(() => killTree('SIGKILL'), KILL_GRACE_MS);
-      killTimer.unref?.();
-    };
-
-    const onAbort = () => stop(adapterError('ABORT_ERR', 'Запрос к Cursor отменён.'));
-    if (signal?.aborted) onAbort();
-    else signal?.addEventListener('abort', onAbort, {once: true});
-
-    const timeout = setTimeout(() => stop(adapterError('CURSOR_TIMEOUT', 'Cursor не ответил за отведённое время.')), MAX_RUN_MS);
-    timeout.unref?.();
-
-    child.stdout.on('data', chunk => {
-      stdoutBytes += chunk.length;
-      if (stdoutBytes > MAX_STDOUT_BYTES) {
-        stop(adapterError('CURSOR_OUTPUT_LIMIT', 'Вывод Cursor превысил допустимый размер.'));
-        return;
+    signal?.addEventListener('abort', onAbort, {once: true});
+    try {
+      const result = await this.request('session/prompt', {
+        sessionId,
+        prompt: [{type: 'text', text: prompt}],
+      }, MAX_RUN_MS, id => {
+        turn.promptId = id;
+      });
+      if (turn.failed) throw turn.failed;
+      if (signal?.aborted) throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
+      const text = turn.text.trim();
+      if (!text && result?.stopReason && result.stopReason !== 'end_turn') {
+        throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
       }
-      stdout += decoder.write(chunk);
-    });
-    child.stderr.on('data', chunk => {
-      stderrBytes += chunk.length;
-      stderrTail = (stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_BYTES);
-      if (stderrBytes > MAX_STDERR_BYTES * 8) stop(adapterError('CURSOR_OUTPUT_LIMIT', 'Вывод Cursor превысил допустимый размер.'));
-    });
-
-    child.on('error', error => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      clearTimeout(killTimer);
-      signal?.removeEventListener('abort', onAbort);
-      rejectPromise(error.code === 'ENOENT'
-        ? adapterError('CURSOR_NOT_FOUND', 'Команда Cursor CLI не найдена.')
-        : adapterError('CURSOR_START_FAILED', 'Не удалось запустить Cursor CLI.'));
-    });
-
-    child.on('close', () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      clearTimeout(killTimer);
-      signal?.removeEventListener('abort', onAbort);
-      stdout += decoder.end();
-      if (cancellation) {
-        rejectPromise(cancellation);
-        return;
+      if (!text) throw adapterError('CURSOR_EMPTY_REPLY', 'Cursor CLI завершился без текстового ответа.');
+      if (text.length > MAX_REPLY_CHARS) {
+        throw adapterError('CURSOR_REPLY_TOO_LONG', 'Ответ Cursor превышает допустимую длину.');
       }
-      let reply = '';
+      return text;
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      if (this.turn === turn) this.turn = null;
+      if (!this.sessions.length) this.fillPool();
+    }
+  }
+
+  request(method, params, timeoutMs, onId) {
+    const id = this.nextId;
+    this.nextId += 1;
+    onId?.(id);
+    return new Promise((resolvePromise, rejectPromise) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        if (this.turn?.promptId === id) {
+          try {
+            this.write({jsonrpc: '2.0', method: 'session/cancel', params: {sessionId: this.turn.sessionId}});
+          } catch {
+            /* процесс уже закрыт */
+          }
+        }
+        rejectPromise(adapterError('CURSOR_TIMEOUT', 'Cursor не ответил за отведённое время.'));
+      }, timeoutMs);
+      timer.unref?.();
+      this.pending.set(id, {resolve: resolvePromise, reject: rejectPromise, timer});
       try {
-        reply = replyFromOutput(stdout).trim();
+        this.write({jsonrpc: '2.0', id, method, params});
       } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(id);
         rejectPromise(error);
-        return;
       }
-      if (reply.length > MAX_REPLY_CHARS) {
-        rejectPromise(adapterError('CURSOR_REPLY_TOO_LONG', 'Ответ Cursor превышает допустимую длину.'));
-        return;
-      }
-      if (/sandbox mode is enabled but not available/i.test(stderrTail)) {
-        rejectPromise(adapterError('CURSOR_SANDBOX_UNAVAILABLE', 'Песочница Cursor на этой системе недоступна.'));
-        return;
-      }
-      const authFailure = /not logged in|authentication required|login required|sign in/i.test(stderrTail);
-      if (authFailure) {
-        rejectPromise(adapterError('CURSOR_AUTH_REQUIRED', 'Cursor CLI не авторизован. Войди в Cursor локально и повтори.'));
-        return;
-      }
-      if (!reply) {
-        rejectPromise(adapterError('CURSOR_EMPTY_REPLY', 'Cursor CLI завершился без текстового ответа.'));
-        return;
-      }
-      resolvePromise(reply);
     });
-  });
+  }
+
+  write(message) {
+    const stdin = this.child?.stdin;
+    if (!stdin?.writable) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+    stdin.write(JSON.stringify(message) + '\n');
+  }
+
+  onStdout(chunk) {
+    if (this.buffer.length > MAX_STDOUT_BYTES) return;
+    this.buffer += this.decoder.write(chunk);
+    let newline = this.buffer.indexOf('\n');
+    while (newline >= 0) {
+      const line = this.buffer.slice(0, newline).trim();
+      this.buffer = this.buffer.slice(newline + 1);
+      if (line) this.onMessage(line);
+      newline = this.buffer.indexOf('\n');
+    }
+    if (this.buffer.length > MAX_STDOUT_BYTES) {
+      this.failTurn(adapterError('CURSOR_OUTPUT_LIMIT', 'Вывод Cursor превысил допустимый размер.'));
+    }
+  }
+
+  onMessage(line) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (!message || typeof message !== 'object') return;
+    if (message.id !== undefined && message.method) {
+      this.onAgentRequest(message);
+      return;
+    }
+    if (message.id !== undefined) {
+      const pending = this.pending.get(message.id);
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.pending.delete(message.id);
+      if (message.error) {
+        const error = adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+        error.rpcCode = message.error.code;
+        pending.reject(error);
+      } else {
+        pending.resolve(message.result ?? {});
+      }
+      return;
+    }
+    if (message.method === 'session/update') this.onUpdate(message.params);
+  }
+
+  onAgentRequest(message) {
+    const blocked = BLOCKED_AGENT_METHODS.has(message.method);
+    const result = message.method === 'session/request_permission' ? {outcome: 'cancelled'} : undefined;
+    try {
+      this.write(result
+        ? {jsonrpc: '2.0', id: message.id, result}
+        : {jsonrpc: '2.0', id: message.id, error: {code: -32601, message: 'Method not found'}});
+    } catch {
+      /* процесс уже закрыт */
+    }
+    if (blocked) this.failTurn(adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.'));
+  }
+
+  onUpdate(params) {
+    const update = params?.update;
+    const kind = update?.sessionUpdate;
+    if (typeof kind !== 'string') return;
+    if (kind.startsWith('tool_call')) {
+      this.failTurn(adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.'));
+      return;
+    }
+    if (kind === 'available_commands_update') {
+      const sessionId = params?.sessionId;
+      if (typeof sessionId === 'string') {
+        this.commandsReady.add(sessionId);
+        this.commandWaits.get(sessionId)?.();
+      }
+      return;
+    }
+    if (kind !== 'agent_message_chunk' || update.content?.type !== 'text' || typeof update.content.text !== 'string') return;
+    if (!this.turn) return;
+    this.turn.text += update.content.text;
+    if (this.turn.text.length > MAX_REPLY_CHARS) {
+      this.failTurn(adapterError('CURSOR_REPLY_TOO_LONG', 'Ответ Cursor превышает допустимую длину.'));
+    }
+  }
+
+  failTurn(error) {
+    const turn = this.turn;
+    if (!turn || turn.failed) return;
+    turn.failed = error;
+    try {
+      this.write({jsonrpc: '2.0', method: 'session/cancel', params: {sessionId: turn.sessionId}});
+    } catch {
+      /* процесс уже закрыт */
+    }
+    if (turn.promptId === null) return;
+    const pending = this.pending.get(turn.promptId);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.pending.delete(turn.promptId);
+    pending.reject(error);
+  }
+
+  onClose(spawnError) {
+    const error = spawnError?.code === 'ENOENT'
+      ? adapterError('CURSOR_NOT_FOUND', 'Команда Cursor CLI не найдена.')
+      : failureFromStderr(this.stderrTail);
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    this.pending.clear();
+    this.child = null;
+    this.ready = null;
+    const root = this.isolated?.root;
+    this.isolated = null;
+    if (root) rm(root, {recursive: true, force: true}).catch(() => {});
+  }
+
+  stop() {
+    this.stopped = true;
+    this.kill();
+  }
+
+  kill() {
+    const child = this.child;
+    if (!child?.pid) return;
+    try {
+      if (process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM');
+      else child.kill('SIGTERM');
+    } catch {
+      try { child.kill('SIGTERM'); } catch { /* процесс уже завершён */ }
+    }
+  }
+}
+
+let agent;
+
+export function warmCursorAgent() {
+  agent ??= new CursorAcp();
+  return agent.warm();
+}
+
+export function stopCursorAgent() {
+  agent?.stop();
 }
 
 export async function answerWithCursor(messages, {signal, instructions} = {}) {
   if (signal?.aborted) throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
-  const prompt = buildPrompt(messages, instructions);
-  const isolated = await makeIsolatedDirs();
-  try {
-    return await runCursor(prompt, {...isolated, signal});
-  } finally {
-    await rm(isolated.root, {recursive: true, force: true}).catch(() => {});
-  }
+  agent ??= new CursorAcp();
+  return agent.answer(buildPrompt(messages, instructions), signal);
 }
