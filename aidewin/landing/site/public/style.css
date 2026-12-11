@@ -201,7 +201,7 @@
   .hero-composition .result-sources { margin-top: .75em; }
   .hero-composition .result-details .result-item p { font-size: .69em; }
   .hero-composition .result-subtitle { margin-bottom: .85em; }
-  .hero { padding-top: clamp(22px, 2vw, 60px); }
+  .hero { padding-top: clamp(36px, 4.6vw, 144px); }
 }
 @media (760px < width <= 960px) {
   .hero-main { grid-template-columns: minmax(0, 1fr); gap: 30px; }
@@ -497,11 +497,11 @@
 
 /* Both section transitions share the same sum of end and start padding. */
 :root {
-  --demo-section-before: clamp(28px, 3.8vw, 120px);
-  --demo-section-after: clamp(28px, 3.8vw, 120px);
+  --demo-section-before: clamp(36px, 5.6vw, 180px);
+  --demo-section-after: var(--demo-section-before);
 }
-@media (761px <= width <= 1150px), (max-width: 360px) {
-  :root { --demo-section-after: 24px; }
+@media (max-width: 760px) {
+  .hero { padding-top: 12px; }
 }
 
 /* Continuation: a short chat beside a large view of the delivered page. */

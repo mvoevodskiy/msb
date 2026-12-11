@@ -186,7 +186,7 @@
   display: grid;
   justify-items: center;
   gap: 1rem;
-  padding-block: clamp(32px, 5.5vw, 86px);
+  padding-block: max(40px, var(--demo-section-before));
   text-align: center;
 }
 .closing .demo-section-lead { max-width: 41ch; margin-bottom: 0; }
