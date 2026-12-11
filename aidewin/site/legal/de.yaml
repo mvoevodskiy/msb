@@ -1,0 +1,157 @@
+offer: |-
+  <h1>Öffentliches Vertragsangebot</h1>
+  <p>zur Nutzung des Dienstes [Наименование сервиса]</p>
+  <p>Fassung vom 28. November 2026. Die Platzhalter in eckigen Klammern sind vor Veröffentlichung der verbindlichen Fassung auszufüllen.</p>
+
+  <h2>1. Parteien und Vertragsgegenstand</h2>
+  <p>1.1. [ФИО], Steueridentifikationsnummer [ИНН], Registrierungsnummer des Einzelunternehmers [ОГРНИП], Anschrift: [адрес], E-Mail: [email], Telefon: [телефон] (nachfolgend „Anbieter“), bietet jeder geschäftsfähigen Person ab 18 Jahren (nachfolgend „Kunde“) den Abschluss eines Vertrags an.</p>
+  <p>1.2. Vertragsgegenstand ist die Bereitstellung eines Telegram-Bots für ein Konto des Kunden sowie der Zusatzoptionen des gewählten Tarifs: Installation, Server, Zugang des Anbieters und Modell. Ein Bot bedient ein Telegram-Konto, nämlich das Konto des Kunden. Nachrichten von anderen Konten verarbeitet oder speichert der Bot nicht.</p>
+  <p>1.3. Tarif, Preis, Laufzeit und Optionsumfang werden unter [ссылка на перечень тарифов] veröffentlicht und zum Zeitpunkt der Vertragsannahme festgehalten. Die Optionen bestimmen den Verarbeitungsmodus für Inhalte nach Abschnitt 4.</p>
+  <p>1.4. Zu den Bot-Inhalten gehören Nachrichten, Dateien, der Gesprächsverlauf und die Antworten des Modells in diesem Bot. Vertragsdaten sind Angaben zum Kunden, die für Bestellung, Zahlung, Zugang und Support erforderlich sind: Name, Benutzername und numerische Telegram-ID, gewählter Tarif, Zahlungsstatus und -betrag, Zahlungs-ID beim Zahlungsdienstleister sowie Supportanfragen.</p>
+
+  <h2>2. Vertragsannahme</h2>
+  <p>2.1. Die Vertragsannahme erfolgt durch eine ausdrückliche Handlung des Kunden: Er bestätigt die Annahme dieses Angebots und der Datenschutzrichtlinie derselben Fassung und wählt zugleich Tarif und Optionen aus. Schweigen oder eine Nachricht an den Bot allein gelten nicht als Vertragsannahme.</p>
+  <p>2.2. Der Anbieter speichert die Fassung, das Datum, die numerische Telegram-ID und die gewählten Optionen.</p>
+  <p>2.3. Mit der Annahme dieses Angebots bestätigt der Kunde, dass er mindestens 18 Jahre alt ist und die Datenschutzrichtlinie akzeptiert.</p>
+
+  <h2>3. Ablauf der Modellanfrage</h2>
+  <p>3.1. Das Modell kann Bestandteil des Tarifs des Anbieters sein oder mit einem Schlüssel des Kunden verbunden werden. In beiden Fällen wird die Verbindung zum Modellanbieter von dem Server aus hergestellt, auf dem der Bot installiert ist.</p>
+  <p>3.2. Der Anbieter leitet Inhalte nicht über andere eigene Rechner weiter. Werden Inhalte tatsächlich auf einem Rechner des Anbieters offengelegt, gilt dafür Modus C.</p>
+  <p>3.3. Bei einem Modell des Anbieters kann der Anbieter Nutzungsdaten ohne Nachrichtentexte und Dateien erhalten: Anzahl der Anfragen, Umfang, Zeitpunkt und Fehlerstatus. Diese Angaben sind Vertragsdaten.</p>
+  <p>3.4. In Modus C wird ein Anbieter nur dann aktiviert, wenn das Land, in das die Anfrage übermittelt wird, bereits in der Mitteilung des Anbieters über die grenzüberschreitende Übermittlung genannt ist. Liegt das Land außerhalb der Liste mit angemessenem Datenschutzniveau, muss zusätzlich die Prüffrist abgelaufen sein und darf kein Verbot vorliegen. Bis dahin bleibt die Option deaktiviert. Die Beschränkung betrifft das Zielland, nicht ausländische Modelle an sich.</p>
+  <p>3.5. Wenn der gewählte Tarif einen Routing-Knoten umfasst, können Verbindungspakete zum Modellanbieter über einen Knoten des Anbieters in der Republik Kasachstan laufen. Der Knoten leitet nur Verbindungen zu Adressen von Modellanbietern weiter, legt Inhalte nicht offen und speichert keinen durchlaufenden Datenverkehr. Er erhält keine personenbezogenen Daten und ist kein Empfänger solcher Daten. Diese Weiterleitung ändert weder den Modus noch gilt sie als grenzüberschreitende Übermittlung von Inhalten. Der Zugang zum Knoten besteht nur während des bezahlten Abonnementzeitraums und wird bei dessen Ende deaktiviert.</p>
+
+  <h2>4. Verarbeitungsmodi</h2>
+  <p>Der Modus richtet sich nach Server und Zugang, nicht danach, wem das Modell gehört.</p>
+  <p>4.1. Modus A. Der Kunde stellt den Server bereit und schließt den Vertrag mit dem Hoster. Nach Installation und Einrichtung wird der Zugang des Anbieters deaktiviert. Verantwortlicher für die Inhalte ist der Kunde. Der Anbieter erhält, speichert und übermittelt keine Inhalte. Der Anbieter kann lediglich ein technisches Funktionsmerkmal und die Versionsnummer erhalten, ohne Texte oder Dateien.</p>
+  <p>4.2. Modus B. Der Kunde stellt den Server bereit; der Zugang des Anbieters bleibt nach der Einrichtung bestehen. Verantwortlicher für die Inhalte ist der Kunde. Der Anbieter verarbeitet Inhalte ausschließlich nach der Weisung in Abschnitt 6 und nur für Installation, Aktualisierung und Wiederherstellung der Bot-Funktion. Das Lesen und Kopieren von Gesprächen ist von dieser Weisung nicht umfasst.</p>
+  <p>4.3. Modus C. Server des Anbieters: entweder ein Server beim Hoster, mit dem der Anbieter einen Vertrag geschlossen hat, oder ein persönlicher Rechner des Anbieters. Der Anbieter ist Verantwortlicher für die Speicherung der Inhalte auf diesem Server und deren Übermittlung an das vom Kunden gewählte Modell. Zweck ist die Vertragserfüllung. Das Deaktivieren des Passworts durch den Kunden ändert den Modus nicht, solange der Server oder der Hostervertrag beim Anbieter verbleibt.</p>
+  <p>4.4. Die Server des Anbieters, auf denen Inhalte gespeichert werden, befinden sich in Russland. Sicherungskopien von Inhalten werden nicht außerhalb Russlands abgelegt. Der Kunde wählt den Standort seines eigenen Servers selbst und ist für dessen rechtmäßige Nutzung verantwortlich.</p>
+  <p>4.5. Der Kunde darf in Modus A wechseln, sofern der Tarif dies zulässt: mit einem eigenen Server und der tatsächlichen Beendigung des Zugangs des Anbieters. Sobald beide Voraussetzungen erfüllt sind, verarbeitet der Anbieter keine neuen Nachrichten mehr. Eine frühere Kopie auf dem Server des Anbieters wird nach Abschnitt 10 gelöscht.</p>
+
+  <h2>5. Zusicherungen des Kunden</h2>
+  <p>5.1. Der Kunde sichert gemäß Artikel 431.2 des Zivilgesetzbuchs der Russischen Föderation zu, dass die Inhalte, die er dem Bot übermittelt, seine eigenen Daten sind oder dass er über sie für diese Aufgabe verfügen darf, einschließlich ihrer Speicherung auf dem gewählten Server und ihrer Übermittlung an den gewählten Modellanbieter.</p>
+  <p>5.2. Der Anbieter verlässt sich auf diese Zusicherung und prüft die Inhalte nicht.</p>
+  <p>5.3. Ist die Zusicherung unzutreffend, darf der Anbieter den Bot stoppen und im gesetzlich zulässigen Umfang Ersatz für dadurch verursachte Schäden verlangen.</p>
+
+  <h2>6. Weisung des Kunden. Nur in Modus B</h2>
+  <p>6.1. Mit der Annahme eines Tarifs, bei dem der Zugang des Anbieters bestehen bleibt, stimmt der Kunde der Weisung zu und erteilt sie gemäß Teil 3 von Artikel 6 des Föderalen Gesetzes Nr. 152-FZ vom 27.07.2006.</p>
+  <p>6.2. Datenumfang: Inhalte auf dem Server des Kunden, soweit der Zugang für die in diesem Absatz genannten Handlungen erforderlich ist. Zweck: Installation, Aktualisierung und Wiederherstellung der Bot-Funktion. Handlungen: Starten, Ersetzen von Programmdateien, Neustart und Einsicht in technische Protokolle. Technische Protokolle dürfen keine Nachrichtentexte oder Dateien des Kunden enthalten.</p>
+  <p>6.3. Der Anbieter verwendet Inhalte nicht für eigene Zwecke, kopiert sie nicht auf eigene Systeme und übermittelt sie nicht an Dritte. Ein Ausschnitt, den der Kunde selbst an den Support sendet, wird als Supportanfrage verarbeitet und nicht als Zugriff auf den Server.</p>
+  <p>6.4. Der Anbieter wahrt die Vertraulichkeit der Inhalte und schützt den Zugang mit denselben Maßnahmen wie seine Vertragsdaten. Nach Ende des Tarifs oder bei Deaktivierung des Zugangs stellt der Anbieter die Verarbeitung ein und behält keine Kopie der Inhalte.</p>
+  <p>6.5. Die Weisung erstreckt sich auf Daten anderer Personen nur im Rahmen der Zusicherung nach Abschnitt 5.</p>
+
+  <h2>7. Besondere Kategorien und außenstehende Personen</h2>
+  <p>7.1. Zu den Aufgaben des Bots gehören keine besonderen Kategorien personenbezogener Daten: rassische und ethnische Herkunft, politische Meinungen, religiöse und weltanschauliche Überzeugungen, Gesundheitsdaten, das Intimleben sowie biometrische Daten, die zur Identifizierung verwendet werden. Der Anbieter fragt diese Daten nicht ab und speichert sie nicht gesondert.</p>
+  <p>7.2. Der Kunde verpflichtet sich, dem Bot weder besondere Kategorien noch Daten von Personen zu übermitteln, über die er nicht verfügen darf.</p>
+  <p>7.3. Der Anbieter kontrolliert Inhalte nicht lückenlos. Erfährt er von solchen Daten auf seinem Server oder in seinem Zugangsbereich, beendet er deren Übermittlung an das Modell, löscht die lokale Kopie und stoppt den Bot, bis der Kunde die Daten gelöscht hat.</p>
+  <p>7.4. Der Anbieter erstellt keine Profile über in den Inhalten erwähnte Personen, kontaktiert sie nicht und fragt diese Angaben nicht nach. Eine Anfrage der betroffenen Person selbst wird nach der Datenschutzrichtlinie bearbeitet.</p>
+  <p>7.5. Der Anbieter sagt nicht zu, Kopien beim Modellanbieter zu löschen. In den Modi A und B wird eine solche Kopie durch die Übermittlung vom Server des Kunden erstellt.</p>
+
+  <h2>8. Preis und Abonnement</h2>
+  <p>8.1. Preis und Zeitraum richten sich nach dem Tarif zum Zeitpunkt der Vertragsannahme. Die Zahlung erfolgt über [наименование платёжной организации]. Der Anbieter erhält und speichert weder Kartennummer noch Bestätigungscode.</p>
+  <p>8.2. Wiederkehrende Abbuchungen werden nur mit einer gesonderten Zustimmung des Kunden aktiviert. Der Kunde kann sie vor dem nächsten Abbuchungstermin auf dem im Tarif angegebenen Weg deaktivieren. Danach erfolgt keine weitere Abbuchung; der Zugang bleibt bis zum Ende des bereits bezahlten Zeitraums bestehen.</p>
+  <p>8.3. Der Zugang, der während eines bezahlten Zeitraums bereitgestellt wurde, gilt als für diesen Zeitraum erbrachte Leistung. Rückerstattungen erfolgen in dem Umfang, in dem das Gesetz sie verlangt, unter Berücksichtigung des bereits gewährten Zugangs.</p>
+
+  <h2>9. Modellantworten</h2>
+  <p>9.1. Die ausgewählte Modell antwortet. Ihre Antwort kann falsch oder unvollständig sein. Sie ist keine Rechts-, Medizin-, Finanz- oder sonstige professionelle Beratung. Der Kunde entscheidet selbst, ob und wie er die Antwort verwendet.</p>
+  <p>9.2. Der Kunde ist für seine Anfrage und die Verwendung der Antwort verantwortlich.</p>
+
+  <h2>10. Laufzeit, Löschung und Beendigung</h2>
+  <p>10.1. Der Vertrag beginnt mit der Annahme und läuft bis zum Ende des bezahlten Zeitraums. Er verlängert sich um den nächsten Zeitraum, wenn wiederkehrende Abbuchungen aktiviert sind und erfolgreich durchgeführt werden.</p>
+  <p>10.2. Der Kunde kann den Vertrag für den nächsten Zeitraum gemäß Abschnitt 8.2 beenden. Jede Partei kann einer weiteren Laufzeit widersprechen, wenn sie dies vor dem nächsten Abbuchungstermin mitteilt. In den Fällen der Abschnitte 5 und 7 darf der Anbieter den Bot sofort stoppen. Mit dem Ende des Abonnements, auch bei einem solchen Stopp, wird der Zugang zum Routing-Knoten deaktiviert.</p>
+  <p>10.3. In Modus C löscht der Anbieter Inhalte innerhalb von 30 Tagen nach Vertragsende oder nach einer Aufforderung des Kunden, je nachdem, was früher eintritt. Eine technische Sicherungskopie wird nach dieser Löschung nicht zur Wiederherstellung der Inhalte verwendet und im regulären Sicherungszyklus überschrieben.</p>
+  <p>10.4. Vertragsdaten, die nach Buchführungs- und Steuerrecht aufbewahrt werden müssen, bleiben für die vorgeschriebenen Fristen gespeichert. Inhalte gehören nicht dazu.</p>
+
+  <h2>11. Haftung</h2>
+  <p>11.1. Die Haftung einer Partei für Schäden ist auf die Zahlung für den aktuellen bezahlten Zeitraum begrenzt. Dies gilt nicht, soweit das Gesetz eine Begrenzung ausschließt, insbesondere bei Vorsatz, Verletzung des Lebens oder der Gesundheit sowie bei unabdingbaren Verbraucherrechten.</p>
+  <p>11.2. Der Anbieter haftet nicht für Telegram, den Modellanbieter, den Hoster des Kunden oder Inhalte, die in den Modi A und B vom Server des Kunden übermittelt werden.</p>
+
+  <h2>12. Anwendbares Recht</h2>
+  <p>12.1. Für den Vertrag gilt russisches Recht. Streitigkeiten werden nach dessen Vorschriften vor Gericht gebracht. Verbraucher behalten das Recht, am Ort ihres Wohnsitzes zu klagen.</p>
+  <p>12.2. Auch ausländische Personen können den Vertrag schließen. Zwingende Verbraucherschutzvorschriften des Landes ihres Wohnsitzes gelten, soweit das russische Recht ihre Anwendung zulässt.</p>
+  <p>12.3. Der Dienst richtet sich an den russischen Markt und wird nicht gesondert auf den Märkten der Europäischen Union und des Vereinigten Königreichs angeboten.</p>
+
+  <h2>13. Angaben des Anbieters</h2>
+  <p>[ФИО]<br />Steueridentifikationsnummer [ИНН]<br />Registrierungsnummer des Einzelunternehmers [ОГРНИП]<br />Anschrift: [адрес]<br />E-Mail: [email]<br />Telefon: [телефон]</p>
+privacy: |-
+  <h1>Datenschutzrichtlinie</h1>
+  <p>des Dienstes [Наименование сервиса]</p>
+  <p>Fassung vom 28. November 2026. Die Platzhalter in eckigen Klammern sind vor Veröffentlichung der verbindlichen Fassung auszufüllen.</p>
+
+  <h2>1. Wer die Daten verarbeitet</h2>
+  <p>1.1. Verantwortlicher für Vertragsdaten ist [ФИО], Steueridentifikationsnummer [ИНН], Registrierungsnummer des Einzelunternehmers [ОГРНИП], Anschrift: [адрес], E-Mail: [email], Telefon: [телефон]. Datenschutzanfragen des Kunden sind an diese Adresse zu richten. Verantwortliche Person ist derselbe Anbieter.</p>
+  <p>1.2. Wer für die Inhalte verantwortlich ist, richtet sich nach dem Modus des Angebots.</p>
+  <p>In Modus A verarbeitet der Anbieter keine Inhalte. Verantwortlicher für Inhalte ist der Kunde.</p>
+  <p>In Modus B ist der Kunde Verantwortlicher für Inhalte. Der Anbieter verarbeitet Inhalte nur nach der Weisung in Abschnitt 6 des Angebots.</p>
+  <p>In Modus C ist der Anbieter Verantwortlicher für die Speicherung der Inhalte auf seinem Server und deren Übermittlung an das vom Kunden gewählte Modell.</p>
+  <p>1.3. Datenschutzrichtlinie und Angebot stehen dem Kunden vor der Vertragsannahme zur Verfügung.</p>
+
+  <h2>2. Welche Daten der Anbieter verarbeitet</h2>
+  <p>2.1. Vertragsdaten in allen Modi: Name, Benutzername und numerische Telegram-ID, Tarif und Optionen, Supportanfragen, Zahlungsbetrag, Währung, Status und Zahlungs-ID. Die Kartennummer verarbeitet der Anbieter nicht.</p>
+  <p>2.2. Technische Merkmale des Bots in allen Modi: Versionsnummer und Funktionsstatus, ohne Nachrichtentexte und Dateien. Bei einem Modell des Anbieters zusätzlich die Nutzungsdaten nach Abschnitt 3.3 des Angebots.</p>
+  <p>2.3. Inhalte, nur in den Modi B und C und im Umfang des jeweiligen Modus: Nachrichten, Dateien und Gesprächsverlauf eines Telegram-Kontos des Kunden sowie Modellantworten.</p>
+  <p>2.4. Eine Nachricht an den Bot von einem anderen als dem Telegram-Konto des Kunden wird nicht gespeichert oder vom Modell verarbeitet.</p>
+  <p>2.5. Der Anbieter prüft nicht, ob Inhalte Daten anderer Personen enthalten. Er verlässt sich auf die Zusicherung des Kunden in Abschnitt 5 des Angebots und erstellt aus solchen Erwähnungen keine gesonderten Datensätze.</p>
+
+  <h2>3. Zwecke und Rechtsgrundlagen</h2>
+  <p>3.1. Vertragsdaten werden verarbeitet, um den Vertrag zu schließen und zu erfüllen, Zahlungen anzunehmen, die Vertragsannahme zu bestätigen und Support zu leisten. Rechtsgrundlage ist der Vertrag mit dem Kunden.</p>
+  <p>3.2. Inhalte in Modus B werden auf Weisung des Kunden verarbeitet, um den Bot zu installieren, zu aktualisieren und seine Funktion wiederherzustellen.</p>
+  <p>3.3. Inhalte in Modus C werden verarbeitet, um den Bot auf dem Server des Anbieters zu speichern und die Anfrage des Kunden über das von ihm gewählte Modell auszuführen. Rechtsgrundlage ist der Vertrag mit dem Kunden. Jede Übermittlung an ein Modell erfolgt auf Anweisung des Kunden, ausgedrückt durch seine Nachricht und die Wahl des Modells.</p>
+  <p>3.4. Buchführungsdaten werden verarbeitet, weil dies gesetzlich vorgeschrieben ist.</p>
+  <p>3.5. Es gibt keine weiteren Zwecke. Inhalte werden weder für Werbung noch für Profiling, das Training eigener Modelle des Anbieters oder Textanalysen verwendet.</p>
+
+  <h2>4. Was nicht verarbeitet wird</h2>
+  <p>4.1. Besondere Kategorien personenbezogener Daten und biometrische Daten zur Identifizierung sind kein Verarbeitungszweck. Der Anbieter fordert sie nicht an. Erfährt er, dass solche Daten auf seinem Server oder in seinem Zugangsbereich vorhanden sind, handelt er nach Abschnitt 7 des Angebots.</p>
+  <p>4.2. Der Anbieter verlangt weder Ausweisdokumente noch Anschrift, Zahlungsdaten oder nicht benötigte Korrespondenz.</p>
+
+  <h2>5. Speicherort und Speicherdauer</h2>
+  <p>5.1. Vertragsdaten und in Modus C auch Inhalte werden auf Servern in Russland gespeichert. Der Hoster des Anbieters wird aus dem Register der Hosting-Anbieter ausgewählt. Es werden keine Kopien der Inhalte außerhalb Russlands erstellt.</p>
+  <p>5.2. Inhalte in Modus C werden für die Dauer des Tarifs gespeichert und innerhalb von 30 Tagen nach Tarifende oder Aufforderung des Kunden gelöscht, je nachdem, was früher eintritt. Sicherungskopien werden nach der Löschung nicht wiederhergestellt und im regulären Sicherungszyklus überschrieben.</p>
+  <p>5.3. In Modus B behält der Anbieter nach Ende des Zugangs keine Kopie der Inhalte.</p>
+  <p>5.4. In Modus A besitzt der Anbieter keine Kopie der Inhalte.</p>
+  <p>5.5. Zahlungsdatensätze werden für die buchführungsrechtlich vorgeschriebene Dauer aufbewahrt. Supportanfragen werden bis zum Ablauf der Verjährungsfrist des jeweiligen Anspruchs gespeichert, sofern nicht früher eine Löschung verlangt wird und keine längere Aufbewahrung gesetzlich vorgeschrieben ist.</p>
+
+  <h2>6. Empfänger der Daten</h2>
+  <p>6.1. Telegram stellt Nachrichten als eigenständiger Dienst zu. Der Anbieter beauftragt Telegram nicht mit der Verarbeitung.</p>
+  <p>6.2. [Наименование платёжной организации] erhält die für die Abbuchung erforderlichen Zahlungsdaten. Der Anbieter erhält Status, Betrag und Zahlungs-ID zurück.</p>
+  <p>6.3. Der Hoster des Anbieters stellt Serverkapazität für Modus C und für Vertragsdaten bereit. Inhalte auf den Festplatten dieses Servers befinden sich in Russland.</p>
+  <p>6.4. Der Modellanbieter erhält Inhalte nur in Modus C, nur vom Bot-Server und auf Anweisung des Kunden. In den Modi A und B übermittelt der Server des Kunden die Inhalte selbst an den Modellanbieter; der Anbieter nimmt diese Übermittlung nicht vor.</p>
+  <p>6.5. Der Anbieter verkauft keine Daten und übermittelt sie nicht an andere Personen, außer wenn dies gesetzlich ausdrücklich vorgeschrieben ist.</p>
+  <p>6.6. Ein Routing-Knoten in der Republik Kasachstan leitet, sofern er im Tarif enthalten ist, Verbindungspakete zum Modellanbieter weiter. Er erhält keine Inhalte und ist kein Empfänger personenbezogener Daten.</p>
+
+  <h2>7. Grenzüberschreitende Übermittlung</h2>
+  <p>7.1. In den Modi A und B übermittelt der Anbieter keine Inhalte außerhalb Russlands.</p>
+  <p>7.2. In Modus C werden Inhalte in das Land des vom Kunden gewählten Modellanbieters übermittelt. Die Übermittlung in ein Land beginnt nach der Benachrichtigung von Roskomnadzor. Liegt das Land außerhalb der Liste mit angemessenem Datenschutzniveau, beginnt sie erst nach Ablauf der Prüffrist und sofern kein Verbot vorliegt. Bis dahin wird kein Anbieter in diesem Land für den Kunden aktiviert.</p>
+  <p>7.3. Rechtsgrundlage für die Übermittlung der Kundendaten ist die Erfüllung des Vertrags mit ihm. Übermittelt werden Inhalte, die der Kunde selbst an den Bot gesendet hat.</p>
+  <p>7.4. Der Modellanbieter verarbeitet die erhaltenen Daten nach seinen eigenen Regeln. Der Anbieter bezeichnet ihn nicht als Auftragsverarbeiter im Auftrag des Anbieters und verspricht keine Löschung auf dessen Seite.</p>
+  <p>7.5. Die Republik Kasachstan ist kein Zielland einer grenzüberschreitenden Übermittlung von Inhalten. Inhalte werden nicht über den Routing-Knoten übermittelt.</p>
+
+  <h2>8. Rechte des Kunden und anderer Personen</h2>
+  <p>8.1. Der Kunde kann Auskunft über die Verarbeitung verlangen, die Berichtigung, Einschränkung oder Löschung seiner Daten durch den Anbieter fordern, eine Einwilligung widerrufen, soweit die Verarbeitung darauf beruht, und sich bei Roskomnadzor oder einem Gericht beschweren.</p>
+  <p>8.2. Anfragen sind an [email] zu richten. Der Anbieter antwortet innerhalb der gesetzlichen Fristen, in der Regel innerhalb von 30 Tagen, und löscht Daten, sofern er nicht gesetzlich zu ihrer Aufbewahrung verpflichtet ist.</p>
+  <p>8.3. Eine Person, die nicht Kunde ist, kann melden, dass ihre Daten in Inhalten auf einem Server des Anbieters enthalten sind. Wird der Datensatz anhand der Meldung gefunden, löscht der Anbieter ihn bei sich und beendet die weitere Übermittlung. Der Anbieter durchsucht nicht sämtliche Festplatten und kontaktiert die Person nicht anhand von Angaben aus einer Datei.</p>
+
+  <h2>9. Schutzmaßnahmen</h2>
+  <p>9.1. Der Anbieter beschränkt den Datenzugriff nach Vertrag und Modus, speichert Daten in Russland, schreibt keine Nachrichtentexte in technische Protokolle und speichert Inhalte nicht auf privaten Geräten.</p>
+  <p>9.2. Die Schutzmaßnahmen werden vor Beginn der jeweiligen Verarbeitung und danach mindestens einmal alle drei Jahre bewertet.</p>
+
+  <h2>10. Änderungen</h2>
+  <p>10.1. Eine neue Fassung wird unter [ссылка] veröffentlicht und gilt für Inhalte ab diesem Zeitpunkt. Ändern sich Modus oder Zwecke, holt der Anbieter vor der Fortsetzung der Verarbeitung zu den neuen Bedingungen eine erneute Vertragsannahme ein.</p>
+consent: |-
+  <h1>Einwilligung</h1>
+  <p>Fassung vom 28. November 2026. Dieser Text wurde aus dem Angebotsentwurf desselben Datums erstellt; in den Unterlagen lag keine separate Einwilligungsdatei vor. Die Platzhalter in eckigen Klammern sind vor Veröffentlichung der verbindlichen Fassung auszufüllen.</p>
+
+  <h2>1. Vertragsannahme</h2>
+  <p>1.1. Die Vertragsannahme erfolgt durch eine ausdrückliche Handlung des Kunden: Er bestätigt die Annahme des Angebots und der Datenschutzrichtlinie derselben Fassung und wählt zugleich Tarif und Optionen aus. Schweigen oder eine Nachricht an den Bot allein gelten nicht als Vertragsannahme.</p>
+  <p>1.2. Der Anbieter speichert die Fassung, das Datum, die numerische Telegram-ID und die gewählten Optionen.</p>
+  <p>1.3. Mit der Annahme des Angebots bestätigt der Kunde, dass er mindestens 18 Jahre alt ist und die Datenschutzrichtlinie akzeptiert.</p>
+
+  <h2>2. Weisung. Nur in Modus B</h2>
+  <p>2.1. Mit der Annahme eines Tarifs, bei dem der Zugang des Anbieters bestehen bleibt, stimmt der Kunde der Weisung zu und erteilt sie gemäß Teil 3 von Artikel 6 des Föderalen Gesetzes Nr. 152-FZ vom 27.07.2006.</p>
+  <p>2.2. Datenumfang: Inhalte auf dem Server des Kunden, auf die für Installation, Aktualisierung und Wiederherstellung der Bot-Funktion zugegriffen werden muss. Handlungen: Starten, Ersetzen von Programmdateien, Neustart und Einsicht in technische Protokolle. Technische Protokolle dürfen keine Nachrichtentexte oder Dateien des Kunden enthalten.</p>
+  <p>2.3. Der Anbieter verwendet Inhalte nicht für eigene Zwecke, kopiert sie nicht auf eigene Systeme und übermittelt sie nicht an Dritte.</p>
+
+  <h2>3. Cookies auf dieser Website</h2>
+  <p>3.1. Die Website speichert einen technischen Hinweis im Browser, damit der Cookie-Hinweis nicht erneut angezeigt wird. Dieser Hinweis wird weder für Werbung noch für Analysen verwendet.</p>
+  <p>3.2. Die Bedingungen zur Verarbeitung von Vertragsdaten und Bot-Inhalten stehen in der <a href="/privacy">Datenschutzrichtlinie</a>.</p>

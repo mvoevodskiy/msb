@@ -40,6 +40,21 @@
       for (const item of currencies) item.setAttribute('aria-pressed', String(item === button));
     });
   }
+  const context = new URLSearchParams(location.search);
+  const selected = [...currencies].find(button => button.dataset.currency === context.get('currency'));
+  if (selected) selected.click();
+  function syncLinks() {
+    const code = document.querySelector('[data-currency][aria-pressed="true"]')?.dataset.currency;
+    for (const anchor of document.querySelectorAll('a[href^="/"]')) {
+      const url = new URL(anchor.href);
+      if (!/^\/(setup|refund|offer|privacy|consent)$/.test(url.pathname)) continue;
+      if (code) url.searchParams.set('currency',code);
+      if (context.has('plan')) url.searchParams.set('plan',context.get('plan'));
+      anchor.href = url.pathname + url.search;
+    }
+  }
+  currencies.forEach(button => button.addEventListener('click',syncLinks));
+  syncLinks();
   const L = config.labels;
   const T = config.timing;
   const sound = window.createAideSound(config.assets.keyboard);

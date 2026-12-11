@@ -1,0 +1,157 @@
+offer: |-
+  <h1>Public Offer Agreement</h1>
+  <p>for use of the [Наименование сервиса] service</p>
+  <p>Version dated 28 November 2026. Square-bracket placeholders must be completed before the operative text is published.</p>
+
+  <h2>1. Parties and subject matter</h2>
+  <p>1.1. [ФИО], taxpayer identification number [ИНН], individual entrepreneur registration number [ОГРНИП], address: [адрес], email: [email], phone: [телефон] (the “Provider”), offers to enter into this agreement with any legally capable person aged 18 or older (the “Customer”).</p>
+  <p>1.2. The subject matter is providing the Customer with a Telegram bot for one user and the additional options of the selected plan: installation, server, Provider access, and a model. One bot serves one Telegram account, namely the Customer’s account. The bot does not process or store messages from other accounts.</p>
+  <p>1.3. The plan, price, term, and set of options are published at [ссылка на перечень тарифов] and are fixed when the Customer accepts this offer. The options determine the content-processing mode under Section 4.</p>
+  <p>1.4. Bot content includes messages, files, conversation memory, and model responses in that bot. Contract data means information about the Customer needed for ordering, payment, access, and support: name, username and numeric Telegram identifier, selected plan, payment status and amount, payment identifier assigned by the payment organization, and support requests.</p>
+
+  <h2>2. Acceptance</h2>
+  <p>2.1. Acceptance is an explicit action by the Customer: checking the box to accept this offer and the privacy policy in the same version, while selecting a plan and its options. Silence or a message to the bot alone does not constitute acceptance.</p>
+  <p>2.2. The Provider stores the version, date, numeric Telegram identifier, and selected options.</p>
+  <p>2.3. By accepting this offer, the Customer confirms that they are at least 18 years old and accept the privacy policy.</p>
+
+  <h2>3. How a model request works</h2>
+  <p>3.1. The model may be included in the Provider’s plan or connected using the Customer’s key. In either case, the connection to the model provider is established from the server where the bot is installed.</p>
+  <p>3.2. The Provider does not relay content through other machines of its own. If content is actually disclosed on a machine belonging to the Provider, Mode C applies to that content.</p>
+  <p>3.3. When the Provider supplies the model, the Provider may receive usage data without message text or files: number of requests, volume, time, and an error indicator. This information is contract data.</p>
+  <p>3.4. In Mode C, a provider is enabled only if the country receiving the request is already listed in the Provider’s cross-border transfer notice. If the country is outside the adequate-protection list, the review period must also have expired and no prohibition may be in force. The option remains disabled until then. This restriction concerns the destination country, not a general ban on foreign models.</p>
+  <p>3.5. If the selected plan includes a routing node, connection packets to the model provider may pass through the Provider’s node in the Republic of Kazakhstan. The node forwards only connections to model-provider addresses, does not disclose content, and does not store transit traffic. It does not receive personal data and is not a recipient of such data. This routing does not change the mode and is not considered a cross-border transfer of content. Access to the node lasts only during the paid subscription period and is disabled when it ends.</p>
+
+  <h2>4. Modes</h2>
+  <p>The mode depends on the server and access, not on who supplies the model.</p>
+  <p>4.1. Mode A. The Customer provides the server and contracts with the host. After installation and setup, the Provider’s access is disabled. The Customer is the content operator. The Provider does not receive, store, or transfer content. The Provider may receive only a technical availability indicator and version number, without text or files.</p>
+  <p>4.2. Mode B. The Customer provides the server, and the Provider retains access after setup. The Customer is the content operator. The Provider processes content only under the instruction in Section 6 and only to install, update, and restore the bot. Reading or copying conversations is not part of that instruction.</p>
+  <p>4.3. Mode C. Provider’s server: a machine hosted under the Provider’s hosting contract or a personal machine belonging to the Provider. The Provider is the operator for storing content on that server and sending it to the model selected by the Customer. The purpose is to perform the agreement. The Customer disabling a password does not change the mode while the server or hosting contract remains with the Provider.</p>
+  <p>4.4. The Provider’s servers that store content are located in Russia. No backup copy of content is kept outside Russia. The Customer chooses where to host the Customer’s own server and is responsible for the lawfulness of that location.</p>
+  <p>4.5. The Customer may switch to Mode A if the plan allows it: the Customer must have their own server and the Provider’s access must actually end. Once both conditions are met, the Provider will not process new messages. Any earlier copy on the Provider’s server is deleted under Section 10.</p>
+
+  <h2>5. Customer representations</h2>
+  <p>5.1. Under Article 431.2 of the Civil Code of the Russian Federation, the Customer represents that content sent to the bot is the Customer’s own data or data the Customer is entitled to use for this task, including storage on the selected server and transfer to the selected model provider.</p>
+  <p>5.2. The Provider relies on this representation and does not review content.</p>
+  <p>5.3. If the representation is inaccurate, the Provider may stop the bot and claim damages caused by the inaccuracy to the extent permitted by law.</p>
+
+  <h2>6. Customer instruction. Mode B only</h2>
+  <p>6.1. Accepting a plan that retains the Provider’s access constitutes the Customer’s consent to and instruction for processing under Part 3 of Article 6 of Federal Law No. 152-FZ dated 27 July 2006.</p>
+  <p>6.2. Data covered: content on the Customer’s server that must be accessed to perform the actions listed here. Purpose: installing, updating, and restoring the bot. Actions: starting the bot, replacing program files, restarting it, and viewing technical logs. Technical logs must not contain message text or Customer files.</p>
+  <p>6.3. The Provider will not use content for its own purposes, copy it to its own systems, or disclose it to others. An excerpt sent by the Customer to support is handled as a support request, not as access to the server.</p>
+  <p>6.4. The Provider keeps content confidential and protects access using the same measures as for its contract data. When the plan ends or access is disabled, the Provider stops processing and keeps no copy of the content.</p>
+  <p>6.5. The instruction covers other people’s data only within the scope of the representation in Section 5.</p>
+
+  <h2>7. Special categories and other people</h2>
+  <p>7.1. The bot is not intended to process special categories of personal data: racial or ethnic origin, political opinions, religious or philosophical beliefs, health, intimate life, or biometric data used to identify a person. The Provider does not request or separately store them.</p>
+  <p>7.2. The Customer agrees not to send the bot special-category data or data about people the Customer is not entitled to use.</p>
+  <p>7.3. The Provider does not continuously review content. If the Provider learns that such information is on its server or within its access, the Provider stops sending it to the model, deletes the local copy, and stops the bot until the Customer removes it.</p>
+  <p>7.4. The Provider does not create profiles of people mentioned in content, contact them, or verify those details. A request from the person themselves is handled under the privacy policy.</p>
+  <p>7.5. The Provider does not promise deletion of copies held by the model provider. In Modes A and B, the Customer’s server creates such a copy by sending the content.</p>
+
+  <h2>8. Price and subscription</h2>
+  <p>8.1. The price and period are those stated in the plan when the Customer accepts. Payment is made through [наименование платёжной организации]. The Provider does not receive or store the card number or confirmation code.</p>
+  <p>8.2. Recurring charges are enabled only by the Customer’s separate consent. The Customer may disable them before the next charge using the method stated in the plan. No further charge will be made after that; access continues until the paid period ends.</p>
+  <p>8.3. Access provided during a paid period is a service delivered for that period. Refunds are made to the extent required by law, taking into account access already provided.</p>
+
+  <h2>9. Model responses</h2>
+  <p>9.1. The selected model generates responses. They may be wrong or incomplete and are not legal, medical, financial, or other professional advice. The Customer decides whether and how to act on them.</p>
+  <p>9.2. The Customer is responsible for their requests and use of the responses.</p>
+
+  <h2>10. Term, deletion, and termination</h2>
+  <p>10.1. The agreement starts when accepted, lasts until the end of the paid period, and renews for the next period if recurring charges are enabled and successfully processed.</p>
+  <p>10.2. The Customer may terminate for the next period under Section 8.2. Either party may decline a further term by giving notice before the next charge. The Provider may stop the bot immediately in the cases described in Sections 5 and 7. When the subscription ends, including after such a stop, access to the routing node is disabled.</p>
+  <p>10.3. In Mode C, the Provider deletes content within 30 days after the agreement ends or the Customer requests deletion, whichever comes first. A technical backup is not used to restore content after deletion and is overwritten through the ordinary backup cycle.</p>
+  <p>10.4. Contract data that must be retained under accounting and tax rules is stored for the required period. Content is not included.</p>
+
+  <h2>11. Liability</h2>
+  <p>11.1. Each party’s liability for damages is limited to the fee for the current paid period, except where the law does not permit a limitation, including intent, injury to life or health, and non-waivable consumer rights.</p>
+  <p>11.2. The Provider is not responsible for Telegram, the model provider, the Customer’s host, or content sent from the Customer’s server in Modes A and B.</p>
+
+  <h2>12. Governing law</h2>
+  <p>12.1. Russian law governs this agreement. Disputes are submitted to court under that law. Consumers retain the right to bring a claim in the courts where they live.</p>
+  <p>12.2. Foreign nationals may also enter into this agreement. Mandatory consumer-protection rules of their country of residence apply where Russian law permits them to apply.</p>
+  <p>12.3. The service is intended for Russia and is not offered separately in the European Union or the United Kingdom.</p>
+
+  <h2>13. Provider details</h2>
+  <p>[ФИО]<br />Taxpayer identification number [ИНН]<br />Individual entrepreneur registration number [ОГРНИП]<br />Address: [адрес]<br />Email: [email]<br />Phone: [телефон]</p>
+privacy: |-
+  <h1>Privacy Policy</h1>
+  <p>for the [Наименование сервиса] service</p>
+  <p>Version dated 28 November 2026. Square-bracket placeholders must be completed before the operative text is published.</p>
+
+  <h2>1. Who processes the data</h2>
+  <p>1.1. The operator of contract data is [ФИО], taxpayer identification number [ИНН], individual entrepreneur registration number [ОГРНИП], address: [адрес], email: [email], phone: [телефон]. The Customer should send personal-data requests to this address. The responsible person is the same Provider.</p>
+  <p>1.2. The operator of content depends on the mode in the offer.</p>
+  <p>In Mode A, the Provider does not process content. The Customer is the content operator.</p>
+  <p>In Mode B, the Customer is the content operator. The Provider processes content only under the instruction in Section 6 of the offer.</p>
+  <p>In Mode C, the Provider is the operator for storing content on its server and sending it to the model chosen by the Customer.</p>
+  <p>1.3. The privacy policy and offer are available to the Customer before acceptance.</p>
+
+  <h2>2. Data processed by the Provider</h2>
+  <p>2.1. Contract data in all modes: name, username and numeric Telegram identifier, plan and options, support requests, payment amount, currency, status, and payment identifier. The Provider does not process card numbers.</p>
+  <p>2.2. Technical bot indicators in all modes: version number and operational status, without message text or files. When the Provider supplies the model, usage data under Section 3.3 of the offer is also processed.</p>
+  <p>2.3. Content, only in Modes B and C and within the relevant mode: messages, files, and conversation memory for one Customer Telegram account, and model responses.</p>
+  <p>2.4. A message to the bot from an account other than the Customer’s Telegram account is not recorded or processed by the model.</p>
+  <p>2.5. The Provider does not check whether content contains other people’s data. The Provider relies on the Customer’s representation in Section 5 of the offer and does not create separate records from such references.</p>
+
+  <h2>3. Purposes and legal bases</h2>
+  <p>3.1. Contract data is processed to enter into and perform the agreement, accept payment, confirm acceptance, and provide support. The legal basis is the agreement with the Customer.</p>
+  <p>3.2. In Mode B, content is processed under the Customer’s instruction to install, update, and restore the bot.</p>
+  <p>3.3. In Mode C, content is processed to host the bot on the Provider’s server and fulfill the Customer’s request through the model they selected. The legal basis is the agreement with the Customer. Each transmission to a model is made at the Customer’s instruction, expressed through their message and model selection.</p>
+  <p>3.4. Accounting records are processed because the law requires it.</p>
+  <p>3.5. There are no other purposes. Content is not used for advertising, profiling, training the Provider’s models, or text analytics.</p>
+
+  <h2>4. Data not included in processing</h2>
+  <p>4.1. Special categories of personal data and biometric data used for identification are not a purpose. The Provider does not request them. If the Provider learns that they are on its server or within its access, it acts under Section 7 of the offer.</p>
+  <p>4.2. The Provider does not request passports, addresses, payment details, or correspondence that is not needed for the selected option.</p>
+
+  <h2>5. Storage location and retention</h2>
+  <p>5.1. Contract data and, in Mode C, content are stored on servers in Russia. The Provider selects its host from the register of hosting providers. No copy of content is made outside Russia.</p>
+  <p>5.2. Content in Mode C is stored while the plan is active and deleted within 30 days after the plan ends or the Customer requests deletion, whichever comes first. A backup is not restored after such deletion and is overwritten through the ordinary backup cycle.</p>
+  <p>5.3. In Mode B, the Provider keeps no copy of content after access ends.</p>
+  <p>5.4. In Mode A, the Provider has no copy of content.</p>
+  <p>5.5. Payment records are retained for the period required by accounting rules. Support requests are kept until the limitation period for the relevant claim expires, unless earlier deletion is requested and the law does not require a longer period.</p>
+
+  <h2>6. Data recipients</h2>
+  <p>6.1. Telegram delivers messages as a separate service. The Provider does not engage Telegram to process data.</p>
+  <p>6.2. [Наименование платёжной организации] receives the payment data needed to charge the Customer. The Provider receives the status, amount, and payment identifier in return.</p>
+  <p>6.3. The Provider’s host supplies capacity for Mode C servers and contract data. Content stored on those servers remains in Russia.</p>
+  <p>6.4. The model provider receives content only in Mode C, only from the bot server, and at the Customer’s instruction. In Modes A and B, the Customer’s server sends content to the model provider; the Provider does not make that transfer.</p>
+  <p>6.5. The Provider does not sell data or transfer it to other people, except where the law expressly requires it.</p>
+  <p>6.6. If included in the plan, a routing node in the Republic of Kazakhstan forwards connection packets to the model provider. It does not receive content and is not a recipient of personal data.</p>
+
+  <h2>7. Cross-border transfers</h2>
+  <p>7.1. In Modes A and B, the Provider does not transfer content outside Russia.</p>
+  <p>7.2. In Mode C, content is transferred to the country of the model provider selected by the Customer. Transfers to a country begin after notice to Roskomnadzor. If the country is outside the adequate-protection list, transfer begins only after the review period expires and if there is no prohibition. Until then, a provider in that country is not enabled for the Customer.</p>
+  <p>7.3. The legal basis for transferring the Customer’s data is performance of the agreement with them. The data transferred is content that the Customer sent to the bot.</p>
+  <p>7.4. The provider processes received data under its own rules. The Provider does not designate it as a processor acting on the Provider’s instructions and does not promise deletion on the provider’s side.</p>
+  <p>7.5. The Republic of Kazakhstan is not a destination country for cross-border transfer of content. Content does not pass through the routing node.</p>
+
+  <h2>8. Rights of the Customer and other people</h2>
+  <p>8.1. The Customer may request information about processing, request correction, restriction, or deletion of their data by the Provider, withdraw consent where processing is based on consent, and complain to Roskomnadzor or a court.</p>
+  <p>8.2. Requests should be sent to [email]. The Provider responds within the statutory period, usually within 30 days, and deletes data unless the law requires it to be retained.</p>
+  <p>8.3. A person who is not a Customer may report that their data appears in content on the Provider’s server. If the record can be located from the report, the Provider deletes it from its systems and stops further transfer. The Provider does not search all disks or contact the person using details found in a file.</p>
+
+  <h2>9. Safeguards</h2>
+  <p>9.1. The Provider limits access according to the agreement and mode, stores data in Russia, does not write message text to technical logs, and does not store content on personal devices.</p>
+  <p>9.2. Safeguards are assessed before processing begins and at least once every three years thereafter.</p>
+
+  <h2>10. Changes</h2>
+  <p>10.1. A new version is published at [ссылка] and applies to content going forward. If a change affects the mode or purposes, the Provider obtains renewed acceptance before continuing processing under the new terms.</p>
+consent: |-
+  <h1>Consent</h1>
+  <p>Version dated 28 November 2026. This text was assembled from the offer draft of the same date; the materials did not contain a separate consent file. Square-bracket placeholders must be completed before the operative text is published.</p>
+
+  <h2>1. Acceptance</h2>
+  <p>1.1. Acceptance is an explicit action by the Customer: checking the box to accept the offer and privacy policy in the same version, while selecting a plan and its options. Silence or a message to the bot alone does not constitute acceptance.</p>
+  <p>1.2. The Provider stores the version, date, numeric Telegram identifier, and selected options.</p>
+  <p>1.3. By accepting the offer, the Customer confirms that they are at least 18 years old and accept the privacy policy.</p>
+
+  <h2>2. Instruction. Mode B only</h2>
+  <p>2.1. Accepting a plan that retains the Provider’s access constitutes the Customer’s consent to and instruction for processing under Part 3 of Article 6 of Federal Law No. 152-FZ dated 27 July 2006.</p>
+  <p>2.2. Data covered: content on the Customer’s server that must be accessed to install, update, and restore the bot. Actions: starting the bot, replacing program files, restarting it, and viewing technical logs. Technical logs must not contain message text or Customer files.</p>
+  <p>2.3. The Provider will not use content for its own purposes, copy it to its own systems, or disclose it to others.</p>
+
+  <h2>3. Cookies on this website</h2>
+  <p>3.1. The website stores one technical marker in the browser so the cookie notice is not shown again. The marker is not used for advertising or analytics.</p>
+  <p>3.2. The terms for processing contract data and bot content are in the <a href="/privacy">privacy policy</a>.</p>

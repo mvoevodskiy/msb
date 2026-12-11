@@ -179,15 +179,48 @@ test('alternative currencies need complete prices and hosted checkout links', ()
   const page = renderHero(loadCopy('de', tariffs));
   assert.match(page, /data-currency="EUR"/);
   assert.match(page, /12,34\s€/);
-  for (const {id} of tariffs.plans) assert.ok(page.includes(eur[id].checkout_url));
+  assert.ok(!page.includes('example.invalid'));
+  assert.ok(page.includes('/checkout?plan=start&amp;lang=de&amp;currency=EUR'));
   tariffs.alternative_payments.USD = structuredClone(eur);
   for (const {id} of tariffs.plans) tariffs.alternative_payments.USD[id].checkout_url += '/usd';
   for (const [locale, code] of Object.entries({ru: 'RUB', en: 'USD', bg: 'USD', de: 'EUR'})) {
     const html = renderHero(loadCopy(locale, tariffs));
     assert.ok(html.includes(`aria-pressed="true" data-currency="${code}"`));
-    const start = code === 'RUB' ? '/checkout?plan=start' : tariffs.alternative_payments[code].start.checkout_url;
+    const start = code === 'RUB' ? '/checkout?plan=start' : '/checkout?plan=start&amp;lang=' + locale + '&amp;currency=' + code;
     assert.ok(html.includes(`href="${start}"`));
   }
   eur.full.checkout_url = 'javascript:void(0)';
   assert.throws(() => loadCopy('en', tariffs), /EUR\/full/);
+});
+
+test('preview keeps plan and currency across all service pages without posting orders', async t => {
+  const {server} = createSite({preview:true});
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  for (const [lang,currency] of Object.entries({ru:'RUB',en:'USD',de:'EUR',bg:'USD'})) {
+    const landing = await (await fetch(base + '/?lang=' + lang)).text();
+    const links = [...landing.matchAll(/href="(\/checkout\?plan=[^"]+)"/g)];
+    assert.equal(links.length,3);
+    for (const [,link] of links) {
+      const url = new URL(link.replaceAll('&amp;','&'),base);
+      const plan = url.searchParams.get('plan');
+      for (const page of ['checkout','setup','refund','error','success','privacy','offer','consent']) {
+        url.pathname = '/' + page;
+        const result = await fetch(url);
+        assert.equal(result.status,200,url.href);
+        const html = await result.text();
+        assert.ok(html.includes(`<html lang="${lang}">`));
+        assert.equal(html.match(/<h1>/g)?.length,1);
+        assert.doesNotMatch(html,/undefined|example\.invalid|{{|\[ИНН\]/);
+        const state = JSON.parse(html.match(/id="flow">([^<]+)</)[1]);
+        assert.deepEqual([state.plan,state.locale,state.currency],[plan,lang,currency]);
+        assert.ok(html.includes(`plan=${plan}&amp;lang=${lang}&amp;currency=${currency}`));
+      }
+    }
+  }
+  const manual = await (await fetch(base + '/checkout?lang=bg&plan=start&currency=EUR')).text();
+  assert.ok(manual.includes('/success?plan=start&amp;lang=bg&amp;currency=EUR'));
+  assert.equal((await fetch(base + '/api/orders',{method:'POST'})).status,403);
 });

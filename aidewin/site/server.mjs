@@ -9,16 +9,11 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { renderFlow, routes } from './flow.mjs';
 import { languages, loadCopy, renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const voiceDir = path.join(root, '..', 'aide-voice');
-const pages = {
-  '/checkout': 'checkout.html',
-  '/success': 'success.html',
-  '/error': 'error.html',
-  '/setup': 'setup.html',
-};
 const types = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -48,31 +43,6 @@ function loadYaml(contentDir, name) {
   return parse(readFileSync(path.join(contentDir, name), 'utf8'));
 }
 
-function replaceElement(html, id, innerHtml) {
-  const marker = `id="${id}"`;
-  const at = html.indexOf(marker);
-  if (at < 0) return html;
-  const open = html.lastIndexOf('<', at);
-  const tag = html.slice(open + 1).match(/^[a-z0-9]+/i)[0];
-  const openEnd = html.indexOf('>', at);
-  let depth = 1;
-  let index = openEnd + 1;
-  while (depth > 0) {
-    const nextOpen = html.indexOf(`<${tag}`, index);
-    const nextClose = html.indexOf(`</${tag}>`, index);
-    if (nextClose < 0) return html;
-    if (nextOpen !== -1 && nextOpen < nextClose) {
-      depth += 1;
-      index = nextOpen + tag.length + 1;
-    } else {
-      depth -= 1;
-      if (depth === 0) return html.slice(0, openEnd + 1) + innerHtml + html.slice(nextClose);
-      index = nextClose + tag.length + 3;
-    }
-  }
-  return html;
-}
-
 function clientPlans(tariffs) {
   const plans = {};
   for (const plan of tariffs.plans) {
@@ -84,74 +54,6 @@ function clientPlans(tariffs) {
     };
   }
   return plans;
-}
-
-function priceSheet(tariffs) {
-  const tone = { start: 'cx-secondary', full: '', max: 'cx-accent' };
-  const kicker = { start: 'Самостоятельно', full: 'Больше ролей', max: 'Ведём мы' };
-  return tariffs.plans.map((plan) => {
-    const bots = plan.bots_max == null ? 'Без лимита ботов' : `До ${plan.bots_max} ботов`;
-    const items = [`${bots} · файлы до ${plan.file_max_mb} МБ`, ...plan.includes];
-    return `<article class="st-plan"><span class="cx-kicker">${escapeHtml(kicker[plan.id] || '')}</span><h3>${escapeHtml(plan.name)}</h3><div class="st-plan-price">${money(plan.price_month)} <span>/ ${escapeHtml(tariffs.period)}</span></div><ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul><a class="cx-button ${tone[plan.id] || ''}" href="/checkout?plan=${plan.id}" data-plan="${plan.id}">Выбрать ${escapeHtml(plan.name)} →</a></article>`;
-  }).join('');
-}
-
-function stories(scenarios) {
-  return scenarios.items.map((item, index) => `<details${index === 0 ? ' open' : ''}><summary>${escapeHtml(item.audience)}</summary><p><b>${escapeHtml(item.title)}.</b> ${escapeHtml(item.pain)} ${escapeHtml(item.does)} ${escapeHtml(item.result)}</p></details>`).join('');
-}
-
-function hostBits(how) {
-  const retired = [];
-  const current = [];
-  for (const item of how.hosting_allowed || []) {
-    const name = escapeHtml(item.name);
-    if (item.retired) retired.push(`<s>${name}</s>`);
-    else current.push(name);
-  }
-  return { retired: retired.join(' '), current: current.join(' ') };
-}
-
-function stairs(how) {
-  const host = hostBits(how);
-  return how.steps_start_and_full.map((step, index) => {
-    const extra = /хостинг/i.test(step.title) && (host.retired || host.current)
-      ? ` Сейчас ${host.retired} ${host.current}.`.replace(/\s+/g, ' ')
-      : '';
-    return `<li><span>${String(index + 1).padStart(2, '0')}</span><b>${escapeHtml(step.title)}</b><p>${escapeHtml(step.text)}${extra}</p></li>`;
-  }).join('');
-}
-
-function hostClient(how) {
-  const host = hostBits(how);
-  return {
-    retired: host.retired,
-    current: host.current,
-    sharedHtml: `На «Старте» и «Полном» сервер ${host.retired} ${host.current} из разрешённых и доступ к модели обеспечиваете вы.`,
-    maxHtml: `На «Максимуме» мы ведём сервер ${host.current}, доступ к модели, обновления и мониторинг. Бота можно создать за вас.`,
-  };
-}
-
-function fillStory(html, copy) {
-  if (!copy?.hero?.line1) return html;
-  const em = copy.hero.em ? `<em>${escapeHtml(copy.hero.em)}</em>` : '';
-  const breakBefore = copy.hero.break_before_em ? '<br>' : '';
-  html = replaceElement(html, 'yaml-eyebrow', escapeHtml(copy.hero.eyebrow || ''));
-  html = replaceElement(html, 'yaml-h1', `${escapeHtml(copy.hero.line1)}<br>${escapeHtml(copy.hero.line2 || '')}${breakBefore}${em}`);
-  html = replaceElement(html, 'yaml-lead', escapeHtml(copy.hero.sub || ''));
-  if (copy.hero.caption_lines) {
-    html = replaceElement(html, 'yaml-caption', copy.hero.caption_lines.map((line) => escapeHtml(line)).join('<br>'));
-  }
-  return html;
-}
-
-function applySupport(html, site) {
-  const url = site?.support?.url;
-  const label = site?.support?.telegram;
-  if (!url || !label) return html;
-  return html
-    .replaceAll('href="mailto:support@aide.win"', `href="${escapeHtml(url)}"`)
-    .replaceAll('support@aide.win ↗', `${escapeHtml(label)} ↗`)
-    .replaceAll('support@aide.win', escapeHtml(label));
 }
 
 function applyLegal(html, legal, tariffs) {
@@ -172,23 +74,6 @@ function applyLegal(html, legal, tariffs) {
   return html;
 }
 
-function faq(copy) {
-  return copy.faq.items.map((item) => `<details><summary>${escapeHtml(item.q)}</summary><p>${escapeHtml(item.a)}</p></details>`).join('');
-}
-
-function applyContent(html, content) {
-  const { tariffs, scenarios, how, copy, bounds, business, businessCopy, site } = content;
-  html = replaceElement(html, 'yaml-prices', priceSheet(tariffs));
-  html = replaceElement(html, 'yaml-stories', stories(scenarios));
-  html = replaceElement(html, 'yaml-stairs', stairs(how));
-  html = replaceElement(html, 'yaml-faq', faq(copy));
-  html = replaceElement(html, 'yaml-bounds', bounds.items.map((item) => escapeHtml(item)).join(' '));
-  html = fillStory(html, html.includes('st-biz-hero') ? businessCopy : copy);
-  const install = money(business.price_orientation.install_from_rub);
-  const support = money(business.price_orientation.support_from_rub_month);
-  return applySupport(html.replaceAll('100 000 ₽', install).replaceAll('20 000 ₽', support), site);
-}
-
 function devBanner(site) {
   const banner = site?.dev_banner;
   if (!banner || banner.enabled === false) return '';
@@ -196,8 +81,7 @@ function devBanner(site) {
   return `<p class="dev-banner" role="status">${escapeHtml(text)}</p>`;
 }
 
-function landingDocument(bannerHtml, locale, tariffs) {
-  const copy = loadCopy(locale, tariffs);
+function landingDocument(bannerHtml, locale, copy) {
   let html = renderHero(copy);
   if (bannerHtml && locale !== 'ru') {
     bannerHtml = `<p class="dev-banner" role="status">${escapeHtml(copy.ui.banner)}</p>`;
@@ -242,10 +126,6 @@ function proxyVoice(req, res, upstream, token) {
   req.pipe(upstreamReq);
 }
 
-function shell(title, body, plans, bannerHtml = '') {
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title><link rel="icon" href="/service/assets/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/service/style.css"><script>window.AIDE_PLANS=${JSON.stringify(plans)}</script><script src="/service/app.js" defer></script></head><body>${bannerHtml}<a class="cx-skip" href="#main">К содержимому</a><header class="st-wrap st-nav"><a class="st-logo" href="/">Aide<i>.</i></a><a href="/">Для себя</a><a href="/business">Для бизнеса</a><a class="st-nav-cta" href="/#pricing">Тарифы ↗</a></header><main id="main" class="st-wrap legal"><p class="draft">${body.banner}</p>${body.main}</main><div class="cookie" id="cookie" hidden><p>Сайт сохраняет cookie, чтобы запомнить, что вы закрыли это уведомление. <a href="/privacy">Политика</a> · <a href="/consent">Согласие</a></p><button type="button" id="cookie-ok">Понятно</button></div></body></html>`;
-}
-
 function readLegal(legalDir, name) {
   const raw = readFileSync(path.join(legalDir, name), 'utf8');
   const banner = (raw.match(/<header class="draft">([^<]*)<\/header>/) || [])[1] || '';
@@ -272,14 +152,29 @@ export function createSite(options = {}) {
     site: loadYaml(contentDir, 'site.yaml'),
     legal: loadYaml(contentDir, 'legal.yaml'),
   };
+  if (options.preview) {
+    for (const currency of ['USD','EUR']) {
+      const demo = {enabled:true};
+      content.tariffs.plans.forEach(({id},index) => {
+        demo[id] = {amount:index + 1, checkout_url:'https://example.invalid/' + currency + '/' + id};
+      });
+      content.tariffs.alternative_payments ||= {};
+      content.tariffs.alternative_payments[currency] = demo;
+    }
+  }
+  const hosts = (content.how.hosting_allowed || []).filter(h => !h.retired).map(h => h.name).join(', ');
   const plans = clientPlans(content.tariffs);
-  const host = hostClient(content.how);
-  const boot = `<script>window.AIDE_PLANS=${JSON.stringify(plans)};window.AIDE_HOST=${JSON.stringify(host)};window.AIDE_SUPPORT=${JSON.stringify(content.site.support || {})};</script>`;
+  const strings = loadYaml(path.join(root,'legal'), 'flow.yaml');
+  const copies = new Map(languages.map(locale => [locale,loadCopy(locale,content.tariffs)]));
+  const translations = new Map();
+  function translatedLegal(locale) {
+    if (!translations.has(locale)) translations.set(locale, loadYaml(path.join(root,'legal'), locale + '.yaml'));
+    return translations.get(locale);
+  }
   const bannerHtml = devBanner(content.site);
-  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale, content.tariffs)]));
+  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale, copies.get(locale))]));
   const voiceUpstream = String(options.voiceUpstream || '').replace(/\/$/, '');
   const voiceProxyToken = options.voiceProxyToken || '';
-  const files = Object.fromEntries(Object.values(pages).map((name) => [name, readFileSync(path.join(publicDir, 'pages', name), 'utf8')]));
 
   async function crm(pathname, body) {
     if (!crmUrl || !crmToken) {
@@ -313,26 +208,23 @@ export function createSite(options = {}) {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
-      if (req.method === 'GET' && pages[url.pathname]) {
-        let html = files[pages[url.pathname]].replace(/{{price\.(start|full|max)}}/g, (_, id) => plans[id].price);
-        html = html.replace('<script src="/service/app.js" defer></script>', `${boot}\n<script src="/service/app.js" defer></script>`);
-        html = applyContent(html, content).replace('<body>', `<body>${bannerHtml}`);
+      const page = url.pathname.slice(1);
+      if (req.method === 'GET' && routes.includes(page)) {
+        const copy = copies.get(url.searchParams.get('lang')) || copies.get('ru');
+        let document = '';
+        if (['offer','privacy','consent'].includes(page)) {
+          const raw = copy.locale === 'ru'
+            ? readLegal(legalDir, page + '.html').main.replace(/<\/?main[^>]*>|<nav[\s\S]*?<\/nav>/g, '')
+            : translatedLegal(copy.locale)[page];
+          document = applyLegal(raw, content.legal, content.tariffs);
+        }
+        const html = renderFlow({url, copy, strings, document, hosts, support:content.site.support,
+          banner:!!bannerHtml, preview:options.preview === true});
         send(res, 200, html, 'text/html; charset=utf-8');
         return;
       }
-      if (req.method === 'GET' && ['/offer', '/privacy', '/consent'].includes(url.pathname)) {
-        const file = url.pathname.slice(1) + '.html';
-        const titles = { offer: 'Оферта', privacy: 'Политика конфиденциальности', consent: 'Согласие' };
-        const doc = readLegal(legalDir, file);
-        doc.main = applyLegal(doc.main, content.legal, content.tariffs);
-        send(res, 200, shell(titles[url.pathname.slice(1)], doc, plans, bannerHtml), 'text/html; charset=utf-8');
-        return;
-      }
-      if (req.method === 'GET' && url.pathname === '/refund') {
-        send(res, 200, shell('Возвраты', {
-          banner: 'Это предварительная версия и юридической силы не имеет.',
-          main: `<main class="doc"><h1>Возвраты</h1><p>${escapeHtml(content.tariffs.refund.summary)}</p><p>${escapeHtml(content.tariffs.refund.no_trial_reason)}</p><h2>Отмена подписки и возврат</h2><p>Чтобы остановить следующее списание, напишите до его даты. Оплаченный период сохраняется до конца. Отменить подписку или спросить про возврат можно здесь или в ${escapeHtml(content.site.support?.telegram || '@aide_assistantbot')}.</p><p><a href="${escapeHtml(content.site.support?.url || 'https://t.me/aide_assistantbot')}">${escapeHtml(content.site.support?.telegram || '@aide_assistantbot')}</a></p><form class="cx-form" id="refund-form"><label>Как к вам обращаться<input name="name" required autocomplete="name" maxlength="120" placeholder="Имя"></label><label>Контакт для ответа<input name="contact" required maxlength="200" placeholder="Почта или Telegram"></label><label>Что сделать<select name="topic" required><option value="">Выберите</option><option>Отменить подписку</option><option>Вернуть оплату</option></select></label><label>Комментарий<textarea name="note" maxlength="500" placeholder="Номер заявки, дата оплаты, что случилось"></textarea></label><button class="cx-button" type="submit">Отправить обращение</button></form><p class="cx-status" id="refund-status" role="status"></p><p><a href="/offer">Оферта</a></p></main>`,
-        }, plans, bannerHtml), 'text/html; charset=utf-8');
+      if (options.preview && req.method === 'POST' && url.pathname.startsWith('/api/orders')) {
+        send(res, 403, '{}', 'application/json');
         return;
       }
       if (req.method === 'POST' && url.pathname === '/api/orders') {
@@ -390,7 +282,7 @@ export function createSite(options = {}) {
           return;
         }
       }
-      if (req.method === 'GET' && url.pathname.startsWith('/service/')) {
+      if (req.method === 'GET' && url.pathname.startsWith('/service/') && !url.pathname.startsWith('/service/pages/')) {
         const file = readUnder(publicDir, url.pathname.slice('/service'.length));
         if (file) {
           send(res, 200, readFileSync(file), types[path.extname(file)] || 'application/octet-stream');
@@ -427,6 +319,7 @@ function readBody(req, limit) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { server } = createSite({
+    preview: process.env.AIDE_PREVIEW === '1' && process.env.HOST === '127.0.0.1',
     contentDir: process.env.CONTENT_DIR || undefined,
     crmUrl: process.env.CRM_BASE_URL || '',
     crmToken: process.env.CRM_SITE_TOKEN || '',

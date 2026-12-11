@@ -1,0 +1,54 @@
+checkout: {"ru":"Оформление заказа","en":"Checkout","de":"Bestellung","bg":"Оформяне на поръчка"}
+success: {"ru":"Проверяем оплату","en":"Checking payment","de":"Zahlung wird geprüft","bg":"Проверяваме плащането"}
+error: {"ru":"Оплата не подтверждена","en":"Payment not confirmed","de":"Zahlung nicht bestätigt","bg":"Плащането не е потвърдено"}
+setup: {"ru":"Подключение Aide","en":"Set up Aide","de":"Aide einrichten","bg":"Настройване на Aide"}
+refund: {"ru":"Отмена и возврат","en":"Cancellation and refunds","de":"Kündigung und Erstattung","bg":"Прекратяване и възстановяване"}
+draft: {"ru":"Это предварительная версия и юридической силы не имеет.","en":"This draft is not legally binding.","de":"Dieser Entwurf ist nicht rechtsverbindlich.","bg":"Това е проект без правна сила."}
+preview: {"ru":"Демонстрация. Данные не отправляются, деньги не списываются.","en":"Preview only. No data is sent and no payment is made.","de":"Vorschau. Es werden weder Daten gesendet noch Zahlungen ausgelöst.","bg":"Демонстрация. Не се изпращат данни и не се удържат средства."}
+plan: {"ru":"Ваш тариф","en":"Your plan","de":"Ihr Tarif","bg":"Вашият план"}
+change: {"ru":"Сменить тариф","en":"Change plan","de":"Tarif wechseln","bg":"Смяна на плана"}
+details: {"ru":"Контактные данные","en":"Contact details","de":"Kontaktdaten","bg":"Данни за контакт"}
+name: {"ru":"Имя","en":"Name","de":"Name","bg":"Име"}
+contact: {"ru":"Электронная почта или Telegram","en":"Email or Telegram","de":"E-Mail oder Telegram","bg":"Имейл или Telegram"}
+receipt: {"ru":"Для чека и связи с поддержкой","en":"For receipts and support","de":"Für Belege und Support","bg":"За касова бележка и връзка с поддръжката"}
+agree: {"ru":"Принимаю условия","en":"I accept the terms of the following document","de":"Ich akzeptiere das folgende Dokument","bg":"Приемам условията на документа"}
+privacy: {"ru":"Ознакомился с политикой и даю согласие на обработку данных","en":"I have read the privacy policy and consent to data processing","de":"Ich habe die Datenschutzerklärung gelesen und willige in die Datenverarbeitung ein","bg":"Запознах се с политиката и давам съгласие за обработване на данни"}
+recurring: {"ru":"Списывать {price} каждый месяц","en":"Charge {price} each month","de":"Monatlich {price} abbuchen","bg":"Удръжка на {price} всеки месец"}
+once: {"ru":"Без этой отметки оплата разовая, карта не сохраняется.","en":"Leave unchecked for a single payment without saving your card.","de":"Ohne Häkchen zahlen Sie einmalig. Die Karte wird nicht gespeichert.","bg":"Без отметка плащането е еднократно и картата не се запазва."}
+pay: {"ru":"Перейти к оплате","en":"Continue to payment","de":"Weiter zur Zahlung","bg":"Към плащане"}
+back: {"ru":"Назад","en":"Back","de":"Zurück","bg":"Назад"}
+retry: {"ru":"Вернуться к заказу","en":"Back to checkout","de":"Zurück zur Bestellung","bg":"Към поръчката"}
+paid: {"ru":"Оплата прошла","en":"Payment successful","de":"Zahlung erfolgreich","bg":"Успешно плащане"}
+paidInfo: {"ru":"Платёж подтверждён. Установка поставлена в очередь.","en":"Payment confirmed. Installation is queued.","de":"Zahlung bestätigt. Die Einrichtung ist vorgemerkt.","bg":"Плащането е потвърдено. Инсталацията е на опашка."}
+wait: {"ru":"Установка начнётся после подтверждения оплаты банком.","en":"Setup starts once your bank confirms payment.","de":"Die Einrichtung beginnt nach Bestätigung durch die Bank.","bg":"Настройката започва след потвърждение от банката."}
+missing: {"ru":"Нет номера заявки. Вернитесь к заказу или напишите в поддержку.","en":"No order reference. Return to checkout or contact support.","de":"Bestellnummer fehlt. Kehren Sie zur Bestellung zurück oder kontaktieren Sie den Support.","bg":"Липсва номер на поръчката. Върнете се към поръчката или се свържете с поддръжката."}
+failed: {"ru":"Проверьте статус в банке перед повторной оплатой.","en":"Check with your bank before paying again.","de":"Prüfen Sie den Status bei Ihrer Bank, bevor Sie erneut zahlen.","bg":"Проверете статуса в банката, преди да платите отново."}
+refunded: {"ru":"Платёж возвращён","en":"Payment refunded","de":"Zahlung erstattet","bg":"Плащането е възстановено"}
+support: {"ru":"Написать в поддержку","en":"Contact support","de":"Support kontaktieren","bg":"Свържете се с поддръжката"}
+bot: {"ru":"Открыть бота и привязать заявку","en":"Open the bot and link your order","de":"Bot öffnen und Bestellung verknüpfen","bg":"Отворете бота и свържете поръчката"}
+demo: {"ru":"Демонстрация подключения","en":"Setup demo","de":"Einrichtungsdemo","bg":"Демонстрация на настройката"}
+start: {"ru":"Что понадобится","en":"What you need","de":"Was Sie benötigen","bg":"Какво е нужно"}
+intro: {"ru":"Пройдите настройку на примере. Настоящие токены и доступ к серверу не понадобятся.","en":"Try a sample setup. No real tokens or server access are needed.","de":"Testen Sie die Einrichtung ohne echte Token oder Serverzugriff.","bg":"Изпробвайте настройката без истински токени или достъп до сървър."}
+telegram: {"ru":"Подключите Telegram","en":"Connect Telegram","de":"Telegram verbinden","bg":"Свържете Telegram"}
+telegramInfo: {"ru":"Обычно вы создаёте бота через BotFather и передаёте токен в защищённом мастере. Здесь используйте демо-бота.","en":"Normally you create a bot with BotFather and enter its token in the secure setup wizard. Use the demo bot here.","de":"Normalerweise erstellen Sie einen Bot mit BotFather und hinterlegen das Token im geschützten Assistenten. Nutzen Sie hier den Demo-Bot.","bg":"Обикновено създавате бот чрез BotFather и въвеждате токена в защитения помощник. Тук използвайте демо бота."}
+useBot: {"ru":"Использовать демо-бота","en":"Use demo bot","de":"Demo-Bot verwenden","bg":"Използвайте демо бот"}
+server: {"ru":"Сервер и модель","en":"Server and model","de":"Server und Modell","bg":"Сървър и модел"}
+serverInfo: {"ru":"Aide работает на сервере. Вы управляете им через Telegram с телефона или компьютера.","en":"Aide runs on a server. Use Telegram on your phone or computer to control it.","de":"Aide läuft auf einem Server. Sie steuern Aide per Telegram am Handy oder Computer.","bg":"Aide работи на сървър. Управлявате го чрез Telegram от телефон или компютър."}
+finish: {"ru":"Знакомство завершено","en":"Demo complete","de":"Demo abgeschlossen","bg":"Демонстрацията приключи"}
+done: {"ru":"После настоящей установки здесь появится ссылка на ассистента. В демо бот и сервер не создаются.","en":"After setup you will see a link to your assistant here. This demo creates no bot or server.","de":"Nach der Einrichtung erscheint hier ein Link zu Ihrem Assistenten. Die Demo erstellt weder Bot noch Server.","bg":"След настройката тук ще се появи връзка към асистента. Демото не създава бот или сървър."}
+next: {"ru":"Продолжить","en":"Continue","de":"Weiter","bg":"Напред"}
+restart: {"ru":"Пройти ещё раз","en":"Restart demo","de":"Erneut starten","bg":"Започнете отново"}
+cancel: {"ru":"Отменить подписку","en":"Cancel subscription","de":"Abo kündigen","bg":"Прекратяване на абонамента"}
+return: {"ru":"Запросить возврат","en":"Request a refund","de":"Erstattung beantragen","bg":"Искане за възстановяване"}
+other: {"ru":"Другой вопрос","en":"Other question","de":"Andere Frage","bg":"Друг въпрос"}
+topic: {"ru":"Тема обращения","en":"Topic","de":"Anliegen","bg":"Тема"}
+note: {"ru":"Комментарий","en":"Message","de":"Nachricht","bg":"Съобщение"}
+send: {"ru":"Отправить обращение","en":"Send request","de":"Anfrage senden","bg":"Изпращане на запитването"}
+sent: {"ru":"Обращение №{id} принято. Ответим по указанному контакту.","en":"Request #{id} received. We will contact you.","de":"Anfrage Nr. {id} eingegangen. Wir melden uns bei Ihnen.","bg":"Запитване №{id} е прието. Ще се свържем с вас."}
+created: {"ru":"Заявка №{id} создана. Ссылка на оплату пока недоступна.","en":"Order #{id} created. The payment link is not available yet.","de":"Bestellung Nr. {id} erstellt. Der Zahlungslink ist noch nicht verfügbar.","bg":"Поръчка №{id} е създадена. Връзката за плащане все още не е достъпна."}
+unavailable: {"ru":"Не удалось получить ответ. Проверьте статус в поддержке.","en":"No response. Contact support to check the status.","de":"Keine Antwort. Fragen Sie beim Support nach dem Status.","bg":"Няма отговор. Проверете статуса чрез поддръжката."}
+policy: {"ru":"Чтобы остановить списания, напишите до следующего платежа. Доступ сохранится до конца оплаченного периода. Для возврата нужно подтверждённое основание, например сбой запуска по нашей вине.","en":"Contact us before the next payment to cancel. Access continues until the end of the paid period. Refunds require a verified reason, such as a launch failure on our side.","de":"Schreiben Sie uns vor der nächsten Zahlung. Der Zugang bleibt bis zum Ende des bezahlten Zeitraums bestehen. Eine Erstattung setzt einen belegten Grund voraus, etwa einen von uns verursachten Startfehler.","bg":"Пишете ни преди следващото плащане. Достъпът остава до края на платения период. За възстановяване е нужно потвърдено основание, например неуспешно стартиране по наша вина."}
+included: {ru: Что входит в тариф, en: What's included, de: Tarifdetails, bg: Какво включва планът}
+hosting: {ru: Хостинг, en: Hosting, de: Hosting, bg: Хостинг}
+cookie: {ru: Мы запоминаем закрытие этого уведомления в браузере., en: We remember when you dismiss this notice in your browser., de: Ihr Browser merkt sich das Schließen dieses Hinweises., bg: Браузърът запомня затварянето на това известие.}
+ok: {ru: Понятно, en: Got it, de: Verstanden, bg: Разбрах}

@@ -94,7 +94,7 @@ function fillLabels(html, copy) {
   });
 }
 
-function languagePicker(copy, href) {
+export function languagePicker(copy, href) {
   const links = languages.map(code =>
     `<a lang="${code}" hreflang="${code}" href="${escapeHtml(href(code))}"${copy.locale === code ? ' aria-current="page"' : ''}>${escapeHtml(languageNames[code])}</a>`
   );
@@ -148,15 +148,20 @@ export function fillStory(html, copy) {
   return html;
 }
 
-function renderPricing(copy) {
+function renderPricing(copy, locale) {
   let html = readFileSync(path.join(publicDir, 'pages', 'pricing.html'), 'utf8');
   for (const key of ['eyebrow', 'heading', 'lead']) {
     html = replaceElement(html, `pricing-${key}`, escapeHtml(copy[key]));
   }
-  const rates = copy.options[copy.currency];
+  // Only checkout can send customers to a hosted payment page.
+  const checkout = code => Object.fromEntries(copy.plans.map(({id, url}) => {
+    const suffix = locale === 'ru' && code === 'RUB' ? '' : '&lang=' + locale + '&currency=' + code;
+    return [id, {price: copy.options[code][id].price, url: url + suffix}];
+  }));
+  const rates = checkout(copy.currency);
   if (copy.currency !== 'RUB') html = html.replace('{{ui.paymentMethods}}', '{{ui.externalPayment}}');
   const codes = Object.keys(copy.options);
-  const buttons = codes.map(code => `<button type="button" aria-pressed="${code === copy.currency}" data-currency="${code}" data-rates="${escapeHtml(JSON.stringify(copy.options[code]))}">${code}</button>`);
+  const buttons = codes.map(code => `<button type="button" aria-pressed="${code === copy.currency}" data-currency="${code}" data-rates="${escapeHtml(JSON.stringify(checkout(code)))}">${code}</button>`);
   html = html.replace('<!--CURRENCIES-->', () => codes.length > 1
     ? `<div class="payment-currencies" role="group" aria-label="{{ui.currency}}">${buttons.join('')}</div>` : '');
   const plans = copy.plans.map(plan => {
@@ -200,13 +205,17 @@ export function renderHero(copy = loadCopy(), template = readFileSync(path.join(
   const page = template
     .replace('<!--AIDE_TEAM_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'team.html'), 'utf8'))
     .replace('<!--AIDE_ONBOARDING_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'onboarding.html'), 'utf8'))
-    .replace('<!--AIDE_PRICING_SECTION-->', () => renderPricing(copy.pricing))
+    .replace('<!--AIDE_PRICING_SECTION-->', () => renderPricing(copy.pricing, copy.locale))
     .replace('<!--AIDE_FAQ_SECTION-->', () => renderFaq(copy.faq))
     .replace('<!--AIDE_FOOTER-->', () => readFileSync(path.join(publicDir, 'pages', 'footer.html'), 'utf8'))
     .replace('<!--AIDE_LANGUAGE-->', () => languagePicker(copy, href))
     .replace('<!--AIDE_SOUND_HEADER-->', () => soundControl(true))
     .replaceAll('<!--AIDE_SOUND_INLINE-->', () => soundControl(false));
   let html = fillStory(fillLabels(page, copy), copy);
+  if (copy.locale !== 'ru') {
+    html = html.replace(/href="\/(setup|refund|offer|privacy|consent)"/g, (_, route) =>
+      'href="/' + route + '?lang=' + copy.locale + '"');
+  }
   const initialRole = copy.team?.roles.find(role => role.id === copy.team.initialRole);
   const labels = {
     'yaml-brand': copy.hero.brand,

@@ -3,7 +3,7 @@ WORKDIR /app
 COPY site/package.json site/package-lock.json site/
 COPY landing/site/package.json landing/site/package-lock.json landing/site/
 RUN npm ci --omit=dev --prefix site && npm ci --omit=dev --prefix landing/site
-COPY site/server.mjs site/
+COPY site/server.mjs site/flow.mjs site/
 COPY site/public site/public
 COPY site/legal site/legal
 COPY content content
