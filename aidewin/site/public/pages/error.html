@@ -27,7 +27,7 @@
 <p class="cx-flow-intro" id="pay-sync">Заявка сохранена. Автоматическая установка начнётся после подтверждённой оплаты.</p>
 <div class="cx-ticket"><dl>
 <div><dt>Выбран тариф</dt><dd><strong data-cx-plan-name>Полный</strong></dd></div>
-<div><dt>В месяц</dt><dd><strong data-cx-plan-price>6 000 ₽</strong></dd></div>
+<div><dt>В месяц</dt><dd><strong data-cx-plan-price>{{price.full}}</strong></dd></div>
 </dl></div>
 <p class="cx-small" id="pay-sync-note">Номер карты на сайт не попадает. Статус приходит от банка.</p>
 <div class="cx-actions">
@@ -59,7 +59,7 @@
 <div class="cx-dialog-head"><h2 id="cx-comparison-title">Что входит в тариф</h2><button class="cx-close" type="button" data-cx-close aria-label="Закрыть сравнение">×</button></div>
 <p>Цены — за месяц. Условия одни на всех страницах.</p>
 <div class="cx-table-wrap"><table class="cx-table"><caption>На телефоне таблицу можно прокрутить по горизонтали.</caption>
-<thead><tr><th>Условие</th><th>Старт<br>2 500 ₽</th><th>Полный<br>6 000 ₽</th><th>Максимум<br>25 000 ₽</th></tr></thead>
+<thead><tr><th>Условие</th><th>Старт<br>{{price.start}}</th><th>Полный<br>{{price.full}}</th><th>Максимум<br>{{price.max}}</th></tr></thead>
 <tbody>
 <tr><td>Количество ботов</td><td>До 3</td><td>До 7</td><td>Без лимита</td></tr>
 <tr><td>Файл для загрузки</td><td>До 20 МБ</td><td>До 50 МБ</td><td>До 500 МБ</td></tr>

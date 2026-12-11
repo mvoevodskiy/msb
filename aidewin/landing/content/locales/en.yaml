@@ -496,3 +496,6 @@ ui.widget.stopped: Stopped. Ask your next question.
 ui.widget.cannotPlay: Couldn’t play the reply.
 ui.widget.answering: Aide is speaking…
 ui.widget.listenAgain: Couldn’t play the reply. I’m listening.
+
+ui.currency: Payment currency
+ui.externalPayment: Available payment methods are shown at checkout.

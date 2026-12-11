@@ -25,7 +25,35 @@ export function loadYaml(directory = contentDir, name = 'copy-personal.yaml') {
 const languageNames = loadYaml(contentDir, 'languages.yaml');
 export const languages = Object.keys(languageNames);
 
-export function loadCopy(locale = 'ru') {
+function paymentOptions(locale, plans, tariffs) {
+  if (tariffs.currency !== 'RUB') throw new Error('The built-in checkout requires RUB');
+  const options = {RUB: {}};
+  for (const {id, url} of plans) {
+    const amount = tariffs.plans.find(plan => plan.id === id)?.price_month;
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid RUB price: ' + id);
+    options.RUB[id] = {price: new Intl.NumberFormat('ru-RU').format(amount) + ' ₽', url};
+  }
+  for (const [currency, settings] of Object.entries(tariffs.alternative_payments || {})) {
+    if (settings.enabled !== true) continue;
+    if (currency === 'RUB' || !Intl.supportedValuesOf('currency').includes(currency)) {
+      throw new Error('Invalid alternative currency: ' + currency);
+    }
+    const format = new Intl.NumberFormat(locale, {style: 'currency', currency});
+    options[currency] = {};
+    for (const {id} of plans) {
+      const {amount, checkout_url: url} = settings[id] || {};
+      if (!Number.isFinite(amount) || amount <= 0 ||
+          Number(amount.toFixed(format.resolvedOptions().maximumFractionDigits)) !== amount ||
+          !URL.canParse(url) || new URL(url).protocol !== 'https:') {
+        throw new Error('Invalid amount or HTTPS checkout URL: ' + currency + '/' + id);
+      }
+      options[currency][id] = {price: format.format(amount), url};
+    }
+  }
+  return options;
+}
+
+export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentDir, '../../content'), 'tariffs.yaml')) {
   if (!languages.includes(locale)) throw new Error('Unknown landing locale');
   const copy = {
     locale,
@@ -36,7 +64,8 @@ export function loadCopy(locale = 'ru') {
     faq: loadYaml(contentDir, 'faq.yaml'),
     ui: loadYaml(contentDir, 'ui.yaml'),
   };
-  if (locale === 'ru') return copy;
+  const options = paymentOptions(locale, copy.pricing.plans, tariffs);
+  if (locale === 'ru') return {...copy, pricing: {...copy.pricing, options}};
   const translations = loadYaml(path.join(contentDir, 'locales'), locale + '.yaml');
   // Apply text overrides only. Timings, assets, prices and routes stay shared.
   function translate(object, prefix = '') {
@@ -52,6 +81,7 @@ export function loadCopy(locale = 'ru') {
     }
   }
   translate(copy);
+  copy.pricing.options = options;
   return copy;
 }
 
@@ -122,13 +152,17 @@ function renderPricing(copy) {
   for (const key of ['eyebrow', 'heading', 'lead']) {
     html = replaceElement(html, `pricing-${key}`, escapeHtml(copy[key]));
   }
+  const codes = Object.keys(copy.options);
+  const buttons = codes.map(code => `<button type="button" aria-pressed="${code === 'RUB'}" data-currency="${code}" data-rates="${escapeHtml(JSON.stringify(copy.options[code]))}">${code}</button>`);
+  html = html.replace('<!--CURRENCIES-->', () => codes.length > 1
+    ? `<div class="payment-currencies" role="group" aria-label="{{ui.currency}}">${buttons.join('')}</div>` : '');
   const plans = copy.plans.map(plan => {
     const features = plan.features.map(feature => `<li>${escapeHtml(feature)}</li>`).join('');
     const highlighted = plan.id === 'full' ? ' is-highlighted' : '';
-    return `<article class="pricing-card${highlighted}">
+    return `<article data-tier="${escapeHtml(plan.id)}" class="pricing-card${highlighted}">
       <h3>${escapeHtml(plan.name)}</h3>
       <p class="pricing-fit">${escapeHtml(plan.fit)}</p>
-      <p class="pricing-price"><strong>${escapeHtml(plan.monthly)}</strong> / {{ui.month}}</p>
+      <p class="pricing-price"><strong>${escapeHtml(copy.options.RUB[plan.id].price)}</strong> / {{ui.month}}</p>
       <ul class="pricing-features">${features}</ul>
       <a class="primary-button" href="${escapeHtml(plan.url)}"><span data-icon="${escapeHtml(plan.icon)}" aria-hidden="true"></span>${escapeHtml(plan.action)}</a>
     </article>`;

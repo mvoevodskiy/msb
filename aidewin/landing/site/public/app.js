@@ -26,6 +26,20 @@
     }
   });
   window.addEventListener('pageshow', () => { language.open = false; });
+  const currencies = document.querySelectorAll('[data-currency]');
+  for (const button of currencies) {
+    button.addEventListener('click', () => {
+      const rates = JSON.parse(button.dataset.rates);
+      for (const card of document.querySelectorAll('#pricing [data-tier]')) {
+        const rate = rates[card.dataset.tier];
+        card.querySelector('.pricing-price strong').textContent = rate.price;
+        card.querySelector('a').href = rate.url;
+      }
+      document.getElementById('payment-methods').textContent =
+        button.dataset.currency === 'RUB' ? ui.paymentMethods : ui.externalPayment;
+      for (const item of currencies) item.setAttribute('aria-pressed', String(item === button));
+    });
+  }
   const L = config.labels;
   const T = config.timing;
   const sound = window.createAideSound(config.assets.keyboard);

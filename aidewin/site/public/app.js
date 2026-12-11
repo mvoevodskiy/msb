@@ -1,11 +1,7 @@
 (() => {
   'use strict';
 
-  const plans = window.AIDE_PLANS || {
-    start: { name: 'Старт', price: '2 500 ₽', summary: 'До 3 ботов · файлы до 20 МБ' },
-    full: { name: 'Полный', price: '6 000 ₽', summary: 'До 7 ботов · файлы до 50 МБ' },
-    max: { name: 'Максимум', price: '25 000 ₽', summary: 'Без лимита ботов · файлы до 500 МБ' }
-  };
+  const plans = window.AIDE_PLANS;
 
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];

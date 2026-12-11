@@ -196,8 +196,8 @@ function devBanner(site) {
   return `<p class="dev-banner" role="status">${escapeHtml(text)}</p>`;
 }
 
-function landingDocument(bannerHtml, locale) {
-  const copy = loadCopy(locale);
+function landingDocument(bannerHtml, locale, tariffs) {
+  const copy = loadCopy(locale, tariffs);
   let html = renderHero(copy);
   if (bannerHtml && locale !== 'ru') {
     bannerHtml = `<p class="dev-banner" role="status">${escapeHtml(copy.ui.banner)}</p>`;
@@ -276,7 +276,7 @@ export function createSite(options = {}) {
   const host = hostClient(content.how);
   const boot = `<script>window.AIDE_PLANS=${JSON.stringify(plans)};window.AIDE_HOST=${JSON.stringify(host)};window.AIDE_SUPPORT=${JSON.stringify(content.site.support || {})};</script>`;
   const bannerHtml = devBanner(content.site);
-  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale)]));
+  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale, content.tariffs)]));
   const voiceUpstream = String(options.voiceUpstream || '').replace(/\/$/, '');
   const voiceProxyToken = options.voiceProxyToken || '';
   const files = Object.fromEntries(Object.values(pages).map((name) => [name, readFileSync(path.join(publicDir, 'pages', name), 'utf8')]));
@@ -314,7 +314,7 @@ export function createSite(options = {}) {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (req.method === 'GET' && pages[url.pathname]) {
-        let html = files[pages[url.pathname]];
+        let html = files[pages[url.pathname]].replace(/{{price\.(start|full|max)}}/g, (_, id) => plans[id].price);
         html = html.replace('<script src="/service/app.js" defer></script>', `${boot}\n<script src="/service/app.js" defer></script>`);
         html = applyContent(html, content).replace('<body>', `<body>${bannerHtml}`);
         send(res, 200, html, 'text/html; charset=utf-8');

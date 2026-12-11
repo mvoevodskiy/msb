@@ -34,7 +34,7 @@
 <label>Контакт для чека и поддержки<input name="contact" required maxlength="200" placeholder="Почта или Telegram"></label>
 <label class="cx-check"><input type="checkbox" name="offer" required> Принимаю <a href="/offer">оферту</a> редакции 28 ноября 2026</label>
 <label class="cx-check"><input type="checkbox" name="privacy" required> Принимаю <a href="/privacy">политику</a> и <a href="/consent">согласие</a></label>
-<label class="cx-check"><input type="checkbox" name="subscription"> Согласен на ежемесячное списание: <span data-cx-plan-price>6 000 ₽</span> каждый месяц. Без этой отметки оплата разовая, карта не сохраняется.</label>
+<label class="cx-check"><input type="checkbox" name="subscription"> Согласен на ежемесячное списание: <span data-cx-plan-price>{{price.full}}</span> каждый месяц. Без этой отметки оплата разовая, карта не сохраняется.</label>
 <p class="cx-small">Возврат и отмена подписки: <a href="/refund">форма обращения</a> или <a href="https://t.me/aide_assistantbot">@aide_assistantbot</a>.</p>
 <button class="cx-button cx-accent" type="submit">Создать заявку и перейти к оплате</button>
 </form>
@@ -46,7 +46,7 @@
 <p class="cx-kicker">Ваш Aide</p>
 <strong data-cx-plan-name>Полный</strong>
 <dl>
-<div><dt>Ежемесячно</dt><dd data-cx-plan-price>6 000 ₽</dd></div>
+<div><dt>Ежемесячно</dt><dd data-cx-plan-price>{{price.full}}</dd></div>
 <div><dt>В тарифе</dt><dd data-cx-plan-summary>До 7 ботов · файлы до 50 МБ</dd></div>
 </dl>
 <button class="cx-text-button" type="button" data-compare>Все условия тарифов</button>
@@ -77,7 +77,7 @@
 <div class="cx-dialog-head"><h2 id="cx-comparison-title">Что входит в тариф</h2><button class="cx-close" type="button" data-cx-close aria-label="Закрыть сравнение">×</button></div>
 <p>Цены — за месяц. Условия одни на всех страницах.</p>
 <div class="cx-table-wrap"><table class="cx-table"><caption>На телефоне таблицу можно прокрутить по горизонтали.</caption>
-<thead><tr><th>Условие</th><th>Старт<br>2 500 ₽</th><th>Полный<br>6 000 ₽</th><th>Максимум<br>25 000 ₽</th></tr></thead>
+<thead><tr><th>Условие</th><th>Старт<br>{{price.start}}</th><th>Полный<br>{{price.full}}</th><th>Максимум<br>{{price.max}}</th></tr></thead>
 <tbody>
 <tr><td>Количество ботов</td><td>До 3</td><td>До 7</td><td>Без лимита</td></tr>
 <tr><td>Файл для загрузки</td><td>До 20 МБ</td><td>До 50 МБ</td><td>До 500 МБ</td></tr>

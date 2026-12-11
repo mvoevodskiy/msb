@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 import { createSite } from './server.mjs';
+import { loadCopy, renderHero } from '../landing/site/render.mjs';
 
 test('pages come from the yaml and the cookie notice links the drafts', async () => {
   const { server } = createSite();
@@ -163,4 +164,22 @@ test('landing locales keep the plan links, demo content and selected language', 
   }
   const fallback = await (await fetch(origin + '/?lang=unknown')).text();
   assert.match(fallback, /<html lang="ru">/);
+});
+
+test('alternative currencies need complete prices and hosted checkout links', () => {
+  const tariffs = parse(readFileSync(new URL('../content/tariffs.yaml', import.meta.url), 'utf8'));
+  tariffs.alternative_payments = {EUR: {enabled: false}};
+  assert.doesNotMatch(renderHero(loadCopy('de', tariffs)), /data-currency=/);
+  const eur = tariffs.alternative_payments.EUR;
+  eur.enabled = true;
+  assert.throws(() => loadCopy('de', tariffs), /EUR\/start/);
+  for (const {id} of tariffs.plans) {
+    eur[id] = {amount: 12.34, checkout_url: 'https://example.invalid/' + id};
+  }
+  const page = renderHero(loadCopy('de', tariffs));
+  assert.match(page, /data-currency="EUR"/);
+  assert.match(page, /12,34\s€/);
+  for (const {id} of tariffs.plans) assert.ok(page.includes(eur[id].checkout_url));
+  eur.full.checkout_url = 'javascript:void(0)';
+  assert.throws(() => loadCopy('en', tariffs), /EUR\/full/);
 });

@@ -93,3 +93,16 @@ addons:
     available_for: ["full", "max"]
     not_for: ["start"]
     note: "Установка и настройка под ваши задачи — отдельная услуга или через бизнес-ленд."
+
+# Public monthly prices in major units. Enable only after checkout is configured.
+alternative_payments:
+  EUR:
+    enabled: false
+    start: {amount: null, checkout_url: null}
+    full: {amount: null, checkout_url: null}
+    max: {amount: null, checkout_url: null}
+  USD:
+    enabled: false
+    start: {amount: null, checkout_url: null}
+    full: {amount: null, checkout_url: null}
+    max: {amount: null, checkout_url: null}
