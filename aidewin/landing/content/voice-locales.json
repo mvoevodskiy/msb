@@ -46,23 +46,23 @@
   "bg": {
     "assets/overview-maxim.mp3": {
       "voiceAudio": "assets/overview-bg.mp3",
-      "durationMs": 6144
+      "durationMs": 7536
     },
     "assets/workshop-maxim.mp3": {
       "voiceAudio": "assets/workshop-bg.mp3",
-      "durationMs": 6216
+      "durationMs": 8088
     },
     "assets/first-post-maxim.mp3": {
       "voiceAudio": "assets/first-post-bg.mp3",
-      "durationMs": 5088
+      "durationMs": 6216
     },
     "assets/onboarding-workshop-voice.mp3": {
       "voiceAudio": "assets/onboarding-workshop-voice-bg.mp3",
-      "durationMs": 7176
+      "durationMs": 9624
     },
     "assets/onboarding-workshop-site-voice.mp3": {
       "voiceAudio": "assets/onboarding-workshop-site-voice-bg.mp3",
-      "durationMs": 7248
+      "durationMs": 9672
     }
   }
 }
