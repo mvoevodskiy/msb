@@ -1,0 +1,72 @@
+<section class="landing-section why-aide" id="why-aide" aria-labelledby="why-heading">
+  <header class="why-intro demo-section-intro">
+    <h2 id="why-heading">{{why.heading}}</h2>
+    <p class="demo-section-lead">{{why.lead}}</p>
+  </header>
+
+  <fieldset class="why-board">
+    <legend class="why-sr">{{why.choose}}</legend>
+    <input class="why-radio why-sr" type="radio" name="why-task" id="why-files" aria-controls="why-result-files" checked>
+    <input class="why-radio why-sr" type="radio" name="why-task" id="why-memory" aria-controls="why-result-memory">
+    <input class="why-radio why-sr" type="radio" name="why-task" id="why-schedule" aria-controls="why-result-schedule">
+    <div class="why-options">
+      <p class="why-kicker" aria-hidden="true">{{why.choose}}</p>
+      <label class="why-option" for="why-files">
+        <span class="why-option-icon" data-icon="file" aria-hidden="true"></span>
+        <span class="why-option-copy"><strong>{{why.files}}</strong><span class="why-request">{{why.filesAsk}}</span></span>
+        <span class="why-arrow" aria-hidden="true">→</span>
+      </label>
+      <label class="why-option" for="why-memory">
+        <span class="why-option-icon" data-icon="layers" aria-hidden="true"></span>
+        <span class="why-option-copy"><strong>{{why.memory}}</strong><span class="why-request">{{why.memoryAsk}}</span></span>
+        <span class="why-arrow" aria-hidden="true">→</span>
+      </label>
+      <label class="why-option" for="why-schedule">
+        <span class="why-option-icon" data-icon="clock" aria-hidden="true"></span>
+        <span class="why-option-copy"><strong>{{why.schedule}}</strong><span class="why-request">{{why.scheduleAsk}}</span></span>
+        <span class="why-arrow" aria-hidden="true">→</span>
+      </label>
+    </div>
+    <div class="why-project">
+      <div class="why-cover">
+        <img class="why-photo" src="assets/workshop-brakes.webp" alt="" loading="lazy">
+        <div class="why-cover-title">
+          <img class="why-mark" src="assets/onboarding-workshop-mark.webp" width="56" height="56" alt="" loading="lazy">
+          <div><p>{{why.project}}</p><strong>{{why.workshop}}</strong></div>
+        </div>
+      </div>
+      <article class="why-result" id="why-result-files" aria-labelledby="why-title-files">
+        <p class="why-mobile-request">{{why.filesAsk}}</p>
+        <h3 id="why-title-files">{{why.fileTitle}}</h3>
+        <p class="why-result-summary">{{why.fileBody}}</p>
+        <dl>
+          <div><dt>{{why.fileKey}}</dt><dd>{{why.fileValue}}</dd></div>
+          <div><dt>{{why.fileKey2}}</dt><dd>{{onboarding.siteMockup.file}}</dd></div>
+        </dl>
+      </article>
+      <article class="why-result" id="why-result-memory" aria-labelledby="why-title-memory">
+        <p class="why-mobile-request">{{why.memoryAsk}}</p>
+        <h3 id="why-title-memory">{{why.memoryTitle}}</h3>
+        <p class="why-result-summary">{{why.memoryBody}}</p>
+        <dl>
+          <div><dt>{{why.memoryKey}}</dt><dd>{{why.memoryValue}}</dd></div>
+          <div><dt>{{why.memoryKey2}}</dt><dd>{{why.memoryValue2}}</dd></div>
+        </dl>
+      </article>
+      <article class="why-result" id="why-result-schedule" aria-labelledby="why-title-schedule">
+        <p class="why-mobile-request">{{why.scheduleAsk}}</p>
+        <h3 id="why-title-schedule">{{why.scheduleTitle}}</h3>
+        <p class="why-result-summary">{{why.scheduleBody}}</p>
+        <dl>
+          <div><dt>{{why.scheduleKey}}</dt><dd>{{why.scheduleValue}}</dd></div>
+          <div><dt>{{why.scheduleKey2}}</dt><dd>{{why.scheduleValue2}}</dd></div>
+        </dl>
+      </article>
+    </div>
+  </fieldset>
+
+  <aside class="why-plan" aria-labelledby="why-plan-title">
+    <div><h3 id="why-plan-title">{{why.planTitle}}</h3><p>{{why.planBody}}</p></div>
+    <a href="#pricing">{{why.plans}} <span aria-hidden="true">↓</span></a>
+  </aside>
+</section>

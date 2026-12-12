@@ -499,3 +499,34 @@ ui.widget.listenAgain: Couldn’t play the reply. I’m listening.
 
 ui.currency: Payment currency
 ui.externalPayment: Available payment methods are shown at checkout.
+why.heading: Why use Aide if you already have ChatGPT?
+why.lead: ChatGPT is handy for a quick question or a first draft. Aide connects the model to your project files and lets it run tasks on a server. Send a request in Telegram and get the result in the same chat.
+why.choose: Tasks in Telegram
+why.files: Update a file
+why.filesAsk: “Add a line to the website asking customers to send a photo of their bike.”
+why.memory: Remember a decision
+why.memoryAsk: “Keep the blue wheel for the website and profile picture.”
+why.schedule: Schedule a check-in
+why.scheduleAsk: “Every Friday at 5 pm, send me a list of the website edits we still need to make.”
+why.project: "Example project"
+why.workshop: "Alex’s bike repair shop"
+why.fileTitle: Website mockup updated
+why.fileBody: Aide edits the text in the project file and sends the new version to the chat.
+why.fileKey: Booking instructions
+why.fileValue: Message the mechanic and include a photo if you like.
+why.fileKey2: File in Telegram
+why.memoryTitle: A rule for future designs
+why.memoryBody: When you return to the project, its agents can use the decision you saved.
+why.memoryKey: Logo
+why.memoryValue: Blue bicycle wheel
+why.memoryKey2: Where to use it
+why.memoryValue2: Shop website and profile picture
+why.scheduleTitle: Website edits roundup
+why.scheduleBody: The agent checks the project’s task list and sends the remaining items to you in Telegram.
+why.scheduleKey: When
+why.scheduleValue: Every Friday at 5 pm
+why.scheduleKey2: What to check
+why.scheduleValue2: Outstanding website edits
+why.planTitle: "What your Aide plan covers"
+why.planBody: "Setup and updates are included. With Start and Full, you connect hosting and access to a supported model. With Maximum, the Aide team handles both."
+why.plans: Compare plans

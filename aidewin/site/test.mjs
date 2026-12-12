@@ -157,6 +157,15 @@ test('landing locales keep the plan links, demo content and selected language', 
     assert.equal(page.match(/class="faq-item"/g)?.length, 10);
     assert.equal(page.match(/class="language-picker"/g)?.length, 1);
     assert.equal(page.includes('{{ui.'), false);
+    const comparison = page.match(/<section[^>]+id="why-aide"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+    assert.ok(comparison && comparison.includes('ChatGPT'), code);
+    assert.ok(page.indexOf('id="onboarding"') < page.indexOf('id="why-aide"'));
+    assert.ok(page.indexOf('id="why-aide"') < page.indexOf('id="pricing"'));
+    assert.doesNotMatch(comparison, /{{|undefined/);
+    for (const task of ['files', 'memory', 'schedule']) {
+      assert.ok(comparison.includes(`aria-controls="why-result-${task}"`));
+      assert.ok(comparison.includes(`id="why-result-${task}"`));
+    }
     for (const plan of ['start', 'full', 'max']) assert.ok(page.includes('/checkout?plan=' + plan));
     if (code === 'en' || code === 'de') {
       assert.doesNotMatch(page.split('<main>')[1].split('</main>')[0], /[А-Яа-яЁё]/u);
