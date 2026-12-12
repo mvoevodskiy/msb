@@ -36,7 +36,8 @@ export function tbankFromEnv(envMap) {
 export function loadConfig(envMap = process.env) {
   const dataDir = envMap.MSB_UPDATES_DATA || path.join(os.homedir(), 'msb-updates-data');
   const port = Number(envMap.PORT || envMap.MSB_UPDATES_PORT || 8787);
-  const baseUrl = cleanUrl(envMap.PUBLIC_BASE_URL) || `http://127.0.0.1:${port}`;
+  const publicBaseUrl = cleanUrl(envMap.PUBLIC_BASE_URL);
+  const baseUrl = publicBaseUrl || `http://127.0.0.1:${port}`;
   const updatesBaseUrl = cleanUrl(envMap.UPDATES_BASE_URL) || baseUrl;
   const accessPolicy = String(envMap.ACCESS_POLICY || 'open').trim() || 'open';
   if (accessPolicy !== 'open' && accessPolicy !== 'restricted') {
@@ -55,6 +56,7 @@ export function loadConfig(envMap = process.env) {
   return {
     dataDir,
     port,
+    publicBaseUrl,
     baseUrl,
     updatesBaseUrl,
     accessPolicy,
