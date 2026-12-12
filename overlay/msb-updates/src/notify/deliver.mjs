@@ -37,7 +37,7 @@ export async function deliverDue({ jobs, charges, bus, dataDir, now = new Date()
 
 export async function deliverRenewals(rows, bus) {
   for (const item of rows || []) {
-    if (item.step === 'pay_link' && item.paymentUrl) {
+    if ((item.step === 'pay_link' || item.step === 'parent_init') && item.paymentUrl) {
       await bus.publish({
         id: `${item.installation_id}:pay:${item.orderId || item.paymentUrl}`,
         kind: 'pay_link',

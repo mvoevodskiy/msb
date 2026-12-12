@@ -7,7 +7,7 @@ import { createBus } from '../src/notify/bus.mjs';
 import { createEmailTransport } from '../src/notify/email.mjs';
 import { createTelegramTransport } from '../src/notify/telegram.mjs';
 import { createContacts } from '../src/notify/contacts.mjs';
-import { warnText } from '../src/notify/deliver.mjs';
+import { deliverRenewals, warnText } from '../src/notify/deliver.mjs';
 import { bindStart } from '../src/notify/bind.mjs';
 
 function dir() {
@@ -70,4 +70,17 @@ test('a saved card warning names the charge and a one-time warning does not incl
   const plain = warnText({ mark: '3', rebill: false, amount: 2500 });
   assert.match(plain, /за сутки/);
   assert.equal(plain.includes('http'), false);
+});
+
+test('renewal links for first card binding and one-time payment both reach the client', async () => {
+  const sent = [];
+  const bus = { publish: async event => sent.push(event) };
+  const order = { installation_id: 'srv', paymentUrl: 'https://pay.example/link', orderId: 'o1' };
+  await deliverRenewals([{ ...order, step: 'parent_init' }], bus);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].kind, 'pay_link');
+  assert.ok(sent[0].text.includes(order.paymentUrl));
+  await deliverRenewals([{ ...order, step: 'pay_link', orderId: 'o2' }], bus);
+  assert.equal(sent.length, 2);
+  assert.notEqual(sent[0].id, sent[1].id);
 });
