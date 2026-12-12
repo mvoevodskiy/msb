@@ -224,7 +224,6 @@ class CursorAcp {
     this.decoder = new StringDecoder('utf8');
     this.stderrTail = '';
     this.turn = null;
-    this.queue = Promise.resolve();
     this.stopped = false;
     this.sessions = [];
     this.filling = null;
@@ -236,7 +235,7 @@ class CursorAcp {
     if (this.stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
     if (!this.ready) {
       this.ready = this.start().catch(error => {
-        this.ready = null;
+        this.stop();
         throw error;
       });
     }
@@ -245,6 +244,10 @@ class CursorAcp {
 
   async start() {
     const isolated = await makeIsolatedDirs();
+    if (this.stopped) {
+      await rm(isolated.root, {recursive: true, force: true});
+      throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+    }
     this.isolated = isolated;
     let child;
     try {
@@ -276,23 +279,26 @@ class CursorAcp {
         : adapterError('CURSOR_START_FAILED', 'Не удалось запустить Cursor CLI.');
     }
     this.child = child;
-    child.stdout.on('data', chunk => this.onStdout(chunk));
+    child.stdout.on('data', chunk => { if (!this.stopped) this.onStdout(chunk); });
     child.stderr.on('data', chunk => {
+      if (this.stopped) return;
       this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_BYTES);
     });
-    child.on('error', error => this.onClose(error));
+    const transportError = error => {
+      if (this.child !== child) return;
+      this.onClose(error);
+      this.kill(child);
+    };
+    child.on('error', transportError);
+    child.stdin.on('error', transportError);
     child.on('close', () => this.onClose());
-    try {
-      await this.request('initialize', {
-        protocolVersion: 1,
-        clientCapabilities: {fs: {readTextFile: false, writeTextFile: false}, terminal: false},
-        clientInfo: {name: 'aide-voice', version: '1'},
-      }, START_TIMEOUT_MS);
-    } catch (error) {
-      this.kill();
-      throw error;
-    }
+    await this.request('initialize', {
+      protocolVersion: 1,
+      clientCapabilities: {fs: {readTextFile: false, writeTextFile: false}, terminal: false},
+      clientInfo: {name: 'aide-voice', version: '1'},
+    }, START_TIMEOUT_MS);
     await this.fillPool();
+    if (this.stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
     console.log('Cursor: ready');
   }
 
@@ -305,11 +311,14 @@ class CursorAcp {
     if (typeof sessionId !== 'string' || !sessionId) {
       throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
     }
+    if (this.stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
     const commandsReady = this.waitForCommands(sessionId);
     if (created.modes?.currentModeId !== 'ask') {
       await this.request('session/set_mode', {sessionId, modeId: 'ask'}, SESSION_TIMEOUT_MS);
     }
     await commandsReady;
+    this.commandsReady.delete(sessionId);
+    if (this.stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
     return sessionId;
   }
 
@@ -347,13 +356,8 @@ class CursorAcp {
 
   async takeSession() {
     if (!this.sessions.length) await this.fillPool();
+    if (this.stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
     return this.sessions.shift() || this.openSession();
-  }
-
-  answer(prompt, signal) {
-    const run = this.queue.then(() => this.runTurn(prompt, signal), () => this.runTurn(prompt, signal));
-    this.queue = run.then(() => undefined, () => undefined);
-    return run;
   }
 
   async runTurn(prompt, signal) {
@@ -363,7 +367,7 @@ class CursorAcp {
     const sessionId = await this.takeSession();
     if (signal?.aborted) {
       this.write({jsonrpc: '2.0', method: 'session/cancel', params: {sessionId}});
-      if (!this.sessions.length) this.fillPool();
+      if (!this.stopped && !this.sessions.length) this.fillPool();
       throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
     }
 
@@ -395,7 +399,7 @@ class CursorAcp {
     } finally {
       signal?.removeEventListener('abort', onAbort);
       if (this.turn === turn) this.turn = null;
-      if (!this.sessions.length) this.fillPool();
+      if (!this.stopped && !this.sessions.length) this.fillPool();
     }
   }
 
@@ -532,6 +536,8 @@ class CursorAcp {
   }
 
   onClose(spawnError) {
+    if (!this.child) return;
+    this.stopped = true;
     const error = spawnError?.code === 'ENOENT'
       ? adapterError('CURSOR_NOT_FOUND', 'Команда Cursor CLI не найдена.')
       : failureFromStderr(this.stderrTail);
@@ -540,6 +546,9 @@ class CursorAcp {
       pending.reject(error);
     }
     this.pending.clear();
+    this.sessions.length = 0;
+    for (const finish of this.commandWaits.values()) finish();
+    this.commandsReady.clear();
     this.child = null;
     this.ready = null;
     const root = this.isolated?.root;
@@ -552,8 +561,7 @@ class CursorAcp {
     this.kill();
   }
 
-  kill() {
-    const child = this.child;
+  kill(child = this.child) {
     if (!child?.pid) return;
     try {
       if (process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM');
@@ -565,18 +573,30 @@ class CursorAcp {
 }
 
 let agent;
+let stopped = false;
+let queue = Promise.resolve();
+
+// One ACP instance owns exactly one child and its decoder, requests and sessions.
+// Select the live instance when a queued turn begins, including after a restart.
+function currentAgent() {
+  if (stopped) throw adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
+  if (!agent || agent.stopped) agent = new CursorAcp();
+  return agent;
+}
 
 export function warmCursorAgent() {
-  agent ??= new CursorAcp();
-  return agent.warm();
+  return currentAgent().warm();
 }
 
 export function stopCursorAgent() {
+  stopped = true;
   agent?.stop();
 }
 
 export async function answerWithCursor(messages, {signal, instructions} = {}) {
   if (signal?.aborted) throw adapterError('ABORT_ERR', 'Запрос к Cursor отменён.');
-  agent ??= new CursorAcp();
-  return agent.answer(buildPrompt(messages, instructions), signal);
+  const prompt = buildPrompt(messages, instructions);
+  const turn = queue.then(() => currentAgent().runTurn(prompt, signal));
+  queue = turn.catch(() => {});
+  return turn;
 }
