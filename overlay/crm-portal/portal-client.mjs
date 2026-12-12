@@ -25,7 +25,7 @@ export function createPortalClient({ baseUrl, token, fetchImpl = fetch }) {
     enqueue: (job) => call('/v1/jobs', { method: 'POST', body: JSON.stringify(job) }),
     subscription: (installationId) => call(`/v1/jobs/installations/${encodeURIComponent(installationId)}`),
     installations: () => call('/v1/install/installations'),
-    notices: () => call('/v1/jobs/notices'),
+    notices: () => call('/v1/jobs/notices?subscriptions=1'),
     installer: (body) => call('/v1/install/actions', { method: 'POST', body: JSON.stringify(body) }),
     accessScript: (user) => call(`/v1/install/access-script?user=${encodeURIComponent(user || 'root')}`),
     pay: (body) => call('/v1/payments/tbank/init', { method: 'POST', body: JSON.stringify(body) }),

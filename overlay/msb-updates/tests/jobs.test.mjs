@@ -304,3 +304,22 @@ test('warnings go out once per cutoff in each billing period, including legacy n
   }
   assert.equal(called.length, 2);
 });
+
+test('the CRM can request subscription state with notices in a single service RPC', async () => {
+  const root = dir();
+  const token = 'portal-test-token';
+  const sub = { installation_id: 'srv', tariff_id: 'full', period_end: '2027-01-01' };
+  let reads = 0;
+  const ctx = { config: { dataDir: root, portalServiceToken: token },
+    jobs: { listSubscriptions: async () => { reads++; return [sub]; } } };
+  const notices = async (query, headers, meta = null) => {
+    const response = capture();
+    await handleJobs({ method: 'GET', headers }, response, new URL('http://portal/v1/jobs/notices' + query), { ...ctx, meta });
+    return JSON.parse(response.body);
+  };
+  const bearer = { authorization: 'Bearer ' + token };
+  assert.deepEqual(await notices('', bearer), { notices: [] });
+  assert.deepEqual(await notices('?subscriptions=1', {}, { tg_user_id: 1 }), { notices: [] });
+  assert.deepEqual(await notices('?subscriptions=1', bearer), { notices: [], subscriptions: [sub] });
+  assert.equal(reads, 1);
+});

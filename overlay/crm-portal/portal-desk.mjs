@@ -93,8 +93,15 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       const paymentRequests = db.prepare('SELECT id, name, body, actor, created_at AS createdAt FROM portal_payment_requests ORDER BY id DESC LIMIT 50').all();
       let installerError = '';
       let notices = [];
+      let subscriptions = null;
       if (portal) {
-        try { notices = (await portal.notices()).notices || []; } catch { notices = []; }
+        try {
+          const result = await portal.notices();
+          notices = result.notices || [];
+          if (Array.isArray(result.subscriptions)) {
+            subscriptions = new Map(result.subscriptions.map(sub => [sub.installation_id, sub]));
+          }
+        } catch { /* Карточки доступны и без журнала Портала. */ }
       }
       if (portal) {
         try {
@@ -116,10 +123,30 @@ export function createPortalDesk({ db, config, fetchImpl }) {
           periodEnd: item.period_end || '',
         }));
         const changed = [...row.notices].reverse().find((item) => item.kind === 'subscription' && item.tariffId);
-        if (changed && row.customerId) {
-          row.tariffId = changed.tariffId;
-          row.periodEnd = changed.periodEnd;
-          db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=? WHERE id=?').run(changed.tariffId, changed.periodEnd, row.id);
+        if (!changed || !row.customerId) continue;
+        let sub;
+        if (subscriptions) {
+          sub = subscriptions.get(row.id);
+        } else {
+          // Старый Портал возвращает только журнал. Сверяем расхождения по месту.
+          if (changed.tariffId === row.tariffId && changed.periodEnd === row.periodEnd) continue;
+          try { sub = await portal.subscription(row.id); } catch { continue; }
+        }
+        if (!sub?.tariff_id) continue;
+        const periodEnd = sub.period_end || '';
+        const status = row.status === 'refunded' ? 'active' : row.status;
+        if (row.tariffId === sub.tariff_id && row.periodEnd === periodEnd && row.status === status) continue;
+        // Сверка оплаты могла обновить карточку, пока список ожидал ответа Портала.
+        const saved = db.prepare(`UPDATE portal_installations SET tariff_id=?, period_end=?, status=?
+          WHERE id=? AND tariff_id=? AND period_end=? AND status=?`).run(
+          sub.tariff_id, periodEnd, status, row.id, row.tariffId, row.periodEnd, row.status,
+        );
+        if (saved.changes) {
+          row.tariffId = sub.tariff_id;
+          row.periodEnd = periodEnd;
+          row.status = status;
+        } else {
+          Object.assign(row, db.prepare('SELECT tariff_id AS tariffId, period_end AS periodEnd, status FROM portal_installations WHERE id=?').get(row.id));
         }
       }
       return { customers, installations, journal: journalRows, paymentRequests, installerError };
