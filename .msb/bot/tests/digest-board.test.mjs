@@ -207,6 +207,25 @@ test('rejection tombstone blocks the same claim and a later mention can revive s
   assert.equal(next.outgoing[0].sentCount, 0);
 });
 
+test('rejecting a 201st item keeps the first refusal effective after reload', async t => {
+  const env = await tempEnv(t);
+  const [first, other] = ['Первая идея', 'Последняя идея'].map((claim, i) => ({
+    id: String(i), kind: 'idea', claim, why: 'Повторяющаяся задача', sourceBot: 'default',
+    fingerprint: fingerprint('idea', claim),
+  }));
+  await updateBoard(board => ({
+    ...board, topicThreadId: 11, items: [other], deliveries: [{ ids: [other.id] }],
+    tombstones: [{ fingerprint: first.fingerprint, at: MONDAY },
+      ...Array.from({ length: 199 }, (_, n) => ({ fingerprint: fingerprint('idea', 'идея ' + n), at: MONDAY }))],
+  }), env);
+  await answerDigestTurn({
+    chat: { type: 'private', id: 42 }, from: { id: 42 },
+    message: { message_thread_id: 11 }, reply: async () => {},
+  }, 'не надо', env);
+  const next = reconcile(await readBoard(env), [first, other], NEXT_MONDAY);
+  assert.deepEqual(next.outgoing, []);
+});
+
 test('handoff keeps the source transcript and is consumed once', async t => {
   const env = await tempEnv(t);
   await writeTopic(env, 'default', 8, 'исходный текст темы');

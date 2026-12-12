@@ -53,7 +53,9 @@ export async function answerDigestTurn(ctx, text, env = process.env) {
   if (decision.action === 'reject') {
     await updateBoard(current => {
       current.items = current.items.filter(row => row.id !== item.id);
-      current.tombstones = [...current.tombstones, { fingerprint: item.fingerprint, at: Date.now() }].slice(-200);
+      if (!current.tombstones.some(row => row.fingerprint === item.fingerprint)) {
+        current.tombstones.push({ fingerprint: item.fingerprint, at: Date.now() });
+      }
       current.ask = null;
       return current;
     }, env);
