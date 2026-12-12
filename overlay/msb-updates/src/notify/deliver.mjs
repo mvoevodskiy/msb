@@ -17,7 +17,7 @@ export async function deliverDue({ jobs, charges, bus, dataDir, now = new Date()
     const state = await charges.get(item.installation_id);
     if (item.kind === 'warn') {
       await bus.publish({
-        id: `${item.installation_id}:warn:${item.mark}`,
+        id: `${item.installation_id}:warn:${item.mark}:${item.period_end}`,
         kind: 'warn',
         installationId: item.installation_id,
         text: warnText({ mark: item.mark, rebill: Boolean(state.rebill_id), amount: price }),
