@@ -15,6 +15,11 @@ MAX_RESTARTS="${PORTAL_WATCH_MAX_RESTARTS:-6}"
 RESTARTS="$WATCH/restarts.count"
 
 mkdir -p "$WATCH"
+exec 9>>"$LOCK"
+if ! flock -n 9; then
+  echo "watch already running" >&2
+  exit 0
+fi
 touch "$LOG" "$HEART"
 echo 0 > "$RESTARTS"
 
@@ -84,12 +89,6 @@ start_agent() {
   fi
   echo "started pid=$pid mode=$mode ws=$ws $(date -Is)" > "$STATUS"
 }
-
-exec 9>"$LOCK"
-if ! flock -n 9; then
-  echo "watch already running" > "$STATUS"
-  exit 0
-fi
 
 start_agent fresh
 prev="$(log_size)"
