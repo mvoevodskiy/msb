@@ -213,6 +213,10 @@ function failureFromStderr(stderr) {
   return adapterError('CURSOR_FAILED', 'Cursor завершился с ошибкой.');
 }
 
+export function isTurnSession(turn, sessionId) {
+  return Boolean(turn && typeof sessionId === 'string' && sessionId === turn.sessionId);
+}
+
 class CursorAcp {
   constructor() {
     this.child = null;
@@ -491,17 +495,13 @@ class CursorAcp {
     } catch {
       /* процесс уже закрыт */
     }
-    if (blocked) this.failTurn(adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.'));
+    if (blocked && isTurnSession(this.turn, message.params?.sessionId)) this.failTurn(adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.'));
   }
 
   onUpdate(params) {
     const update = params?.update;
     const kind = update?.sessionUpdate;
     if (typeof kind !== 'string') return;
-    if (kind.startsWith('tool_call')) {
-      this.failTurn(adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.'));
-      return;
-    }
     if (kind === 'available_commands_update') {
       const sessionId = params?.sessionId;
       if (typeof sessionId === 'string') {
@@ -510,8 +510,12 @@ class CursorAcp {
       }
       return;
     }
+    if (!isTurnSession(this.turn, params?.sessionId)) return;
+    if (kind.startsWith('tool_call')) {
+      this.failTurn(adapterError('CURSOR_TOOL_BLOCKED', 'Cursor попытался вызвать инструмент.'));
+      return;
+    }
     if (kind !== 'agent_message_chunk' || update.content?.type !== 'text' || typeof update.content.text !== 'string') return;
-    if (!this.turn) return;
     this.turn.text += update.content.text;
     if (this.turn.text.length > MAX_REPLY_CHARS) {
       this.failTurn(adapterError('CURSOR_REPLY_TOO_LONG', 'Ответ Cursor превышает допустимую длину.'));
