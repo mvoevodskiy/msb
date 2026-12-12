@@ -168,6 +168,7 @@ export async function handlePayments(req, res, url, ctx) {
       const applied = await applyBankStatus({
         jobs: ctx.jobs,
         ledger,
+        grants: ctx.grants,
         notice: {
           OrderId: row.order_id,
           PaymentId: row.payment_id,

@@ -88,9 +88,27 @@ async function openPay(ctx, { installationId, tariffId, months, days, renewal, a
   return link;
 }
 
+// При старом формате права известны только установка и тариф. Сохраняем право,
+// если в журнале остаётся хотя бы одна подходящая подтверждённая оплата.
+export async function revokeRefundedGrant(grants, ledger, grant) {
+  if (grant?.status !== 'waiting' || !grant.pay || !grant.paid) return false;
+  if (grant.payment_order_id) {
+    const row = await ledger.byOrder(grant.payment_order_id);
+    if (row?.status !== 'refunded') return false;
+  } else {
+    const rows = await ledger.forInstallation(grant.installation_id);
+    const payments = rows.filter(row => row.defer && !row.renewal && !row.period_end && !row.access_from
+      && row.tariff_id === grant.tariff_id && (row.status === 'confirmed' || row.status === 'refunded'));
+    if (!payments.length || payments.some(row => row.status === 'confirmed')) return false;
+  }
+  await grants.save({ ...grant, paid: false, status: 'refunded' });
+  return true;
+}
+
 export async function fulfillGrant(ctx, installationId, at) {
   const grant = await ctx.grants.get(installationId);
-  if (!grant || grant.status === 'active') return null;
+  if (!grant || grant.status === 'active' || grant.status === 'refunded') return null;
+  if (grant.pay && grant.paid && await revokeRefundedGrant(ctx.grants, ledgerOf(ctx), grant)) return null;
   const start = at instanceof Date ? at : new Date(at);
   let months = grant.months || 1;
   let days = grant.days || 30;
