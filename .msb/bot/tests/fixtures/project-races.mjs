@@ -1,4 +1,5 @@
 // Production bot/runner/provider state, fake Telegram/model; real harmless Node cwd probe.
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -36,8 +37,9 @@ try {
  delete before.parkedCcSessions;delete before.pendingCcSessionStarts;await saveState(before);
  const providerStoreBefore=await fs.readFile(f.storeFile,'utf8');
  savedSpawn=cp.spawn;
- cp.spawn=(command,args,options)=>{
-  if(command!=='claude'||options.env.HOME!==f.home)throw Error('Unexpected child');
+ cp.spawn=(command,argv,options)=>{
+  if(!isTurnRunner(command,argv,source)||options.env.HOME!==f.home)throw Error('Unexpected child');
+  const args=argv.slice(1);
   const child=new EventEmitter();child.stdout=new PassThrough();child.stderr=new PassThrough();child.stdin=new PassThrough();
   const call={cwd:options.cwd,args,provider:options.env.MSB_TURN_PROVIDER,prompt:'',ready:false,closed:false};
   call.actualCwd=cp.execFileSync(process.execPath,['-e','process.stdout.write(process.cwd())'],{cwd:options.cwd,env:{HOME:f.home,PATH:path.dirname(process.execPath)},encoding:'utf8'});
