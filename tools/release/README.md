@@ -28,7 +28,8 @@
 `bot/release.json`; она исключена из собственного списка хешей, но сравнивается
 с исходной metadata целиком. Инструменты проверки/выкладки также из того же commit.
 
-В release входят входы, core, ext/shim, shared, package/lock, open-core marker и
+В release входят точка входа бота, ядро с провайдерами и их shim в `bot/src/providers`,
+общие модули `bot/shared`, package/lock, open-core marker и
 guarded puller/sync. Node, Codex CLI и установленные зависимости проверяются
 как внешние runtime-зависимости. Native auth, `.env`, `bots/*/state.json`,
 сессии, workspace и node_modules не копируются и не сбрасываются.

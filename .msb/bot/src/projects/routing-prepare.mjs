@@ -15,7 +15,7 @@ import { isRoutingEnabled } from './routing-schema.mjs';
  * @param {string} [opts.text]
  * @param {string|null} [opts.forcedMode]
  * @param {NodeJS.ProcessEnv} [opts.env]
- * @param {string[]} [opts.availableProviders]
+ * @param {string[]|(() => Promise<string[]>)} [opts.availableProviders]
  * @param {(providerId:string, modelId:string)=>boolean|Promise<boolean>} [opts.modelAllowed]
  */
 export async function prepareProjectRouting({
@@ -70,7 +70,7 @@ export async function prepareProjectRouting({
 
   try {
     await validateRoute(resolved.route, {
-      availableProviders,
+      availableProviders: typeof availableProviders === 'function' ? await availableProviders() : availableProviders,
       claudeOnly: env.JARVIS_CC_ONLY === '1',
       modelAllowed,
     });

@@ -4,6 +4,7 @@
  * finish 106578–106610. All input, diagnostics and processes are owned fixtures.
  */
 import test from 'node:test';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -42,8 +43,9 @@ async function failTurn(t, { partial = false, apiFrame = false } = {}) {
     '  process.exitCode = 1;',
     '});',
   ].join('\n');
-  await fs.writeFile(path.join(bin, 'claude'), source, { mode: 0o700 });
-  process.env.PATH = [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
+  const peer = path.join(bin, 'runner.cjs');
+  await fs.writeFile(peer, source, { mode: 0o700 });
+  replaceTurnRunner(t, peer);
   process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fixture-only';
   delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
   delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;

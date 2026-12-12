@@ -1,3 +1,6 @@
+import { writeJsonAtomic } from '../src/util.mjs';
+import { createBus } from '../src/notify/bus.mjs';
+import { deliverDue } from '../src/notify/deliver.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,7 +10,7 @@ import { Readable, Writable } from 'node:stream';
 import { deliveryPaths, EXTENSIONS_PATH, higherOptionLeaked, packDelivery } from '../src/jobs/delivery.mjs';
 import { renewalDue, upgradeCharge } from '../src/jobs/decide.mjs';
 import { handleJobs } from '../src/jobs/http.mjs';
-import { collectDue } from '../src/jobs/clock.mjs';
+import { collectDue, noticesPath } from '../src/jobs/clock.mjs';
 import { backupRetention, vmSize, withinProjectLimit } from '../src/jobs/limits.mjs';
 import { createJobService } from '../src/jobs/service.mjs';
 import { createReleaseStore } from '../src/store/releases.mjs';
@@ -269,3 +272,54 @@ function capture() {
   stream.bytes = () => Buffer.concat(chunks);
   return stream;
 }
+
+test('warnings go out once per cutoff in each billing period, including legacy notice records', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'msb-repeated-warn-'));
+  let end;
+  const called = [];
+  const bus = createBus({ dataDir: root, transports: [{ name: 'fixture', send: async event => {
+    called.push(event.text);
+    return { status: 'sent' };
+  } }] });
+  const installationId = 'srv_period';
+  const jobs = {
+    readNumbers: async () => ({ warn_days: [5], renew_before_hours: 24, tariffs: {} }),
+    listSubscriptions: async () => [{ installation_id: installationId, period_end: end }],
+    subscription: async () => ({ tariff_id: 'full' }),
+  };
+  const tick = now => deliverDue({ jobs, bus, charges: { get: async () => ({}) }, dataDir: root, now: new Date(now) });
+  await writeJsonAtomic(noticesPath(root), [{
+    installation_id: installationId, kind: 'warn', mark: '5', at: '2026-11-01T12:00:00Z',
+  }]);
+  end = '2026-11-06T12:00:00Z';
+  await tick('2026-11-01T13:00:00Z');
+  assert.equal(called.length, 0);
+  for (const [cutoff, due] of [
+    ['2026-12-06T12:00:00Z', '2026-12-01T12:00:00Z'],
+    ['2027-01-05T12:00:00Z', '2026-12-31T12:00:00Z'],
+  ]) {
+    end = cutoff;
+    await tick(due);
+    await tick(due);
+  }
+  assert.equal(called.length, 2);
+});
+
+test('the CRM can request subscription state with notices in a single service RPC', async () => {
+  const root = dir();
+  const token = 'portal-test-token';
+  const sub = { installation_id: 'srv', tariff_id: 'full', period_end: '2027-01-01' };
+  let reads = 0;
+  const ctx = { config: { dataDir: root, portalServiceToken: token },
+    jobs: { listSubscriptions: async () => { reads++; return [sub]; } } };
+  const notices = async (query, headers, meta = null) => {
+    const response = capture();
+    await handleJobs({ method: 'GET', headers }, response, new URL('http://portal/v1/jobs/notices' + query), { ...ctx, meta });
+    return JSON.parse(response.body);
+  };
+  const bearer = { authorization: 'Bearer ' + token };
+  assert.deepEqual(await notices('', bearer), { notices: [] });
+  assert.deepEqual(await notices('?subscriptions=1', {}, { tg_user_id: 1 }), { notices: [] });
+  assert.deepEqual(await notices('?subscriptions=1', bearer), { notices: [], subscriptions: [sub] });
+  assert.equal(reads, 1);
+});

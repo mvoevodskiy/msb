@@ -25,6 +25,10 @@ export function loadYaml(directory = contentDir, name = 'copy-personal.yaml') {
 const languageNames = loadYaml(contentDir, 'languages.yaml');
 export const languages = Object.keys(languageNames);
 
+export function isPaymentReferenceParam(value) {
+  return typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(value);
+}
+
 function paymentOptions(locale, plans, tariffs) {
   if (tariffs.currency !== 'RUB') throw new Error('The built-in checkout requires RUB');
   const options = {RUB: {}};
@@ -49,6 +53,7 @@ function paymentOptions(locale, plans, tariffs) {
       }
       options[currency][id] = {price: format.format(amount), url};
     }
+    if (!isPaymentReferenceParam(settings.reference_param)) throw new Error(currency + ': invalid reference_param');
   }
   return options;
 }

@@ -7,6 +7,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { physicalFilePath } from '../../shared/physical-file-path.mjs';
 import { homeDir, msbRoot, workspaceDir } from '../paths.mjs';
 
 export const KIND_IDS = Object.freeze(['projects', 'workspace', 'bot']);
@@ -41,24 +42,27 @@ export function isInside(root, target) {
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 }
 
-async function existing(dir) {
+async function treeDirectory(dir, restore) {
   try {
     const st = await fs.lstat(dir);
-    if (st.isSymbolicLink()) return fs.realpath(dir);
-    return st.isDirectory() ? dir : null;
+    if (st.isSymbolicLink() && restore) {
+      const target = path.resolve(path.dirname(dir), await fs.readlink(dir));
+      return physicalFilePath(target);
+    }
+    return st.isSymbolicLink() || st.isDirectory() ? fs.realpath(dir) : null;
   } catch (err) {
-    if (err.code === 'ENOENT') return null;
+    if (err.code === 'ENOENT') return restore ? physicalFilePath(path.resolve(dir)) : null;
     throw err;
   }
 }
 
 /** Каталоги, которые этот набор не имеет права захватить вместе со своим деревом. */
-export async function resolveLayout(kind, env = process.env) {
+export async function resolveLayout(kind, env = process.env, { restore = false } = {}) {
   assertKind(kind);
   const home = homeDir(env);
   const backups = backupsRoot(env);
-  const workspace = await existing(workspaceDir(env));
-  const projects = workspace ? path.join(path.dirname(await fs.realpath(workspace)), 'projects') : null;
+  const workspace = await treeDirectory(workspaceDir(env), restore);
+  const projects = workspace ? path.join(path.dirname(workspace), 'projects') : null;
   if (kind === 'workspace') {
     return {
       kind,
@@ -67,7 +71,7 @@ export async function resolveLayout(kind, env = process.env) {
     };
   }
   if (kind === 'projects') {
-    const dir = projects ? await existing(projects) : null;
+    const dir = projects ? await treeDirectory(projects, restore) : null;
     return {
       kind,
       trees: dir ? [{ label: 'projects', dir, exclude: [workspace, backups].filter(Boolean) }] : [],

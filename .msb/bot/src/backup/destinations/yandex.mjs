@@ -74,7 +74,8 @@ export async function listYandexCopies({ token, kind, fetch: fetchImpl = globalT
   if (!response.ok) throw new Error('Не удалось прочитать список на Яндекс.Диске');
   const body = await response.json();
   return (body._embedded?.items || []).flatMap(item => {
-    const stamp = item?.name?.match(ARCHIVE_NAME)?.[1];
+    if (item?.type !== 'file') return [];
+    const stamp = item.name?.match(ARCHIVE_NAME)?.[1];
     return stamp ? [{ storage: 'yandex', kind, stamp }] : [];
   });
 }
@@ -83,6 +84,10 @@ export async function deleteYandexCopy({ token, kind, stamp, fetch: fetchImpl = 
   assertKind(kind);
   assertStamp(stamp);
   const remote = `disk:/MSB-backups/${kind}/${stamp}.tar.gz`;
+  const meta = await yandex(fetchImpl, token, `${API}/resources?${new URLSearchParams({ path: remote, fields: 'type' })}`);
+  if (meta.status === 404) return false;
+  if (!meta.ok) throw new Error('Не удалось проверить копию на Яндекс.Диске');
+  if ((await meta.json()).type !== 'file') return false;
   const response = await yandex(fetchImpl, token, `${API}/resources?${new URLSearchParams({ path: remote, permanently: 'true' })}`, { method: 'DELETE' });
   if (response.status === 404) return false;
   if (!response.ok && response.status !== 202 && response.status !== 204) {

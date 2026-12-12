@@ -14,6 +14,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Bot } from 'grammy';
+import { isTurnRunner } from './helpers/turn-runner-fixture.mjs';
 
 const owner = { id: 42, is_bot: false, first_name: 'Owner' };
 const botInfo = { id: 99, is_bot: true, first_name: 'Fixture', username: 'first_start_fixture_bot' };
@@ -73,7 +74,7 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   const spawn = childProcess.spawn;
   guardedSpawn = t.mock.method(childProcess, 'spawn', (command, argv, options) => {
     assert.equal(options?.env?.HOME, home);
-    assert.ok(command === 'claude' || command === codex, `Unexpected executable: ${command}`);
+    assert.ok(isTurnRunner(command, argv) || command === codex, `Unexpected executable: ${command}`);
     return spawn(command, argv, options);
   });
   syncBuiltinESMExports();

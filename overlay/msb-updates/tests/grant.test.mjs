@@ -124,3 +124,41 @@ test('bot readiness starts a paid grant that was waiting', async () => {
   assert.equal(started.periodEnd, '2026-07-01T00:00:00.000Z');
   assert.equal((await base.jobs.subscription('srv_late')).tariff_id, 'start');
 });
+
+test('a fully refunded deferred grant cannot start when the installation finishes', async () => {
+  const base = ctx(dir());
+  const id = 'site_waiting';
+  const row = { installation_id: id, tariff_id: 'start', amount: 500, status: 'pending', defer: true };
+  const update = (order, status, extra = {}) => applyBankStatus({
+    ...base, notice: { OrderId: order, Status: status, ...extra },
+  });
+  const ready = () => fulfillGrant(base, id, new Date('2026-12-01T00:00:00Z'));
+  await base.ledger.add({ ...row, order_id: 'first', payment_id: '1' });
+  await update('first', 'CONFIRMED');
+  await update('first', 'PARTIAL_REFUNDED', { refunded: 200 });
+  assert.equal((await base.grants.get(id)).status, 'waiting');
+  await update('first', 'REFUNDED');
+  assert.equal(await ready(), null);
+  assert.equal(await base.jobs.subscription(id), null);
+  assert.equal((await base.grants.get(id)).status, 'refunded');
+  assert.equal(await ready(), null);
+
+  for (const [order, payment] of [['second', '2'], ['third', '3']]) {
+    await base.ledger.add({ ...row, order_id: order, payment_id: payment });
+    await update(order, 'CONFIRMED');
+  }
+  await update('second', 'REFUNDED');
+  assert.equal((await ready()).status, 'active');
+});
+
+test('a legacy waiting grant whose deferred payments were fully refunded stays inactive', async () => {
+  const base = ctx(dir());
+  const id = 'legacy_waiting';
+  await base.grants.save({ installation_id: id, tariff_id: 'full', paid: true, pay: true, status: 'waiting', source: 'auto' });
+  await base.ledger.add({ installation_id: id, tariff_id: 'full', order_id: 'old', payment_id: '1', defer: true, status: 'refunded' });
+  assert.equal(await fulfillGrant(base, id, new Date('2026-12-01T00:00:00Z')), null);
+  assert.equal(await base.jobs.subscription(id), null);
+  await base.grants.save({ installation_id: id, tariff_id: 'full', paid: true, pay: true, status: 'waiting', source: 'auto' });
+  await base.ledger.add({ installation_id: id, tariff_id: 'full', order_id: 'other', payment_id: '2', defer: true, status: 'confirmed' });
+  assert.equal((await fulfillGrant(base, id, new Date('2026-12-01T00:00:00Z'))).status, 'active');
+});

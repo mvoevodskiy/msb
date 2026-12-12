@@ -61,12 +61,11 @@ export async function listRoutingProviders(bot, state, env = process.env) {
  * @returns {{ok:true, prompt:string, prepared:object}|{ok:false, error:string, prepared?:object}}
  */
 export async function admitProjectRouting({ bot, state, text, env = process.env } = {}) {
-  const availableProviders = await listRoutingProviders(bot, state, env);
   const prepared = await prepareProjectRouting({
     state,
     text,
     env,
-    availableProviders,
+    availableProviders: () => listRoutingProviders(bot, state, env),
     modelAllowed: typeof bot?.[MODEL_OK] === 'function'
       ? (provider, model) => bot[MODEL_OK](provider, model, state, env)
       : undefined,

@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import cp from 'node:child_process';
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import {syncBuiltinESMExports} from 'node:module';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
@@ -39,8 +40,9 @@ try{
   for(const id of new Set([old,target.id].filter(v=>v.startsWith('ext:codex:'))))await fs.writeFile(path.join(dir,'rollout-fixture-'+id.slice(10)+'.jsonl'),JSON.stringify({type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{total_tokens:50000},model_context_window:475000}}})+'\n');
   report.oldContextMeasured=(await readSessionContext(old))?.contextTokens===50000;
  }
- savedSpawn=cp.spawn;cp.spawn=(command,args,options)=>{
-  if(command!=='claude'||options.env.HOME!==f.home)throw Error('Unexpected child');
+ savedSpawn=cp.spawn;cp.spawn=(command,argv,options)=>{
+  if(!isTurnRunner(command,argv,source)||options.env.HOME!==f.home)throw Error('Unexpected child');
+  const args=argv.slice(1);
   const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();
   const call={args,cwd:options.cwd,provider:options.env.MSB_TURN_PROVIDER,ready:false,closed:false};
   call.actualCwd=cp.execFileSync(process.execPath,['-e','process.stdout.write(process.cwd())'],{cwd:options.cwd,env:{HOME:f.home,PATH:path.dirname(process.execPath)},encoding:'utf8'});

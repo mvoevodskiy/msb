@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { invalidateFirstSession } from '../shared/session-starts.mjs';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 import { runAgentTurn } from '../src/agent/turn.mjs';
 import { formatTurnFooter } from '../src/telegram/response.mjs';
 import { saveState, loadState, updateState } from '../src/state.mjs';
@@ -26,7 +27,9 @@ test('real core spawn persists measured context, preserves failures and honors r
   await fs.writeFile(path.join(sessions, `rollout-test-${id}.jsonl`), JSON.stringify({ type: 'event_msg', payload: {
     type: 'token_count', info: { last_token_usage: { total_tokens: 71142 }, total_token_usage: { total_tokens: 1800000 }, model_context_window: 475000 },
   } }) + '\n');
-  await fs.writeFile(path.join(home, 'bin/claude'), `#!${process.execPath}
+  const peer = path.join(home, 'bin/runner.cjs');
+  replaceTurnRunner(t, peer);
+  await fs.writeFile(peer, `#!${process.execPath}
 const fs = require('node:fs');
 const emit=(x)=>console.log(JSON.stringify(x));
 process.stdin.resume();
@@ -113,7 +116,9 @@ test('Codex uses the launched project profile for normal and partial footers eve
     " if (partial) process.exitCode = 1;",
     '});',
   ].join('\n');
-  await fs.writeFile(path.join(bin, 'claude'), source, { mode: 0o755 });
+  const peer = path.join(bin, 'runner.cjs');
+  replaceTurnRunner(t, peer);
+  await fs.writeFile(peer, source, { mode: 0o755 });
   Object.assign(process.env, env, { PATH: bin + ':' + path.dirname(process.execPath) + ':/usr/bin:/bin' });
   process.chdir(workspace);
   await saveState({ engine: 'cc', extAuthBypass: 'codex', activeProject: 'alpha' }, env);

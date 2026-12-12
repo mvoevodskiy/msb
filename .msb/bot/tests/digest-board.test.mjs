@@ -4,12 +4,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readCorpus } from '../src/digest/corpus.mjs';
+import { answerDigestTurn, inDigestTopic } from '../src/digest/ingress.mjs';
 import { deliverPackage, enqueueHandoff, takeThreadPrefix, writeThreadContext } from '../src/digest/handoff.mjs';
 import { parseModelItems } from '../src/digest/interpret.mjs';
 import { classifyReply, fingerprint, localParts, reconcile } from '../src/digest/policy.mjs';
 import { digestSettingsScreen } from '../src/digest/settings-screen.mjs';
 import { evidenceFindings, markOwnerReturns } from '../src/digest/signals.mjs';
-import { readBoard, toggleDay } from '../src/digest/store.mjs';
+import { readBoard, toggleDay, updateBoard } from '../src/digest/store.mjs';
 import { formatList, runDigestTick } from '../src/digest/tick.mjs';
 
 const MONDAY = Date.parse('2026-12-07T06:30:00Z');
@@ -65,6 +66,57 @@ test('empty monday sends nothing and does not ask the model', async t => {
   assert.equal(calls, 0);
   assert.equal(result.results.find(row => row.kind === 'reminder').reason, 'empty');
   assert.equal((await readBoard(env)).slots.reminder, '2026-12-07');
+});
+
+test('a matching topic or reply id in a group does not consume a private digest item', async t => {
+  const env = await tempEnv(t);
+  await updateBoard(board => ({
+    ...board, topicThreadId: 11, items: [{ id: 'a', fingerprint: 'reminder:a' }],
+    deliveries: [{ messageId: 51, ids: ['a'] }],
+  }), env);
+  const ctx = {
+    chat: { id: -7, type: 'supergroup' }, from: { id: 42 },
+    message: { message_thread_id: 11, reply_to_message: { message_id: 51 } },
+    reply: async () => {},
+  };
+  assert.equal(await answerDigestTurn(ctx, 'не надо', env), false);
+  assert.equal(await inDigestTopic(ctx, env), false);
+  assert.equal((await readBoard(env)).items.length, 1);
+
+  ctx.chat = { id: 42, type: 'private' };
+  assert.equal(await inDigestTopic(ctx, env), true);
+  assert.equal(await answerDigestTurn(ctx, 'не надо', env), true);
+  assert.equal((await readBoard(env)).items.length, 0);
+});
+
+test('a reply to an earlier digest acts on that letter after a newer one arrives', async t => {
+  const env = await tempEnv(t);
+  const items = [
+    { id: 'a', kind: 'reminder', claim: 'Первая задача' },
+    { id: 'b', kind: 'idea', claim: 'Вторая задача' },
+  ].map(item => ({ ...item, status: 'open', why: 'Причина', fingerprint: fingerprint(item.kind, item.claim) }));
+  await updateBoard(board => ({ ...board, topicThreadId: 11, items }), env);
+  let messageId = 50;
+  const send = async () => ({ message_id: ++messageId });
+  for (const now of [MONDAY, TUESDAY]) {
+    await runDigestTick({ env, now, tz: 'Europe/Moscow', ensureTopic: async () => 11, send });
+  }
+  const ctx = {
+    chat: { id: 42, type: 'private' }, from: { id: 42 }, reply: async () => {},
+    message: { message_thread_id: 11, reply_to_message: { message_id: 51 } },
+  };
+  await answerDigestTurn(ctx, 'не надо', env);
+  assert.deepEqual((await readBoard(env)).items.map(item => item.id), ['b']);
+
+  // A legacy letter without a recorded ID must not select the latest letter.
+  ctx.message.reply_to_message.message_id = 49;
+  await answerDigestTurn(ctx, 'не надо', env);
+  assert.deepEqual((await readBoard(env)).items.map(item => item.id), ['b']);
+
+  // A post attached to the topic root is an ordinary unquoted reply in the topic.
+  ctx.message.reply_to_message.message_id = 11;
+  await answerDigestTurn(ctx, 'не надо', env);
+  assert.deepEqual((await readBoard(env)).items, []);
 });
 
 test('stalled task is reminded up to three times and then stays dark', async t => {
@@ -133,6 +185,25 @@ test('a grounded model reminder is kept', async t => {
   assert.match(sent[0], /поставщику/);
 });
 
+test('a model reminder is attributed only to a conversation containing its full quotation', async t => {
+  const env = await tempEnv(t);
+  const opening = 'В следующем месяце нужно связаться с поставщиком и ';
+  await writeTopic(env, 'default', 11, opening + 'согласовать график поставок.', 'Поставки');
+  const actual = opening + 'запросить договор.';
+  await writeTopic(env, 'work', 12, actual, 'Договор');
+  const claims = [
+    { claim: 'Запросить договор', excerpt: actual },
+    { claim: 'Обновить каталог', excerpt: opening + 'обновить каталог.' },
+  ].map(item => ({ ...item, why: 'Просьба прозвучала в беседе.' }));
+  let items;
+  await runDigestTick({
+    env, now: MONDAY, tz: 'Europe/Moscow', complete: async () => JSON.stringify({ items: claims }),
+    send: async payload => { items = payload.items; return { message_id: 1 }; },
+  });
+  assert.deepEqual(items.map(({ claim, sourceBot, sourceThreadId }) => [claim, sourceBot, sourceThreadId]),
+    [['Запросить договор', 'work', 12]]);
+});
+
 test('rejection tombstone blocks the same claim and a later mention can revive silence', async t => {
   const env = await tempEnv(t);
   const claim = 'Задача «Сверить склад» без движения';
@@ -153,6 +224,25 @@ test('rejection tombstone blocks the same claim and a later mention can revive s
   const next = reconcile(dark, revived, MONDAY);
   assert.equal(next.outgoing.length, 1);
   assert.equal(next.outgoing[0].sentCount, 0);
+});
+
+test('rejecting a 201st item keeps the first refusal effective after reload', async t => {
+  const env = await tempEnv(t);
+  const [first, other] = ['Первая идея', 'Последняя идея'].map((claim, i) => ({
+    id: String(i), kind: 'idea', claim, why: 'Повторяющаяся задача', sourceBot: 'default',
+    fingerprint: fingerprint('idea', claim),
+  }));
+  await updateBoard(board => ({
+    ...board, topicThreadId: 11, items: [other], deliveries: [{ ids: [other.id] }],
+    tombstones: [{ fingerprint: first.fingerprint, at: MONDAY },
+      ...Array.from({ length: 199 }, (_, n) => ({ fingerprint: fingerprint('idea', 'идея ' + n), at: MONDAY }))],
+  }), env);
+  await answerDigestTurn({
+    chat: { type: 'private', id: 42 }, from: { id: 42 },
+    message: { message_thread_id: 11 }, reply: async () => {},
+  }, 'не надо', env);
+  const next = reconcile(await readBoard(env), [first, other], NEXT_MONDAY);
+  assert.deepEqual(next.outgoing, []);
 });
 
 test('handoff keeps the source transcript and is consumed once', async t => {

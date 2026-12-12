@@ -20,13 +20,13 @@ try {
   await load('bot/shared/preload.mjs');
   const { default: profile } = await load('bot/shared/profile.cjs');
   const paths = await load('bot/src/paths.mjs');
-  const extPaths = await load('bot/ext/paths.mjs');
+  const providerPaths = await load('bot/src/providers/paths.mjs');
   assert.equal(profile.resolveProfile().id, 'jar1');
   assert.equal(process.env.MSB_OS_ENGINE, 'legacy');
   assert.equal(paths.msbRoot(), path.join(home, '.iia'));
-  assert.equal(extPaths.botStatePath(), paths.statePath());
+  assert.equal(providerPaths.botStatePath(), paths.statePath());
   assert.equal(paths.workspaceDir(), path.join(home, 'workspace'));
-  assert.equal(extPaths.botDir({ IIA_BOT_ID: 'other' }, path.join(home, 'second')),
+  assert.equal(providerPaths.botDir({ IIA_BOT_ID: 'other' }, path.join(home, 'second')),
     path.join(home, 'second/.iia/bots/other'));
   const bot = paths.botRoot();
   await fs.mkdir(bot, { recursive: true });
@@ -36,9 +36,9 @@ try {
   const state = await load('bot/src/state.mjs');
   await state.saveState({ engine: 'cc', extAuthBypass: 'codex', ccSessionId: 'fixture-session' });
   await fs.writeFile(path.join(bot, 'ext-providers.json'), JSON.stringify({ active: 'codex', models: { codex: 'fixture-model' }, efforts: { codex: 'xhigh' } }));
-  const { buildEngineProviderView } = await load('bot/ext/engine-menu.mjs');
+  const { buildEngineProviderView } = await load('bot/src/providers/engine-menu.mjs');
   assert.equal((await buildEngineProviderView((await state.loadState()).state)).activeTitle, 'Codex');
-  const { updateBotState } = await load('bot/ext/state-update.mjs');
+  const { updateBotState } = await load('bot/src/providers/state-update.mjs');
   await Promise.all([state.updateState(s => ({ ...s, timezone: 'Europe/Moscow' })),
     updateBotState(s => ({ ...s, permissionMode: 'auto' }))]);
   assert.equal((await state.loadState()).state.timezone, 'Europe/Moscow');
@@ -48,7 +48,7 @@ try {
   const auth = '{"auth_mode":"chatgpt","tokens":{"access_token":"fixture-only"}}';
   await fs.writeFile(path.join(home, '.codex/auth.json'), auth);
   await fs.writeFile(path.join(home, '.codex/config.toml'), 'model = "gpt-6.1-terra"\nmodel_reasoning_effort = "xhigh"\napproval_policy = "never"\n');
-  const { ensureCodexStableTransport } = await load('bot/ext/codex-transport.mjs');
+  const { ensureCodexStableTransport } = await load('bot/src/providers/codex-transport.mjs');
   await ensureCodexStableTransport(home);
   const config = await fs.readFile(path.join(home, '.codex/config.toml'), 'utf8');
   assert.match(config, /model_providers\.iia_http/);

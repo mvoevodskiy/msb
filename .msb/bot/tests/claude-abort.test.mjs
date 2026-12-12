@@ -27,12 +27,17 @@ async function runFixture(t, scenario) {
   return JSON.parse(stdout);
 }
 
-test('abort escalates INT → 3s group TERM → 5s group KILL, even after leader exit', async (t) => {
+test('abort escalates INT → 3s group TERM → 5s group KILL, even after the runner exits', async (t) => {
   const value = await runFixture(t, 'group');
   assert.equal(value.result.aborted, true);
-  assert.equal(value.result.exitCode, 0, 'leader cooperatively exits on TERM');
+  assert.equal(value.result.exitCode, null);
+  assert.equal(value.result.signal, 'SIGINT', 'the detached Node runner exits on the first group signal');
+  assert.notEqual(value.runnerPid, value.nativePid);
+  const native = value.records.filter(record => record.pid === value.nativePid);
+  assert.deepEqual(native.filter(record => record.signal).map(record => record.signal), ['SIGINT', 'SIGTERM']);
+  assert.equal(native.find(record => record.exitCode !== undefined)?.exitCode, 0, 'the native CLI exits cooperatively on TERM');
   assert.deepEqual(value.calls.map(({ signal }) => signal), ['SIGINT', 'SIGTERM', 'SIGKILL']);
-  assert.ok(value.calls.every(({ pid }) => pid === -value.leaderPid), 'all signals address the detached group');
+  assert.ok(value.calls.every(({ pid }) => pid === -value.runnerPid), 'all signals address the detached group');
   assert.ok(value.calls[1].at - value.calls[0].at >= 2900);
   assert.ok(value.calls[2].at - value.calls[1].at >= 4900);
   assert.ok(value.elapsedMs >= 7900 && value.elapsedMs < 14000, `closed after ${value.elapsedMs}ms`);

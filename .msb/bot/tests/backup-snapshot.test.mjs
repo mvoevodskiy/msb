@@ -99,6 +99,27 @@ test('three kinds stay in separate directories', async () => {
   } finally { await fx.remove(); }
 });
 
+test('project backup restores dependency lockfiles and skips transient Git locks', async t => {
+  const fx = await fixture();
+  t.after(() => fx.remove());
+  const project = path.join(fx.home, 'projects', 'demo');
+  const dependencyLock = path.join(project, 'Cargo.lock');
+  const gitLock = path.join(project, '.git', 'index.lock');
+  const runtimeLock = path.join(project, 'runtime.lock');
+  await fs.mkdir(path.dirname(gitLock), { recursive: true });
+  await fs.writeFile(dependencyLock, 'version = 4');
+  await fs.writeFile(gitLock, 'in progress');
+  await fs.writeFile(runtimeLock, 'pid=42');
+  await runBackup({ kind: 'projects', env: fx.env });
+  await fs.unlink(dependencyLock);
+  await fs.unlink(gitLock);
+  await fs.unlink(runtimeLock);
+  await restoreLatest({ kind: 'projects', env: fx.env });
+  assert.equal(await fs.readFile(dependencyLock, 'utf8'), 'version = 4');
+  await assert.rejects(fs.access(gitLock), { code: 'ENOENT' });
+  await assert.rejects(fs.access(runtimeLock), { code: 'ENOENT' });
+});
+
 test('restore touches only the requested kind', async () => {
   const fx = await fixture();
   try {
@@ -160,7 +181,7 @@ test('chosen copy restores from local disk and from Yandex', async () => {
       if (address.includes('/resources/download')) return { ok: true, status: 200, json: async () => ({ href: 'https://download.example/file' }) };
       if (address === 'https://download.example/file') return new Response(bytes);
       if (address.includes('/resources?')) {
-        return { ok: true, status: 200, json: async () => ({ _embedded: { items: [{ name: '2026-11-25T070000Z.tar.gz' }] } }) };
+        return { ok: true, status: 200, json: async () => ({ _embedded: { items: [{ type: 'file', name: '2026-11-25T070000Z.tar.gz' }] } }) };
       }
       return { ok: false, status: 500, json: async () => ({}) };
     };
@@ -172,4 +193,25 @@ test('chosen copy restores from local disk and from Yandex', async () => {
     assert.equal(await fs.readFile(soul, 'utf8'), 'soul-v1\n');
     assert.equal(await fs.readFile(path.join(fx.home, 'projects', 'demo', 'readme.txt'), 'utf8'), 'project-v1\n');
   } finally { await fx.remove(); }
+});
+
+test('restore recreates missing roots at the configured physical workspace and its sibling', async t => {
+  const fx = await fixture();
+  t.after(() => fx.remove());
+  const aliasDir = path.join(fx.home, 'aliases');
+  const alias = path.join(aliasDir, 'workspace');
+  await fs.mkdir(aliasDir);
+  await fs.symlink('../workspace', alias);
+  const env = { ...fx.env, MSB_WORKSPACE_DIR: alias };
+  for (const kind of ['projects', 'workspace']) await runBackup({ kind, env });
+
+  const projects = path.join(fx.home, 'projects');
+  await fs.rename(projects, projects + '.previous');
+  await fs.rename(fx.workspace, fx.workspace + '.previous');
+  await restoreLatest({ kind: 'projects', env });
+  assert.equal(await fs.readFile(path.join(projects, 'demo', 'readme.txt'), 'utf8'), 'project-v1\n');
+  await assert.rejects(fs.access(path.join(aliasDir, 'projects')), { code: 'ENOENT' });
+  await restoreLatest({ kind: 'workspace', env });
+  assert.equal(await fs.readFile(path.join(fx.workspace, 'SOUL.md'), 'utf8'), 'soul-v1\n');
+  assert.equal(await fs.readlink(alias), '../workspace');
 });

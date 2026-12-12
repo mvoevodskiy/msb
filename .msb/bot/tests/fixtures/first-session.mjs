@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import { syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -24,8 +25,9 @@ await fs.writeFile(file, JSON.stringify({ engine: 'cc', authMode: 'subscription'
   ...(provider === 'codex' ? { extAuthBypass: 'codex' } : {}),
   sessionEpoch: 0, ...(scenario.endsWith('-existing') ? { ccSessionId: ids[provider] } : {}), parkedCcSessions: { [other]: ids[other] }, fixtureUnrelated: 'preserved' }));
 const children = [];
-cp.spawn = (command, args, options) => {
-  if (command !== 'claude' || options.env.HOME !== home) throw Error('Unexpected CLI');
+cp.spawn = (command, argv, options) => {
+  if (!isTurnRunner(command, argv) || options.env.HOME !== home) throw Error('Unexpected CLI');
+  const args = argv.slice(1);
   const child = new EventEmitter();
   child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();
   child.kill = () => true;

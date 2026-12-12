@@ -9,6 +9,7 @@ import { normalizeRoutingSettings } from '../src/projects/routing-schema.mjs';
 import { loadProjectRouting } from '../src/projects/routing-load.mjs';
 import { resolveTaskMode, normalizeModeToken } from '../src/projects/routing-resolve.mjs';
 import { validateRoute } from '../src/projects/routing-validate.mjs';
+import { admitProjectRouting } from '../src/projects/routing.mjs';
 import { prepareProjectRouting, setForcedRoutingMode, applyRoutingModeState } from '../src/projects/routing-prepare.mjs';
 import { applyProjectSelection } from '../src/projects/selection.mjs';
 import { ROUTING_MODES } from '../src/projects/routing-modes.mjs';
@@ -210,4 +211,26 @@ test('routing enabled flag: false keeps file but prepare is inactive', async t =
   assert.equal(prepared.active, false);
   assert.equal(prepared.disabled, true);
   assert.equal(prepared.prompt, '#make feature');
+});
+
+test('routing only reads available providers after a project selects a route', async t => {
+  const f = await projectTree(t);
+  let calls = 0;
+  const bot = { [Symbol.for('msb.routingProviders')]: async () => {
+    calls++;
+    throw new Error('fixture credential read failed');
+  } };
+  const input = { bot, state: { activeProject: 'alpha' }, env: f.env, text: '#make feature' };
+  const missing = await admitProjectRouting(input);
+  assert.equal(missing.ok, true);
+  assert.equal(missing.prompt, input.text);
+  await saveProjectRouting(f.project, defaultRoutingDraft(['claude', 'codex']));
+  await setProjectRoutingEnabled(f.project, false);
+  assert.equal((await admitProjectRouting(input)).ok, true);
+  assert.equal(calls, 0);
+  await setProjectRoutingEnabled(f.project, true);
+  const active = await admitProjectRouting(input);
+  assert.equal(active.ok, false);
+  assert.equal(active.error, 'fixture credential read failed');
+  assert.equal(calls, 1);
 });

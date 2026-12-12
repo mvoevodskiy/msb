@@ -4,6 +4,7 @@
  * 36705–36734 and 55998–56011. No native account or network.
  */
 import test from 'node:test';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -65,8 +66,9 @@ async function cliFixture(t, { provider = 'claude', observed = provider, events 
     '})();',
     '',
   ].join('\n');
-  await fs.writeFile(path.join(bin, 'claude'), source, { mode: 0o700 });
-  process.env.PATH = bin + path.delimiter + process.env.PATH;
+  const peer = path.join(bin, 'runner.cjs');
+  await fs.writeFile(peer, source, { mode: 0o700 });
+  replaceTurnRunner(t, peer);
   process.env.CLAUDE_CODE_OAUTH_TOKEN = 'owned-quota-fixture';
   process.env.AUTONOMY_ENABLED = '1';
   for (const key of ['MSB_SESSION_DIR', 'IIA_SESSION_DIR', 'AUTONOMY_DIR', 'AUTONOMY_DAILY_CAP_USD',

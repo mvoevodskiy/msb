@@ -88,7 +88,11 @@ export async function handleJobs(req, res, url, ctx) {
       sendJson(res, 401, { error: 'unauthorized' });
       return true;
     }
-    sendJson(res, 200, { notices: await readNotices(ctx.config.dataDir) });
+    const result = { notices: await readNotices(ctx.config.dataDir) };
+    if (url.searchParams.get('subscriptions') === '1' && serviceActor(ctx, req)) {
+      result.subscriptions = await jobs.listSubscriptions();
+    }
+    sendJson(res, 200, result);
     return true;
   }
 

@@ -5,7 +5,7 @@
   const cookie = document.querySelector('#cookie');
   cookie.querySelector('button').onclick = () => {
     cookie.hidden = true;
-    localStorage.setItem('aide-cookie','1');
+    try { localStorage.setItem('aide-cookie','1'); } catch { /* Dismissed for this page. */ }
   };
   try { cookie.hidden = localStorage.getItem('aide-cookie') === '1'; } catch { cookie.hidden = false; }
   const menu = document.querySelector('.language-picker');
@@ -21,8 +21,9 @@
   const params = new URLSearchParams(location.search);
   const sync = document.querySelector('#pay-sync');
   if (sync && !preview && !params.has('plan')) {
-    const saved = JSON.parse(sessionStorage.getItem('aide-checkout') || 'null');
-    if (saved && (!params.has('id') || saved.id === params.get('id'))) {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem('aide-checkout')); } catch { /* Use the bank return URL. */ }
+    if (saved?.plan && saved.lang && saved.currency && (!params.has('id') || saved.id === params.get('id'))) {
       for (const key of ['plan','lang','currency']) if (!params.has(key)) params.set(key,saved[key]);
       location.replace(location.pathname + '?' + params);
       return;
@@ -67,8 +68,10 @@
             : {kind:'appeal',note:[data.get('topic'),data.get('note')].filter(Boolean).join('\n')})
         });
         if (payment) {
-          sessionStorage.setItem('aide-checkout',JSON.stringify({plan,lang:locale,currency,id:result.installationId}));
-          sessionStorage.setItem('aide-order',result.installationId);
+          try {
+            sessionStorage.setItem('aide-checkout',JSON.stringify({plan,lang:locale,currency,id:result.installationId}));
+            sessionStorage.setItem('aide-order',result.installationId);
+          } catch { /* The CRM order exists. Its payment URL is sufficient to continue. */ }
           bindBot(result.installationId);
           if (result.paymentUrl) { location.assign(result.paymentUrl); return; }
         } else form.reset();
@@ -79,7 +82,10 @@
     if (submit && !preview) submit.disabled = false;
   }
   if (sync && !preview && currency === 'RUB') {
-    const id = params.get('id') || sessionStorage.getItem('aide-order');
+    let id = params.get('id');
+    if (!id) {
+      try { id = sessionStorage.getItem('aide-order'); } catch { /* No cached order. */ }
+    }
     if (!id) { sync.textContent = t.missing; return; }
     bindBot(id);
     post('/api/orders/' + encodeURIComponent(id) + '/sync').then(({status}) => {

@@ -93,8 +93,15 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       const paymentRequests = db.prepare('SELECT id, name, body, actor, created_at AS createdAt FROM portal_payment_requests ORDER BY id DESC LIMIT 50').all();
       let installerError = '';
       let notices = [];
+      let subscriptions = null;
       if (portal) {
-        try { notices = (await portal.notices()).notices || []; } catch { notices = []; }
+        try {
+          const result = await portal.notices();
+          notices = result.notices || [];
+          if (Array.isArray(result.subscriptions)) {
+            subscriptions = new Map(result.subscriptions.map(sub => [sub.installation_id, sub]));
+          }
+        } catch { /* Карточки доступны и без журнала Портала. */ }
       }
       if (portal) {
         try {
@@ -116,10 +123,30 @@ export function createPortalDesk({ db, config, fetchImpl }) {
           periodEnd: item.period_end || '',
         }));
         const changed = [...row.notices].reverse().find((item) => item.kind === 'subscription' && item.tariffId);
-        if (changed && row.customerId) {
-          row.tariffId = changed.tariffId;
-          row.periodEnd = changed.periodEnd;
-          db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=? WHERE id=?').run(changed.tariffId, changed.periodEnd, row.id);
+        if (!changed || !row.customerId) continue;
+        let sub;
+        if (subscriptions) {
+          sub = subscriptions.get(row.id);
+        } else {
+          // Старый Портал возвращает только журнал. Сверяем расхождения по месту.
+          if (changed.tariffId === row.tariffId && changed.periodEnd === row.periodEnd) continue;
+          try { sub = await portal.subscription(row.id); } catch { continue; }
+        }
+        if (!sub?.tariff_id) continue;
+        const periodEnd = sub.period_end || '';
+        const status = row.status === 'refunded' ? 'active' : row.status;
+        if (row.tariffId === sub.tariff_id && row.periodEnd === periodEnd && row.status === status) continue;
+        // Сверка оплаты могла обновить карточку, пока список ожидал ответа Портала.
+        const saved = db.prepare(`UPDATE portal_installations SET tariff_id=?, period_end=?, status=?
+          WHERE id=? AND tariff_id=? AND period_end=? AND status=?`).run(
+          sub.tariff_id, periodEnd, status, row.id, row.tariffId, row.periodEnd, row.status,
+        );
+        if (saved.changes) {
+          row.tariffId = sub.tariff_id;
+          row.periodEnd = periodEnd;
+          row.status = status;
+        } else {
+          Object.assign(row, db.prepare('SELECT tariff_id AS tariffId, period_end AS periodEnd, status FROM portal_installations WHERE id=?').get(row.id));
         }
       }
       return { customers, installations, journal: journalRows, paymentRequests, installerError };
@@ -230,8 +257,9 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       try { result = await portal.syncPayment({ installation_id: id }); }
       catch (err) { fail(err); }
       const sub = await portal.subscription(id);
+      const inactiveStatus = result.status === 'refunded' ? 'refunded' : 'queued';
       db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=?, status=? WHERE id=?').run(
-        sub?.tariff_id || '', sub?.period_end || '', sub?.tariff_id ? 'active' : 'queued', id,
+        sub?.tariff_id || '', sub?.period_end || '', sub?.tariff_id ? 'active' : inactiveStatus, id,
       );
       journal(id, 'tbank_sync', '', body.actor);
       return { status: result.status || 'none', tariffId: sub?.tariff_id || '' };
@@ -350,6 +378,12 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         throw apiError(400, 'CONSENT_REQUIRED', 'Нужны оферта и политика.');
       }
       if (kind === 'payment' && !TARIFFS.has(tariffId)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
+      const submittedNote = String(body.note || '').trim();
+      // The public site's entire JSON request is limited to 8000 bytes.
+      if (kind === 'appeal' && Buffer.byteLength(submittedNote, 'utf8') > 8000) {
+        throw apiError(400, 'NOTE_TOO_LONG', 'Слишком длинный текст обращения.');
+      }
+      const note = kind === 'appeal' ? submittedNote : submittedNote.slice(0, 500);
       const customer = db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(name, now());
       const installationId = `site_${randomBytes(8).toString('hex')}`;
       const status = kind === 'payment' ? 'awaiting_payment' : 'lead';
@@ -357,7 +391,6 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         (id, customer_id, tariff_id, period_end, status, created_at) VALUES (?, ?, ?, '', ?, ?)`).run(
         installationId, Number(customer.lastInsertRowid), kind === 'payment' ? tariffId : '', status, now(),
       );
-      const note = String(body.note || '').trim().slice(0, 500);
       const requestBody = [
         kind === 'business' ? 'Заявка с сайта, для бизнеса' : kind === 'appeal' ? 'Обращение: возврат или отмена подписки' : `Заявка на оплату тарифа ${tariffId}`,
         kind === 'payment'
@@ -406,6 +439,13 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       let result;
       try { result = await portal.syncPayment({ installation_id: id }); }
       catch (err) { fail(err); }
+      if (result.status === 'refunded') {
+        const sub = result.subscription;
+        db.prepare('UPDATE portal_installations SET status=?, tariff_id=?, period_end=? WHERE id=?').run(
+          sub?.tariff_id ? 'active' : 'refunded', sub?.tariff_id || row.tariff_id, sub?.period_end || '', id,
+        );
+        return { installationId: id, status: 'refunded', automation: false };
+      }
       const confirmed = result.status === 'confirmed' || Boolean(result.subscription?.tariff_id);
       if (confirmed) {
         const tariff = result.subscription?.tariff_id || row.tariff_id;
@@ -414,10 +454,9 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         journal(id, 'payment_confirmed', '', 'site');
         return { installationId: id, status: 'paid', automation: true };
       }
-      if (result.status === 'failed' || result.status === 'refunded') {
-        const next = result.status === 'refunded' ? 'refunded' : 'payment_failed';
-        db.prepare('UPDATE portal_installations SET status=? WHERE id=?').run(next, id);
-        return { installationId: id, status: next, automation: false };
+      if (result.status === 'failed') {
+        db.prepare("UPDATE portal_installations SET status='payment_failed' WHERE id=?").run(id);
+        return { installationId: id, status: 'payment_failed', automation: false };
       }
       return { installationId: id, status: row.status, automation: false };
     },

@@ -1,5 +1,6 @@
 // Actual bot ingress/FIFO → runAgentTurn/runClaudeTurn → final card → callback → resume.
 import fs from 'node:fs/promises';
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -12,8 +13,9 @@ const calls = [], cleanups = [];
 const sessionId = provider === 'claude' ? 'claude-plan-fixture' : 'ext:codex:0199a213-81c0-7800-8aa1-bbab2a035a53';
 for (const key of Object.keys(process.env)) delete process.env[key];
 Object.assign(process.env, { PATH: path.dirname(process.execPath), TMPDIR: os.tmpdir() });
-cp.spawn = (command, args, options) => {
-  if (command !== 'claude' || !options.env.HOME?.includes('msb-menu-')) throw Error('Unexpected process');
+cp.spawn = (command, argv, options) => {
+  if (!isTurnRunner(command, argv) || !options.env.HOME?.includes('msb-menu-')) throw Error('Unexpected process');
+  const args = argv.slice(1);
   const child = new EventEmitter();
   child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.kill = () => true;
   const call = { args, provider: options.env.MSB_TURN_PROVIDER, prompt: '' }; calls.push(call);

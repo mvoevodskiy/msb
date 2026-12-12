@@ -6,6 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { isTurnRunner } from './helpers/turn-runner-fixture.mjs';
 import { fileURLToPath } from 'node:url';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { loadState, saveState } from '../src/state.mjs';
@@ -892,9 +895,13 @@ test('a known pre-launch failure restores prepared state and tells the owner not
 
 test('a missing actual launcher leaves the request prepared instead of claiming it ran', async t => {
   const f=await fixture(t,runAgentTurn);
-  // Debian can have a real Claude CLI in /usr/bin. Point to a nonexistent
-  // fixture directory so this test proves pre-spawn ENOENT on every host.
-  process.env.PATH=path.join(f.home,'missing-bin');
+  const spawn = childProcess.spawn;
+  const launcher = t.mock.method(childProcess, 'spawn', (command, args, options) => {
+    assert.ok(isTurnRunner(command, args));
+    return spawn(path.join(f.home, 'missing-launcher'), args, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { launcher.mock.restore(); syncBuiltinESMExports(); });
   const {state}=await loadState();
   await saveState({...state,ccSessionId:undefined,sessionEpoch:0});
   await fs.writeFile(path.join(f.workspace,'.iia-bootstrapped'),'done');

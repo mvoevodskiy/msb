@@ -14,7 +14,7 @@ async function clearAuth() {
 
 const buttons = options => options.reply_markup.inline_keyboard.flat();
 
-test('first start offers distinct Claude and Codex instructions for the installed overlay', async t => {
+test('first start offers distinct Claude and Codex instructions for the bundled providers', async t => {
   const f = await fixture(t);
   await clearAuth();
   await f.message('/start');
@@ -64,17 +64,24 @@ test('opening the Codex guide cancels a pending Claude token form', async t => {
   assert.equal((await readEnvMap()).map.has('CLAUDE_CODE_OAUTH_TOKEN'), false);
 });
 
-test('plain core and Claude-only mode do not offer unavailable Codex setup', async t => {
-  for (const mode of ['plain', 'claude-only']) {
-    await t.test(mode, async t => {
-      const f = await fixture(t, undefined, { overlay: mode !== 'plain' });
-      await clearAuth();
-      if (mode === 'claude-only') process.env.JARVIS_CC_ONLY = '1';
-      await f.message('/start');
-      assert.doesNotMatch(f.messages.at(-1), /Codex/);
-      assert.equal(buttons(f.messageOptions.at(-1)).some(b => b.callback_data === 'setup:help:codex'), false);
-      await f.callback('setup:help:codex');
-      assert.doesNotMatch(f.edits.at(-1), /Codex/);
-    });
-  }
+test('a fresh bundled install offers the Codex guide before any provider is selected', async t => {
+  const f = await fixture(t);
+  await clearAuth();
+  await fs.unlink(f.storeFile);
+  await f.message('/start');
+  assert.ok(buttons(f.messageOptions.at(-1)).some(b => b.callback_data === 'setup:help:codex'));
+  await f.callback('setup:help:codex');
+  assert.match(f.edits.at(-1), /Codex[\s\S]*ChatGPT/);
+  await assert.rejects(fs.stat(f.storeFile), { code: 'ENOENT' });
+});
+
+test('Claude-only mode hides Codex setup and handles its saved callback without opening the guide', async t => {
+  const f = await fixture(t);
+  await clearAuth();
+  process.env.JARVIS_CC_ONLY = '1';
+  await f.message('/start');
+  assert.doesNotMatch(f.messages.at(-1), /Codex/);
+  assert.equal(buttons(f.messageOptions.at(-1)).some(b => b.callback_data === 'setup:help:codex'), false);
+  await f.callback('setup:help:codex');
+  assert.doesNotMatch(f.edits.at(-1), /Codex/);
 });

@@ -24,13 +24,12 @@ export async function handleDigestRoute({ data, bot, cfg, show }) {
   };
   if (!pkg.destThreadId && !pkg.create) return show({ text: 'Не вижу, куда перенести.' });
   if (item.sourceBot === botId()) {
-    try {
-      if (await deliverHere(pkg, bot.api, cfg.adminId)) {
-        return show({ text: 'Перенес контекст в тему. Исходная сессия не изменялась.' });
-      }
-    } catch { /* пакет остаётся во входящих и доедет следующим тиком */ }
+    if (await deliverHere(pkg, bot.api, cfg.adminId)) {
+      return show({ text: 'Перенес контекст в тему. Исходная сессия не изменялась.' });
+    }
+  } else {
+    await enqueueHandoff(item.sourceBot, pkg);
   }
-  await enqueueHandoff(item.sourceBot, pkg);
   return show({
     text: `Контекст передан боту ${item.sourceBot}. Он положит его в тему до первого рабочего хода. Пока пакет не принят, обсуждение там не начинается.`,
   });

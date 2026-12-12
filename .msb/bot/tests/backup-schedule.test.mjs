@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { deleteGdriveCopy, listGdriveCopies } from '../src/backup/destinations/gdrive.mjs';
+import { deleteYandexCopy } from '../src/backup/destinations/yandex.mjs';
 import { writeConfig } from '../src/backup/store.mjs';
 import { backupDue, pruneRemoteCopies, runDueBackups, stampsToDrop } from '../src/backup/schedule.mjs';
 
@@ -33,6 +35,9 @@ test('only our old cloud archives are deleted, down to the portal number', async
     if (href.includes('/v1/service/delivery')) {
       return { ok: true, status: 200, json: async () => ({ limits: { backups: { min: 3, max: 3, every_days: 5 } } }) };
     }
+    if (new URL(href).searchParams.get('fields') === 'type') {
+      return { ok: true, status: 200, json: async () => ({ type: 'file' }) };
+    }
     if (options.method === 'DELETE') {
       deleted.push(href);
       return { ok: true, status: 204, json: async () => ({}) };
@@ -43,11 +48,12 @@ test('only our old cloud archives are deleted, down to the portal number', async
       json: async () => ({
         _embedded: {
           items: [
-            { name: '2026-11-01T000000Z.tar.gz' },
-            { name: '2026-11-02T000000Z.tar.gz' },
-            { name: '2026-11-03T000000Z.tar.gz' },
-            { name: '2026-11-04T000000Z.tar.gz' },
-            { name: 'notes.txt' },
+            { type: 'file', name: '2026-11-01T000000Z.tar.gz' },
+            { type: 'file', name: '2026-11-02T000000Z.tar.gz' },
+            { type: 'file', name: '2026-11-03T000000Z.tar.gz' },
+            { type: 'file', name: '2026-11-04T000000Z.tar.gz' },
+            { type: 'dir', name: '2026-10-31T000000Z.tar.gz' },
+            { type: 'file', name: 'notes.txt' },
           ],
         },
       }),
@@ -106,4 +112,37 @@ test('a connected cloud runs a copy when the portal interval has passed', async 
   assert.deepEqual(due.ran, ['projects', 'workspace', 'bot']);
   const quiet = { ...env, MSB_UPDATES_URL: '', MSB_UPDATES_TOKEN: '' };
   assert.deepEqual((await runDueBackups({ env: quiet, fetch: async () => { throw new Error('called'); }, run: async () => { throw new Error('ran'); } })).ran, []);
+});
+
+test('cloud removal skips a directory found under an archive name', async () => {
+  const stamp = '2026-11-01T000000Z';
+  const next = '2026-11-02T000000Z';
+  const kind = 'projects';
+  const folder = 'application/vnd.google-apps.folder';
+  const deleted = [];
+  const fetch = async (url, options = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    if (options.method === 'DELETE') {
+      deleted.push(pathname);
+      return new Response(null, { status: 204 });
+    }
+    if (pathname === '/token') return Response.json({ access_token: 'fixture' });
+    if (pathname.endsWith('/resources')) return Response.json({ type: 'dir' });
+    const q = searchParams.get('q');
+    if (q.includes("name = 'MSB-backups'")) return Response.json({ files: [{ id: 'root' }] });
+    if (q.includes("name = 'projects'")) return Response.json({ files: [{ id: 'projects' }] });
+    let rows = [
+      { id: 'dir', name: stamp + '.tar.gz', mimeType: folder },
+      { id: 'archive', name: next + '.tar.gz', mimeType: 'application/gzip' },
+    ];
+    if (q.includes("mimeType != '" + folder + "'")) rows = rows.filter(row => row.mimeType !== folder);
+    if (q.includes('name =')) rows = rows.filter(row => q.includes("name = '" + row.name + "'"));
+    return Response.json({ files: rows });
+  };
+  const creds = { clientId: 'id', clientSecret: 'secret', refreshToken: 'fixture' };
+  assert.deepEqual(await listGdriveCopies({ creds, kind, fetch }), [{ storage: 'gdrive', kind, stamp: next }]);
+  assert.equal(await deleteGdriveCopy({ creds, kind, stamp, fetch }), false);
+  assert.equal(await deleteYandexCopy({ token: 'fixture', kind, stamp, fetch }), false);
+  assert.equal(await deleteGdriveCopy({ creds, kind, stamp: next, fetch }), true);
+  assert.deepEqual(deleted, ['/drive/v3/files/archive']);
 });

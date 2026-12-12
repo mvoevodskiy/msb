@@ -90,7 +90,7 @@ export async function handlePayments(req, res, url, ctx) {
         recurrent,
         successUrl: String(body.success_url || ''),
         failUrl: String(body.fail_url || ''),
-        notificationUrl: ctx.config.baseUrl ? `${ctx.config.baseUrl}/v1/payments/tbank/notify` : '',
+        notificationUrl: ctx.config.publicBaseUrl ? `${ctx.config.publicBaseUrl}/v1/payments/tbank/notify` : '',
       });
       await ledger.add({
         order_id: orderId,
@@ -116,11 +116,15 @@ export async function handlePayments(req, res, url, ctx) {
     if (req.method === 'POST' && pathname === '/v1/payments/tbank/sync') {
       const body = await readJsonBody(req);
       const rows = await ledger.forInstallation(String(body.installation_id || ''));
-      let last = null;
+      let status = 'none';
       for (const row of rows) {
-        if (!row.payment_id || row.status === 'refunded') continue;
+        if (row.status === 'refunded') {
+          status = row.status;
+          continue;
+        }
+        if (!row.payment_id) continue;
         const state = await bank.state(row.payment_id);
-        last = await applyBankStatus({
+        const applied = await applyBankStatus({
           jobs: ctx.jobs,
           ledger,
           charges: ctx.charges,
@@ -128,9 +132,10 @@ export async function handlePayments(req, res, url, ctx) {
           clients: ctx.clients,
           notice: { OrderId: row.order_id, PaymentId: row.payment_id, Status: state.status, RebillId: state.rebillId },
         });
+        status = applied.status || 'none';
       }
       const sub = await ctx.jobs.subscription(String(body.installation_id || ''));
-      sendJson(res, 200, { status: last?.status || 'none', subscription: sub });
+      sendJson(res, 200, { status, subscription: sub });
       return true;
     }
 
@@ -163,6 +168,7 @@ export async function handlePayments(req, res, url, ctx) {
       const applied = await applyBankStatus({
         jobs: ctx.jobs,
         ledger,
+        grants: ctx.grants,
         notice: {
           OrderId: row.order_id,
           PaymentId: row.payment_id,

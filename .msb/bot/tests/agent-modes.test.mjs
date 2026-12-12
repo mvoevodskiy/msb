@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { fixture } from './helpers/menu-fixture.mjs';
 import { saveState, loadState } from '../src/state.mjs';
+import { setActive } from '../src/providers/store.mjs';
 import { agentOptionsReport } from './helpers/agent-options.mjs';
 const options = (...args) => agentOptionsReport(...args).calls[0];
 const flag = (call, name) => call.args[call.args.indexOf(name) + 1];
 
 test('Claude mode screen restores the three old visible choices and current selection', async t => {
-  const f = await fixture(t, undefined, { overlay: false });
+  const f = await fixture(t);
+  await setActive('claude');
   await saveState({ engine: 'cc', permissionMode: 'plan', ccSessionId: 'claude-fixture' });
   await f.callback('settings:permmode');
   assert.deepEqual(f.editOptions.at(-1).reply_markup.inline_keyboard.flat().map(b => [b.text, b.callback_data]), [
@@ -20,7 +22,8 @@ test('Claude mode screen restores the three old visible choices and current sele
 });
 
 test('unknown core mode normalizes to old auto fallback and keeps explicit reset semantics', async t => {
-  const f = await fixture(t, undefined, { overlay: false });
+  const f = await fixture(t);
+  await setActive('claude');
   const state = { engine: 'cc', permissionMode: 'control', ccSessionId: 'claude-fixture', fixture: true };
   await saveState(state);
   await f.callback('settings:permmode:set:unknown-fixture');
@@ -43,13 +46,19 @@ test('auto/smart retain ordinary prompt; Codex saved mode never activates a Clau
   }
 });
 
-test('overlay keeps unknown-mode auto fallback without resetting Codex native conversation or effort', async t => {
+test('current and saved mode callbacks preserve the active Codex conversation and effort', async t => {
   const f = await fixture(t);
   const before = (await loadState()).state, store = await fs.readFile(f.storeFile, 'utf8');
-  await f.callback('ext:permmode:set:unknown-fixture');
-  assert.equal((await loadState()).state.permissionMode, 'auto');
-  assert.equal((await loadState()).state.ccSessionId, before.ccSessionId);
-  assert.equal(await fs.readFile(f.storeFile, 'utf8'), store);
+  for (const [callback, expected] of [
+    ['ext:permmode:set:plan', 'plan'], ['settings:permmode:set:control', 'control'],
+    ['ext:permmode:set:unknown-fixture', 'auto'],
+  ]) {
+    await f.callback(callback);
+    const state = (await loadState()).state;
+    assert.equal(state.permissionMode, expected);
+    assert.equal(state.ccSessionId, before.ccSessionId);
+    assert.equal(await fs.readFile(f.storeFile, 'utf8'), store);
+  }
 });
 
 

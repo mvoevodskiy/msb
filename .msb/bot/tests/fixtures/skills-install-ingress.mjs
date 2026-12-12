@@ -1,4 +1,5 @@
 /** Actual bot -> agent runner -> native protocol double -> writer -> response/journal. No auth/network. */
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import fs from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import cp from 'node:child_process';import {syncBuiltinESMExports} from 'node:module';import {EventEmitter} from 'node:events';import {PassThrough} from 'node:stream';
 import readCliPrompt from '../helpers/read-cli-prompt.cjs';
 const provider=process.argv[2],tmp=os.tmpdir();
@@ -6,8 +7,9 @@ for(const key of Object.keys(process.env))delete process.env[key];
 Object.assign(process.env,{PATH:path.dirname(process.execPath),TMPDIR:tmp});
 globalThis.fetch=()=>{throw Error('External network forbidden');};
 let f;const calls=[],cleanup=[],answer='fixture-start\n[INSTALL_SKILL]{"name":"fixture-skill","description":"When reviewing","body":"# Review\\nUse the checklist."}[/INSTALL_SKILL]\nfixture-end';
-cp.spawn=(command,args,options)=>{
- if(command!=='claude' || options.env.HOME!==f?.home)throw Error('Unexpected native process');
+cp.spawn=(command,argv,options)=>{
+ if(!isTurnRunner(command,argv) || options.env.HOME!==f?.home)throw Error('Unexpected native process');
+ const args=argv.slice(1);
  const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();child.kill=()=>true;
  const call={provider:options.env.MSB_TURN_PROVIDER,cwd:options.cwd,args,prompt:''};calls.push(call);
  readCliPrompt(child.stdin,args).then(prompt=>{

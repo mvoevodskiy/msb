@@ -3,6 +3,7 @@
 // Проверка: tests/tbank.test.mjs.
 
 import { addDays } from '../jobs/term.mjs';
+import { revokeRefundedGrant } from './access.mjs';
 
 const PAID = new Set(['CONFIRMED']);
 const FAILED = new Set(['REJECTED', 'AUTH_FAIL', 'DEADLINE_EXPIRED']);
@@ -71,6 +72,7 @@ export async function applyBankStatus({ jobs, ledger, charges = null, grants = n
         source: 'auto',
       } : null;
       if (grant) {
+        grant.payment_order_id = row.order_id;
         grant.paid = true;
         grant.pay = true;
         grant.tariff_id = row.tariff_id;
@@ -114,5 +116,8 @@ export async function applyBankStatus({ jobs, ledger, charges = null, grants = n
     if (row.amount) row.refunded = Number(row.amount);
   }
   await ledger.save(row);
+  if (row.defer && row.status === 'refunded' && grants) {
+    await revokeRefundedGrant(grants, ledger, await grants.get(row.installation_id));
+  }
   return { applied: true, status: row.status, installationId: row.installation_id };
 }

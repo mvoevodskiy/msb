@@ -225,6 +225,24 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'verification on Linux'):
             deploy.verify_checks(stage, release)
 
+    def test_provider_verification_is_required_and_accepted_by_deployment(self):
+        import deploy
+        stage = self.export()
+        release, _ = validate_release(stage)
+        suites = ['core', 'providers', 'reference', 'syntax', 'dependencies', 'profile-smoke', 'test-snapshot', 'release-tools']
+        report = {'source_commit': release['source_commit'], 'release_sha256': digest(stage / 'release.json'),
+                  'passed': True, 'environment': {'platform': 'linux'},
+                  'checks': [{'suite': name, 'exit_code': 0} for name in suites]}
+        results = stage / 'checks/results'
+        results.mkdir()
+        checked = results / 'verification.json'
+        checked.write_text(json.dumps(report))
+        self.assertEqual(deploy.verify_checks(stage, release), report)
+        report['checks'] = [row for row in report['checks'] if row['suite'] != 'providers']
+        checked.write_text(json.dumps(report))
+        with self.assertRaisesRegex(RuntimeError, 'verification has not passed'):
+            deploy.verify_checks(stage, release)
+
     def test_rollback_checks_backups_in_both_release_roots(self):
         import deploy
         from unittest.mock import patch

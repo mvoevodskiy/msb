@@ -78,7 +78,7 @@ test('pages come from the yaml and the cookie notice links the drafts', async ()
   await closed;
 });
 
-test('an order is posted to CRM and a card is refused', async () => {
+test('orders and appeals preserve contact text and refuse card fields before contacting CRM', async t => {
   const seen = [];
   const crm = http.createServer(async (req, res) => {
     const chunks = [];
@@ -94,23 +94,30 @@ test('an order is posted to CRM and a card is refused', async () => {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
-  const card = await fetch(base + '/api/orders', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ pan: '4111' }),
+  t.after(() => Promise.all([server, crm].map(s => new Promise(resolve => s.close(resolve)))));
+  const postOrder = body => fetch(base + '/api/orders', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   });
-  assert.equal(card.status, 400);
-  const created = await fetch(base + '/api/orders', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ kind: 'payment', tariffId: 'full', name: 'Анна', contact: 'a@b.c', offerAccepted: true, privacyAccepted: true, subscriptionAccepted: true }),
+  for (const fields of [{ pan: 'fixture' }, { details: [{ CardNumber: 'fixture' }] }, { details: { CVV: 'fixture' } }]) {
+    assert.equal((await postOrder(fields)).status, 400);
+  }
+  assert.equal(seen.length, 0);
+
+  const contact = 'stepan@example.test';
+  const created = await postOrder({
+    kind: 'payment', tariffId: 'full', name: 'Ricardo', contact,
+    offerAccepted: true, privacyAccepted: true, subscriptionAccepted: true,
   });
   assert.equal(created.status, 201);
   assert.equal(seen[0].path, '/api/site/orders');
   assert.equal(seen[0].auth, 'Bearer secret-token');
   assert.equal(seen[0].body.tariffId, 'full');
   assert.equal(seen[0].body.subscriptionAccepted, true);
-  server.close();
-  crm.close();
-  await Promise.all([once(server, 'close'), once(crm, 'close')]);
+  assert.equal(seen[0].body.contact, contact);
+  assert.equal(seen[0].body.name, 'Ricardo');
+  const appeal = { kind: 'appeal', name: 'Stepan', contact, note: 'Please discard my previous request.' };
+  assert.equal((await postOrder(appeal)).status, 201);
+  assert.deepEqual(seen[1].body, appeal);
 });
 
 test('the voice prefix is forwarded to the configured upstream', async () => {
@@ -176,6 +183,10 @@ test('alternative currencies need complete prices and hosted checkout links', ()
   for (const {id} of tariffs.plans) {
     eur[id] = {amount: 12.34, checkout_url: 'https://example.invalid/' + id};
   }
+  assert.throws(() => loadCopy('de', tariffs), /EUR.*reference_param/);
+  eur.reference_param = ' ';
+  assert.throws(() => loadCopy('de', tariffs), /EUR.*reference_param/);
+  eur.reference_param = 'order_ref';
   const page = renderHero(loadCopy('de', tariffs));
   assert.match(page, /data-currency="EUR"/);
   assert.match(page, /12,34\s€/);
@@ -260,11 +271,14 @@ test('hosted checkout creates a linked CRM request without starting a RUB paymen
       method:'POST',body:JSON.stringify({kind:'payment',currency,tariffId:'full',name:'Anna',contact,
         offerAccepted:true,privacyAccepted:true,amount:1})});
     assert.equal((await submit('')).status,400);
-    const result = await (await submit('test@example.invalid')).json();
+    const contact = 'stepan@example.test';
+    const response = await submit(contact);
+    assert.equal(response.status, 201);
+    const result = await response.json();
     assert.equal(result.paymentUrl,'https://example.invalid/pay?plan=full&ref=' + result.installationId);
     const row = db.prepare('SELECT name,body FROM portal_payment_requests WHERE id=?').get(result.requestId);
     assert.equal(row.name,'Anna');
-    for (const value of [result.installationId,'test@example.invalid','17 ' + currency,'full']) assert.ok(row.body.includes(value));
+    for (const value of [result.installationId,contact,'17 ' + currency,'full']) assert.ok(row.body.includes(value));
   }
   assert.deepEqual(requests,['/api/site/external-orders','/api/site/external-orders']);
   assert.equal(bankCalls,0);
