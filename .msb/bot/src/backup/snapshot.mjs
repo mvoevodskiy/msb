@@ -20,7 +20,14 @@ export function stampOf(date) {
   return `${date.toISOString().slice(0, 19).replace(/:/g, '')}Z`;
 }
 
-function skipName(name) {
+const DEPENDENCY_LOCKS = new Set([
+  'yarn.lock', 'bun.lock', 'deno.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Pipfile.lock', 'pdm.lock',
+  'Gemfile.lock', 'composer.lock', 'pubspec.lock', 'mix.lock', 'Podfile.lock', 'packages.lock.json',
+  'flake.lock', '.terraform.lock.hcl',
+]);
+
+function skipName(name, rel, kind) {
+  if (kind !== 'bot' && DEPENDENCY_LOCKS.has(name) && !rel.split('/').includes('.git')) return false;
   return name === 'node_modules' || name === '.work'
     || name.endsWith('.tmp') || name.endsWith('.lock') || name.includes('.lock.')
     || name.endsWith('-wal') || name.endsWith('-shm') || name.endsWith('-journal');
@@ -66,7 +73,7 @@ async function walk(dir, payload, rel, spec, manifest, excludeReal) {
   for (const ent of entries) {
     const childRel = rel ? `${rel}/${ent.name}` : ent.name;
     const abs = path.join(dir, ent.name);
-    if (skipName(ent.name) || (spec.skipCwd && cwdBind(childRel)) || ent.isSymbolicLink()) {
+    if (skipName(ent.name, childRel, manifest.kind) || (spec.skipCwd && cwdBind(childRel)) || ent.isSymbolicLink()) {
       manifest.skipped.push({ label: spec.label, rel: childRel, reason: ent.isSymbolicLink() ? 'symlink' : 'excluded' });
       continue;
     }

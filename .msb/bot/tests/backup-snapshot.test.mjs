@@ -99,6 +99,27 @@ test('three kinds stay in separate directories', async () => {
   } finally { await fx.remove(); }
 });
 
+test('project backup restores dependency lockfiles and skips transient Git locks', async t => {
+  const fx = await fixture();
+  t.after(() => fx.remove());
+  const project = path.join(fx.home, 'projects', 'demo');
+  const dependencyLock = path.join(project, 'Cargo.lock');
+  const gitLock = path.join(project, '.git', 'index.lock');
+  const runtimeLock = path.join(project, 'runtime.lock');
+  await fs.mkdir(path.dirname(gitLock), { recursive: true });
+  await fs.writeFile(dependencyLock, 'version = 4');
+  await fs.writeFile(gitLock, 'in progress');
+  await fs.writeFile(runtimeLock, 'pid=42');
+  await runBackup({ kind: 'projects', env: fx.env });
+  await fs.unlink(dependencyLock);
+  await fs.unlink(gitLock);
+  await fs.unlink(runtimeLock);
+  await restoreLatest({ kind: 'projects', env: fx.env });
+  assert.equal(await fs.readFile(dependencyLock, 'utf8'), 'version = 4');
+  await assert.rejects(fs.access(gitLock), { code: 'ENOENT' });
+  await assert.rejects(fs.access(runtimeLock), { code: 'ENOENT' });
+});
+
 test('restore touches only the requested kind', async () => {
   const fx = await fixture();
   try {
