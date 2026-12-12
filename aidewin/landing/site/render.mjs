@@ -65,6 +65,7 @@ export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentD
     ...loadYaml(),
     team: loadYaml(contentDir, 'team.yaml'),
     onboarding: loadYaml(contentDir, 'onboarding.yaml'),
+    why: loadYaml(contentDir, 'why.yaml'),
     pricing: loadYaml(contentDir, 'pricing.yaml'),
     faq: loadYaml(contentDir, 'faq.yaml'),
     ui: loadYaml(contentDir, 'ui.yaml'),
@@ -87,6 +88,20 @@ export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentD
     }
   }
   if (translations) translate(copy);
+  if (locale !== 'ru') {
+    const localizedAudio = loadYaml(contentDir, 'voice-locales.json')[locale];
+    const recordings = [
+      ...copy.demo.scenarios.filter(scenario => scenario.voiceAudio),
+      ...copy.onboarding.turns.flatMap(turn => turn.recording ? [turn.recording] : []),
+    ];
+    for (const recording of recordings) {
+      const audio = localizedAudio?.[recording.voiceAudio];
+      if (!audio) throw new Error('Missing voice recording: ' + locale + '/' + recording.voiceAudio);
+      Object.assign(recording, audio);
+      const seconds = Math.floor(audio.durationMs / 1000);
+      recording.voiceDuration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+  }
   Object.assign(copy.pricing, {options, currency});
   return copy;
 }
@@ -210,6 +225,7 @@ export function renderHero(copy = loadCopy(), template = readFileSync(path.join(
   const page = template
     .replace('<!--AIDE_TEAM_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'team.html'), 'utf8'))
     .replace('<!--AIDE_ONBOARDING_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'onboarding.html'), 'utf8'))
+    .replace('<!--AIDE_WHY_SECTION-->', () => readFileSync(path.join(publicDir, 'pages', 'why.html'), 'utf8'))
     .replace('<!--AIDE_PRICING_SECTION-->', () => renderPricing(copy.pricing, copy.locale))
     .replace('<!--AIDE_FAQ_SECTION-->', () => renderFaq(copy.faq))
     .replace('<!--AIDE_FOOTER-->', () => readFileSync(path.join(publicDir, 'pages', 'footer.html'), 'utf8'))
@@ -271,7 +287,7 @@ export function renderHero(copy = loadCopy(), template = readFileSync(path.join(
     ...siteMockup,
     html: fillLabels(readFileSync(path.join(publicDir, 'pages', 'workshop-mockup.html'), 'utf8'), copy),
   }}} : copy;
-  const {pricing, faq, ...clientCopy} = browserCopy;
+  const {why, pricing, faq, ...clientCopy} = browserCopy;
   const boot = JSON.stringify(clientCopy).replace(/[<>&\u2028\u2029]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
   return html
     .replace('<!--AIDE_TITLE-->', escapeHtml(copy.hero.title))

@@ -499,3 +499,34 @@ ui.widget.listenAgain: Wiedergabe fehlgeschlagen. Ich höre zu.
 
 ui.currency: Zahlungswährung
 ui.externalPayment: Die verfügbaren Zahlungsarten werden beim Bezahlen angezeigt.
+why.heading: Wozu Aide, wenn Sie schon ChatGPT nutzen?
+why.lead: Für eine kurze Frage oder einen ersten Entwurf ist ChatGPT praktisch. Mit Aide kann das Modell auf Ihre Projektdateien zugreifen und Aufgaben auf einem Server ausführen. Sie schreiben in Telegram und bekommen das Ergebnis im selben Chat.
+why.choose: Aufträge in Telegram
+why.files: Datei aktualisieren
+why.filesAsk: „Ergänze auf der Website die Bitte, ein Foto vom Fahrrad mitzuschicken.“
+why.memory: Entscheidung merken
+why.memoryAsk: „Behalte das blaue Rad für die Website und das Profilbild bei.“
+why.schedule: Regelmäßig nachsehen
+why.scheduleAsk: „Schick mir jeden Freitag um 17 Uhr die noch offenen Änderungen an der Website.“
+why.project: "Beispielprojekt"
+why.workshop: "Alex’ Fahrradwerkstatt"
+why.fileTitle: Website-Entwurf aktualisiert
+why.fileBody: Aide ändert den Text in der Projektdatei und schickt die neue Version in den Chat.
+why.fileKey: Hinweis zur Terminvereinbarung
+why.fileValue: Schreiben Sie der Werkstatt und schicken Sie gerne ein Foto mit.
+why.fileKey2: Datei in Telegram
+why.memoryTitle: Vorgabe für künftige Entwürfe
+why.memoryBody: Wenn Sie die Arbeit fortsetzen, können die Agenten im Projekt auf die gespeicherte Entscheidung zurückgreifen.
+why.memoryKey: Logo
+why.memoryValue: Blaues Speichenrad
+why.memoryKey2: Einsatzort
+why.memoryValue2: Werkstatt-Website und Profilbild
+why.scheduleTitle: Offene Änderungen an der Website
+why.scheduleBody: Der Agent prüft die Aufgabenliste im Projekt und schickt Ihnen die offenen Punkte in Telegram.
+why.scheduleKey: Wann
+why.scheduleValue: Jeden Freitag um 17 Uhr
+why.scheduleKey2: Was geprüft wird
+why.scheduleValue2: Ausstehende Änderungen an der Website
+why.planTitle: "Was der Aide-Tarif abdeckt"
+why.planBody: "Einrichtung und Updates sind enthalten. Bei Start und Komplett kümmern Sie sich um Hosting und den Zugang zu einem unterstützten Modell. Bei Maximum übernimmt das Aide-Team beides."
+why.plans: Tarife vergleichen

@@ -164,6 +164,29 @@ test('landing locales keep the plan links, demo content and selected language', 
     assert.equal(page.match(/class="faq-item"/g)?.length, 10);
     assert.equal(page.match(/class="language-picker"/g)?.length, 1);
     assert.equal(page.includes('{{ui.'), false);
+    const boot = JSON.parse(page.match(/window\.AIDE_HERO=([^<]+)<\/script>/)[1].replace(/;$/, ''));
+    const recordings = [
+      ...boot.demo.scenarios,
+      ...boot.onboarding.turns.flatMap(turn => turn.recording ? [turn.recording] : []),
+    ];
+    assert.equal(recordings.length, 5);
+    for (const recording of recordings) {
+      if (code !== 'ru') assert.ok(recording.voiceAudio.endsWith(`-${code}.mp3`));
+      assert.ok(recording.durationMs > 0);
+      const audio = await fetch(origin + '/' + recording.voiceAudio);
+      assert.equal(audio.status, 200);
+      assert.match(audio.headers.get('content-type'), /^audio\/mpeg/);
+      assert.ok((await audio.arrayBuffer()).byteLength > 1024);
+    }
+    const comparison = page.match(/<section[^>]+id="why-aide"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+    assert.ok(comparison && comparison.includes('ChatGPT'), code);
+    assert.ok(page.indexOf('id="onboarding"') < page.indexOf('id="why-aide"'));
+    assert.ok(page.indexOf('id="why-aide"') < page.indexOf('id="pricing"'));
+    assert.doesNotMatch(comparison, /{{|undefined/);
+    for (const task of ['files', 'memory', 'schedule']) {
+      assert.ok(comparison.includes(`aria-controls="why-result-${task}"`));
+      assert.ok(comparison.includes(`id="why-result-${task}"`));
+    }
     for (const plan of ['start', 'full', 'max']) assert.ok(page.includes('/checkout?plan=' + plan));
     if (code === 'en' || code === 'de') {
       assert.doesNotMatch(page.split('<main>')[1].split('</main>')[0], /[А-Яа-яЁё]/u);

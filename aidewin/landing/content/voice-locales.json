@@ -1,0 +1,68 @@
+{
+  "en": {
+    "assets/overview-maxim.mp3": {
+      "voiceAudio": "assets/overview-en.mp3",
+      "durationMs": 9024
+    },
+    "assets/workshop-maxim.mp3": {
+      "voiceAudio": "assets/workshop-en.mp3",
+      "durationMs": 7248
+    },
+    "assets/first-post-maxim.mp3": {
+      "voiceAudio": "assets/first-post-en.mp3",
+      "durationMs": 5016
+    },
+    "assets/onboarding-workshop-voice.mp3": {
+      "voiceAudio": "assets/onboarding-workshop-voice-en.mp3",
+      "durationMs": 5976
+    },
+    "assets/onboarding-workshop-site-voice.mp3": {
+      "voiceAudio": "assets/onboarding-workshop-site-voice-en.mp3",
+      "durationMs": 5496
+    }
+  },
+  "de": {
+    "assets/overview-maxim.mp3": {
+      "voiceAudio": "assets/overview-de.mp3",
+      "durationMs": 8376
+    },
+    "assets/workshop-maxim.mp3": {
+      "voiceAudio": "assets/workshop-de.mp3",
+      "durationMs": 9024
+    },
+    "assets/first-post-maxim.mp3": {
+      "voiceAudio": "assets/first-post-de.mp3",
+      "durationMs": 7008
+    },
+    "assets/onboarding-workshop-voice.mp3": {
+      "voiceAudio": "assets/onboarding-workshop-voice-de.mp3",
+      "durationMs": 10128
+    },
+    "assets/onboarding-workshop-site-voice.mp3": {
+      "voiceAudio": "assets/onboarding-workshop-site-voice-de.mp3",
+      "durationMs": 8448
+    }
+  },
+  "bg": {
+    "assets/overview-maxim.mp3": {
+      "voiceAudio": "assets/overview-bg.mp3",
+      "durationMs": 7536
+    },
+    "assets/workshop-maxim.mp3": {
+      "voiceAudio": "assets/workshop-bg.mp3",
+      "durationMs": 8088
+    },
+    "assets/first-post-maxim.mp3": {
+      "voiceAudio": "assets/first-post-bg.mp3",
+      "durationMs": 6216
+    },
+    "assets/onboarding-workshop-voice.mp3": {
+      "voiceAudio": "assets/onboarding-workshop-voice-bg.mp3",
+      "durationMs": 9624
+    },
+    "assets/onboarding-workshop-site-voice.mp3": {
+      "voiceAudio": "assets/onboarding-workshop-site-voice-bg.mp3",
+      "durationMs": 9672
+    }
+  }
+}
