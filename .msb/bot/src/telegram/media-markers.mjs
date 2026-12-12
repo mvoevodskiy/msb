@@ -16,12 +16,13 @@ const TYPES = {
   GIF: 'animation', ANIMATION: 'animation',
 };
 
+export const PHOTO_MARKER = /\[(ФОТО|PHOTO):\s*([^\]\s]+)(?:\s+([^\]]*))?\]/gi;
 const MARKER = /\[(ФОТО|ФАЙЛ|СТИКЕР|ВИДЕО|АУДИО|ГОЛОС|GIF|PHOTO|FILE|STICKER|VIDEO|AUDIO|VOICE|ANIMATION):\s*([^\]\s]+)(?:\s+([^\]]*))?\]/gi;
 
-/** Extract media markers; returned text has markers removed (old e8A). */
-export function extractMediaMarkers(text) {
+/** Extract media markers (old e8A). Saved reports strip only photos and preserve surrounding prose. */
+export function extractMediaMarkers(text, { photosOnly = false } = {}) {
   const items = [];
-  const clean = String(text ?? '').replace(MARKER, (_all, kind, rawPath, caption) => {
+  const clean = String(text ?? '').replace(photosOnly ? PHOTO_MARKER : MARKER, (_all, kind, rawPath, caption) => {
     items.push({
       type: TYPES[String(kind).toUpperCase()] || 'document',
       path: String(rawPath).trim(),
@@ -29,5 +30,5 @@ export function extractMediaMarkers(text) {
     });
     return '';
   });
-  return { text: clean.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trimEnd(), items };
+  return { text: photosOnly ? clean : clean.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trimEnd(), items };
 }

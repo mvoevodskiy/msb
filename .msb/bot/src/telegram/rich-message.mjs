@@ -7,10 +7,10 @@
  * Local bytes: [loadOutboundPhoto](./send-media.mjs).
  * Checks: [rich-message](../../tests/rich-message.test.mjs).
  */
+import { PHOTO_MARKER } from './media-markers.mjs';
 import { loadOutboundPhoto } from './send-media.mjs';
 const RICH_LIMIT = 32768;
 export const PHOTO_LIMIT = 50;
-const PHOTO_MARKER = /\[(ФОТО|PHOTO):\s*([^\]\s]+)(?:\s+([^\]]*))?\]/gi;
 const RICH_OPEN = /<(h[1-6]|table|thead|tbody|tfoot|tr|th|td|ul|ol|li|details|summary|hr|p|footer|tg-collage|tg-slideshow|tg-math-block|img|tg-photo|video|audio|tg-document|figure)\b/i;
 const ALLOW = new Set([
   'b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'code', 'tg-spoiler', 'a',

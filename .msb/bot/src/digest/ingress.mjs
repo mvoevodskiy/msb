@@ -7,12 +7,12 @@ import { InlineKeyboard } from 'grammy';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { botId, msbRoot } from '../paths.mjs';
-import { messageThread, rankTopicsByActivity } from '../sessions/topic.mjs';
+import { isOwnerPrivate, messageThread, rankTopicsByActivity } from '../sessions/topic.mjs';
 import { DIGEST_TOPIC_NAME, classifyReply } from './policy.mjs';
 import { readBoard, updateBoard } from './store.mjs';
 
 export async function inDigestTopic(ctx, env = process.env) {
-  if (botId(env) !== 'default') return false;
+  if (botId(env) !== 'default' || !isOwnerPrivate(ctx)) return false;
   const threadId = messageThread(ctx);
   if (threadId <= 1) return false;
   const board = await readBoard(env);
@@ -20,7 +20,7 @@ export async function inDigestTopic(ctx, env = process.env) {
 }
 
 export async function answerDigestTurn(ctx, text, env = process.env) {
-  if (botId(env) !== 'default') return false;
+  if (botId(env) !== 'default' || !isOwnerPrivate(ctx)) return false;
   const threadId = messageThread(ctx);
   const replyToId = ctx.message?.reply_to_message?.message_id || null;
   const board = await readBoard(env);
@@ -53,7 +53,9 @@ export async function answerDigestTurn(ctx, text, env = process.env) {
   if (decision.action === 'reject') {
     await updateBoard(current => {
       current.items = current.items.filter(row => row.id !== item.id);
-      current.tombstones = [...current.tombstones, { fingerprint: item.fingerprint, at: Date.now() }].slice(-200);
+      if (!current.tombstones.some(row => row.fingerprint === item.fingerprint)) {
+        current.tombstones.push({ fingerprint: item.fingerprint, at: Date.now() });
+      }
       current.ask = null;
       return current;
     }, env);
@@ -80,12 +82,13 @@ export async function answerDigestTurn(ctx, text, env = process.env) {
   return true;
 }
 
-function targetIds(board, { replyToId, inTopic }) {
+function targetIds(board, { threadId, replyToId, inTopic }) {
   if (replyToId) {
     const asked = board.ask?.messageId === replyToId ? board.ask.ids : null;
     if (asked) return asked;
     const delivery = [...(board.deliveries || [])].reverse().find(row => row.messageId === replyToId);
     if (delivery) return delivery.ids;
+    if (replyToId !== threadId) return null;
   }
   if (!inTopic) return null;
   if (board.ask?.ids?.length) return board.ask.ids;

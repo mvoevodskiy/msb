@@ -45,7 +45,16 @@ if(m.method==='turn/start'){
     goal('blocked', null, other);
     event('turn/started', {threadId:tid, turn:next});
     finish('turn-1', 'late duplicate');
-    if (scenario === 'goal-new') {
+    if (scenario === 'goal-empty-middle') {
+     finish('turn-2', '');
+     event('turn/started', {threadId:tid, turn:{id:'turn-3', status:'inProgress'}});
+    } else if (scenario === 'goal-current-draft') {
+     event('item/completed', {threadId:tid, turnId:'turn-2',
+      item:{id:'draft', type:'agentMessage', text:'current draft'}});
+    } else if (scenario === 'goal-empty-final') {
+     goal('complete', 'turn-2');
+     finish('turn-2', '');
+    } else if (scenario === 'goal-new') {
      goal('complete', 'turn-2');
      finish('turn-2', 'goal finished');
     }
@@ -170,6 +179,32 @@ test('an active goal with no next turn times out with its checkpoint', async () 
   assert.equal(out.res.timedOut, true);
   assert.equal(result.ok, false);
   assert.equal(result.draft?.text, 'intermediate progress');
+});
+
+for (const [scenario, expectedTurns, draft] of [
+  ['goal-silent', ['turn-1', 'turn-2'], 'intermediate progress'],
+  ['goal-empty-middle', ['turn-1', 'turn-2', 'turn-3'], 'intermediate progress'],
+  ['goal-current-draft', ['turn-1', 'turn-2'], 'current draft'],
+]) {
+  test(`timeout during native continuation returns the latest draft (${scenario})`, async () => {
+    const turns = [];
+    const out = await run(scenario, {
+      resumeId: id, timeoutMs: 750,
+      onSteerReady: handle => { if (handle) turns.push(handle.turnId); },
+    });
+    const result = finalizeParsed({ ...out, resumeRequested: id });
+    assert.deepEqual(turns, expectedTurns);
+    assert.equal(out.res.timedOut, true);
+    assert.equal(result.ok, false);
+    assert.equal(result.draft?.text, draft);
+  });
+}
+
+test('a completed goal with an empty final turn returns only its status', async () => {
+  const out = await run('goal-empty-final', { resumeId: id });
+  const result = finalizeParsed({ ...out, resumeRequested: id });
+  assert.equal(result.ok, true);
+  assert.equal(result.text, 'Цель Codex выполнена.');
 });
 
 test('a pause between native turns ends the goal wait with an explicit status', async () => {
