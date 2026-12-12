@@ -417,6 +417,10 @@ test('all baseline menu button routes remain reachable', async (t) => {
     // protects it; this one unsafe action is restored by the env contract.
     let restored = expected;
     if (name === 'envScreen') restored = expected.filter(data => data !== 'settings:env:delete:NODE_ENV');
+    if (name === 'extrasScreen') {
+      // Backup is part of Extras since 2c13be0; the historical snapshot predates it.
+      restored = expected.toSpliced(expected.indexOf('settings:back'), 0, 'settings:backup');
+    }
     if (name === 'settingsScreen') {
       restored = expected.toSpliced(expected.indexOf('eng:home') + 1, 0, 'settings:routing');
       restored = restored.toSpliced(restored.indexOf('settings:tz') + 1, 0, 'settings:digest');
@@ -433,9 +437,17 @@ test('all baseline menu button routes remain reachable', async (t) => {
   for (const [name, expected] of Object.entries(contract.overlay)) {
     let routes = expected;
     if (name === 'buildConnMenu') {
-      routes = expected
-        .toSpliced(expected.indexOf('ext:conn:set:codex'), 0, 'ext:conn:set:grok', 'ext:auth:grok')
-        .toSpliced(-1, 0, 'ext:conn:set:openai', 'ext:auth:openai');
+      // 46dd84a unified the list. 42978b7 added a switch for each connection;
+      // this existing store has no disabled providers.
+      routes = [
+        'ext:conn:set:claude', 'settings:auth:switch-sub', 'ext:conn:off:claude',
+        'ext:conn:set:codex', 'ext:auth:codex', 'ext:conn:off:codex',
+        'ext:conn:set:cursor', 'ext:auth:cursor', 'ext:conn:off:cursor',
+        'ext:conn:set:grok', 'ext:auth:grok', 'ext:conn:off:grok',
+        'ext:conn:set:qwen', 'ext:auth:qwen', 'ext:conn:off:qwen',
+        'ext:conn:set:openai', 'ext:auth:openai', 'ext:conn:off:openai',
+        'settings:engine:set:oc', 'ext:conn:off:openclaw', 'settings:auth:help', 'menu:settings',
+      ];
     }
     assert.deepEqual(callbacks(await overlay[name](process.env, f.home)), routes, name);
   }
