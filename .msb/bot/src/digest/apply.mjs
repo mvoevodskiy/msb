@@ -4,10 +4,11 @@
  * Проверки переноса: [digest-board](../../tests/digest-board.test.mjs).
  */
 import { loadState } from '../state.mjs';
+import { botId } from '../paths.mjs';
 import { appendTopicTranscript } from '../telegram/topic-native.mjs';
 import { createDialogueTopic } from '../telegram/topic-provision.mjs';
 import { topicsActive } from '../sessions/topic.mjs';
-import { applyInbox, deliverPackage, writeArrival as saveArrival, writeThreadContext } from './handoff.mjs';
+import { applyInbox, applyQueuedHandoff, enqueueHandoff, writeArrival as saveArrival, writeThreadContext } from './handoff.mjs';
 
 export function handoffDeps(api, adminId, env = process.env) {
   return {
@@ -38,5 +39,12 @@ export async function applyIncoming(api, adminId, env = process.env) {
 }
 
 export async function deliverHere(pkg, api, adminId, env = process.env) {
-  return deliverPackage(pkg, handoffDeps(api, adminId, env), env);
+  const queued = await enqueueHandoff(botId(env), pkg, env);
+  try {
+    // null means the scheduler has already completed this entry.
+    const id = await applyQueuedHandoff(queued.deliveryId + '.json', handoffDeps(api, adminId, env), env);
+    return id !== false;
+  } catch {
+    return false; // The scheduler will resume the saved entry.
+  }
 }
