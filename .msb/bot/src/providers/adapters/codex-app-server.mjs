@@ -36,6 +36,7 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
   let child, closed = false, terminal = false, threadId, turnId, steerHandle, serverFailure = false, stderrTail = '';
   let nextId = 1, terminalResolve, idleTimer, lastUsage, timedOut = false;
   let buffered = [], goalStatus, followedGoal = false, waitingForGoalTurn = false;
+  let lastGoalCheckpoint = '';
   const pending = new Map(), messages = new Map(), seenTurns = new Set();
   const done = new Promise(resolve => { terminalResolve = resolve; });
   const invalidate = (handle = steerHandle) => {
@@ -43,8 +44,9 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
     steerHandle = null;
     try { onSteerReady?.(null); } catch {}
   };
-  const captureOutput = () => {
+  const captureOutput = (fallbackText = '') => {
     const texts = [...messages.values()].filter(text => text.trim());
+    if (!texts.length && fallbackText) texts.push(fallbackText);
     parsedOut.text = texts.at(-1) || '';
     parsedOut.lastAssistantText = parsedOut.text;
     parsedOut.assistantText = texts.join('\n\n');
@@ -64,7 +66,7 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
     if (terminal) return;
     parsedOut.turnFailed = reason;
     parsedOut.streamCut = streamCut;
-    captureOutput();
+    captureOutput(timedOut ? lastGoalCheckpoint : '');
     finish();
     failPending();
   };
@@ -145,6 +147,7 @@ export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort,
       }
       captureOutput();
       if (goalStatus === 'active') {
+        if (parsedOut.lastAssistantText) lastGoalCheckpoint = parsedOut.lastAssistantText;
         // Native goal continuation is announced by turn/started on this thread.
         // Keep the watchdog running while waiting for the server to start it.
         waitingForGoalTurn = true;
