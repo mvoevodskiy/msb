@@ -4,12 +4,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { readCorpus } from '../src/digest/corpus.mjs';
+import { answerDigestTurn, inDigestTopic } from '../src/digest/ingress.mjs';
 import { deliverPackage, enqueueHandoff, takeThreadPrefix, writeThreadContext } from '../src/digest/handoff.mjs';
 import { parseModelItems } from '../src/digest/interpret.mjs';
 import { classifyReply, fingerprint, localParts, reconcile } from '../src/digest/policy.mjs';
 import { digestSettingsScreen } from '../src/digest/settings-screen.mjs';
 import { evidenceFindings, markOwnerReturns } from '../src/digest/signals.mjs';
-import { readBoard, toggleDay } from '../src/digest/store.mjs';
+import { readBoard, toggleDay, updateBoard } from '../src/digest/store.mjs';
 import { formatList, runDigestTick } from '../src/digest/tick.mjs';
 
 const MONDAY = Date.parse('2026-12-07T06:30:00Z');
@@ -65,6 +66,27 @@ test('empty monday sends nothing and does not ask the model', async t => {
   assert.equal(calls, 0);
   assert.equal(result.results.find(row => row.kind === 'reminder').reason, 'empty');
   assert.equal((await readBoard(env)).slots.reminder, '2026-12-07');
+});
+
+test('a matching topic or reply id in a group does not consume a private digest item', async t => {
+  const env = await tempEnv(t);
+  await updateBoard(board => ({
+    ...board, topicThreadId: 11, items: [{ id: 'a', fingerprint: 'reminder:a' }],
+    deliveries: [{ messageId: 51, ids: ['a'] }],
+  }), env);
+  const ctx = {
+    chat: { id: -7, type: 'supergroup' }, from: { id: 42 },
+    message: { message_thread_id: 11, reply_to_message: { message_id: 51 } },
+    reply: async () => {},
+  };
+  assert.equal(await answerDigestTurn(ctx, 'не надо', env), false);
+  assert.equal(await inDigestTopic(ctx, env), false);
+  assert.equal((await readBoard(env)).items.length, 1);
+
+  ctx.chat = { id: 42, type: 'private' };
+  assert.equal(await inDigestTopic(ctx, env), true);
+  assert.equal(await answerDigestTurn(ctx, 'не надо', env), true);
+  assert.equal((await readBoard(env)).items.length, 0);
 });
 
 test('stalled task is reminded up to three times and then stays dark', async t => {

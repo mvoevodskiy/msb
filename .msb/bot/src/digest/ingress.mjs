@@ -7,12 +7,12 @@ import { InlineKeyboard } from 'grammy';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { botId, msbRoot } from '../paths.mjs';
-import { messageThread, rankTopicsByActivity } from '../sessions/topic.mjs';
+import { isOwnerPrivate, messageThread, rankTopicsByActivity } from '../sessions/topic.mjs';
 import { DIGEST_TOPIC_NAME, classifyReply } from './policy.mjs';
 import { readBoard, updateBoard } from './store.mjs';
 
 export async function inDigestTopic(ctx, env = process.env) {
-  if (botId(env) !== 'default') return false;
+  if (botId(env) !== 'default' || !isOwnerPrivate(ctx)) return false;
   const threadId = messageThread(ctx);
   if (threadId <= 1) return false;
   const board = await readBoard(env);
@@ -20,7 +20,7 @@ export async function inDigestTopic(ctx, env = process.env) {
 }
 
 export async function answerDigestTurn(ctx, text, env = process.env) {
-  if (botId(env) !== 'default') return false;
+  if (botId(env) !== 'default' || !isOwnerPrivate(ctx)) return false;
   const threadId = messageThread(ctx);
   const replyToId = ctx.message?.reply_to_message?.message_id || null;
   const board = await readBoard(env);
