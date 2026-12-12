@@ -142,7 +142,7 @@ copy_platform() {
     return
   fi
 
-  # Ядро включает bot/ext. Не копируем данные, зависимости и закрытый vendor.
+  # Провайдеры находятся в bot/src/providers. Не копируем данные, зависимости и закрытый vendor.
   rsync -a \
     --exclude 'node_modules/' \
     --exclude '/.env' \
@@ -403,6 +403,7 @@ install_systemd() {
       [[ -f "$f" ]] || continue
       install -m 0644 "$f" /etc/systemd/system/msb-bot@.service.d/
     done
+    python3 -I -B "$SCRIPT_DIR/lib/retire-ext-entry.py" /etc/systemd/system "$MSB_HOME" "$SOURCE"
     mkdir -p /etc/systemd/system/msb-sync.service.d
     for f in "$SOURCE/systemd/msb-sync.service.d"/*.conf \
              "$SOURCE/systemd/drop-ins/msb-sync.service.d"/*.conf; do
