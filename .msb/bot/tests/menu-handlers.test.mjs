@@ -73,12 +73,12 @@ test('the Claude token form only offers Back to the Settings where it opened', a
   assert.equal((await readEnvMap()).map.has('CLAUDE_CODE_OAUTH_TOKEN'), false);
 });
 
-test('connection Back preserves Agent after the OpenRouter form advances to its next prompt', async t => {
+test('connection Back preserves Agent after the OpenAI-compatible form advances to its next prompt', async t => {
   const f = await fixture(t);
   await f.callback('menu:agent');
   const agent = f.edits.at(-1);
   await tapConnectionButton(f, 'settings:conn');
-  await tapConnectionButton(f, 'settings:auth:openrouter');
+  await tapConnectionButton(f, 'ext:auth:openai');
   assert.match(f.edits.at(-1), /OpenAI-совместимый · ключ/);
   await f.message('fixture-openai-key');
   assert.match(f.messages.at(-1), /OpenAI-совместимый · URL/);
