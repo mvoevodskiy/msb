@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import { syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -101,8 +102,9 @@ try {
   globalThis.fetch = forbidden('fetch');
   for (const method of ['exec', 'execFile', 'execSync', 'execFileSync', 'spawnSync', 'fork']) cp[method] = forbidden(method);
   cp.execFile = fixtureVersionExec(fixtureHome, kind => forbidden(kind)());
-  cp.spawn = (command, args, options) => {
-    if (command !== 'claude' || options.env.HOME !== fixtureHome) return forbidden(`spawn ${command}`)();
+  cp.spawn = (command, argv, options) => {
+    if (!isTurnRunner(command, argv) || options.env.HOME !== fixtureHome) return forbidden(`spawn ${command}`)();
+    const args = argv.slice(1);
     const number = children.length + 1;
     const child = new EventEmitter();
     child.stdin = new PassThrough(); child.stdout = new PassThrough(); child.stderr = new PassThrough();

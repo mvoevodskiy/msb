@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import cp from 'node:child_process';
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import {syncBuiltinESMExports} from 'node:module';
 import {EventEmitter} from 'node:events';
 import {PassThrough} from 'node:stream';
@@ -32,7 +33,7 @@ try{
   const write=fs.writeFile.bind(fs);fs.writeFile=async(file,...args)=>{const out=await write(file,...args);if(String(file).includes('msb-cc-system-prompt-'))controller.abort();return out;};
  }
  cp.spawn=(command,args,opts)=>{
-  if(command!=='claude'||opts.env.HOME!==home)throw Error('Unexpected model process');
+  if(!isTurnRunner(command,args)||opts.env.HOME!==home)throw Error('Unexpected model process');
   const child=new EventEmitter();child.stdin=new PassThrough();child.stdout=new PassThrough();child.stderr=new PassThrough();let closed=false;
   const call={cwd:opts.cwd,provider:opts.env.MSB_TURN_PROVIDER,prompt:''};calls.push(call);
   const close=(code=0)=>{if(closed)return;closed=true;child.stdout.end();child.stderr.end();child.emit('close',code,null);};

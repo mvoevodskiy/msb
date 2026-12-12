@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 import { runClaudeTurn } from '../src/agent/claude.mjs';
 
 const fakeCli = `#!${process.execPath}
@@ -62,11 +63,10 @@ if (provider === 'claude') {
 
 async function withFakeCli(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-steer-envelope-'));
-  const bin = path.join(root, 'bin'); await fs.mkdir(bin);
-  await fs.writeFile(path.join(bin, 'claude'), fakeCli, { mode: 0o700 });
-  const previous = process.env.PATH;
-  process.env.PATH = [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
-  t.after(async () => { process.env.PATH = previous; await fs.rm(root, { recursive: true, force: true }); });
+  const peer = path.join(root, 'steer-peer.cjs');
+  await fs.writeFile(peer, fakeCli, { mode: 0o700 });
+  replaceTurnRunner(t, peer);
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
 
