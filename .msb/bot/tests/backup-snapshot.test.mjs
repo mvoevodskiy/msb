@@ -181,7 +181,7 @@ test('chosen copy restores from local disk and from Yandex', async () => {
       if (address.includes('/resources/download')) return { ok: true, status: 200, json: async () => ({ href: 'https://download.example/file' }) };
       if (address === 'https://download.example/file') return new Response(bytes);
       if (address.includes('/resources?')) {
-        return { ok: true, status: 200, json: async () => ({ _embedded: { items: [{ name: '2026-11-25T070000Z.tar.gz' }] } }) };
+        return { ok: true, status: 200, json: async () => ({ _embedded: { items: [{ type: 'file', name: '2026-11-25T070000Z.tar.gz' }] } }) };
       }
       return { ok: false, status: 500, json: async () => ({}) };
     };

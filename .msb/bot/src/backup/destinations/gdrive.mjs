@@ -123,7 +123,7 @@ export async function listGdriveCopies({ creds, kind, fetch: fetchImpl = globalT
   const { token, folder } = await kindFolder(creds, kind, fetchImpl);
   if (!folder) return [];
   const listed = await api(fetchImpl, token, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({
-    q: `'${folder}' in parents and trashed = false`,
+    q: `'${folder}' in parents and mimeType != '${FOLDER}' and trashed = false`,
     fields: 'files(name)',
     pageSize: '100',
   })}`);
@@ -138,12 +138,12 @@ export async function deleteGdriveCopy({ creds, kind, stamp, fetch: fetchImpl = 
   const { token, folder } = await kindFolder(creds, kind, fetchImpl);
   if (!token || !folder) return false;
   const found = await api(fetchImpl, token, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({
-    q: `name = '${stamp}.tar.gz' and '${folder}' in parents and trashed = false`,
-    fields: 'files(id,name)',
+    q: `name = '${stamp}.tar.gz' and '${folder}' in parents and mimeType != '${FOLDER}' and trashed = false`,
+    fields: 'files(id,name,mimeType)',
     pageSize: '1',
   })}`);
   const file = (await found.json()).files?.[0];
-  if (!file?.id || file.name !== `${stamp}.tar.gz` || !/^[A-Za-z0-9_-]+$/.test(file.id)) return false;
+  if (!file?.id || !file.mimeType || file.mimeType === FOLDER || file.name !== `${stamp}.tar.gz` || !/^[A-Za-z0-9_-]+$/.test(file.id)) return false;
   await api(fetchImpl, token, `https://www.googleapis.com/drive/v3/files/${file.id}`, { method: 'DELETE' });
   return true;
 }
@@ -153,7 +153,7 @@ export async function downloadGdrive({ creds, kind, stamp, file, fetch: fetchImp
   const { token, folder } = await kindFolder(creds, kind, fetchImpl);
   if (!folder) throw new Error('Этой копии на Google Drive нет');
   const found = await api(fetchImpl, token, `https://www.googleapis.com/drive/v3/files?${new URLSearchParams({
-    q: `name = '${stamp}.tar.gz' and '${folder}' in parents and trashed = false`,
+    q: `name = '${stamp}.tar.gz' and '${folder}' in parents and mimeType != '${FOLDER}' and trashed = false`,
     fields: 'files(id)',
     pageSize: '1',
   })}`);
