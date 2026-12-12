@@ -203,3 +203,88 @@ test('runtime prompt asks for rich structure as the ordinary answer shape', asyn
   assert.match(prompt, /<table><tr><th><\/th><\/tr><tr><td><\/td><\/tr>/);
   assert.match(prompt, /Короткая реплика/);
 });
+
+function savedPhotoFixture({ rejectRich = false, onPhoto } = {}) {
+  const calls = [];
+  const api = {
+    async sendRichMessage(chat, payload) {
+      calls.push({ method: 'rich', chat, payload });
+      if (rejectRich) throw Error('synthetic Telegram rejection');
+    },
+    async sendMessage(chat, text) { calls.push({ method: 'text', chat, text }); },
+    async sendPhoto(chat, media, options, signal) {
+      calls.push({ method: 'photo', chat, media, options, signal });
+      onPhoto?.(media);
+    },
+  };
+  return { calls, api };
+}
+
+const reportPhoto = index => 'https://example.test/report-' + index + '.png';
+
+test('saved-prompt sends overflow photos separately in order with their captions', async () => {
+  const { calls, api } = savedPhotoFixture();
+  const photos = Array.from({ length: 52 }, (_, i) => reportPhoto(i));
+  const input = { status: 'ok', quietOwner: true,
+    text: 'Отчёт\n' + photos.map((url, i) => '[PHOTO: ' + url + ' вид ' + i + ']').join('\n') };
+  const result = await deliverSavedPrompt(api, 42, input, new AbortController().signal);
+  assert.equal(result, input);
+  assert.deepEqual(calls.map(call => call.method), ['rich', 'photo', 'photo']);
+  assert.deepEqual(calls[0].payload.media.map(item => item.media.media), photos.slice(0, 50));
+  assert.doesNotMatch(calls[0].payload.html, /\[PHOTO:|report-50\.png|report-51\.png/);
+  assert.deepEqual(calls.slice(1).map(({ chat, media, options }) => [chat, media, options.caption]), [
+    [42, photos[50], 'вид 50'], [42, photos[51], 'вид 51'],
+  ]);
+  assert.ok(calls.slice(1).every(call => call.signal instanceof AbortSignal));
+});
+
+test('saved-prompt rich rejection sends classic text and every photo without exposing paths', async () => {
+  const { calls, api } = savedPhotoFixture({ rejectRich: true });
+  const input = { status: 'ok', text: 'До [ФОТО: ' + reportPhoto(1) + '] середина [PHOTO: ' + reportPhoto(2)
+    + ' Подпись] после\n\n\n[ФАЙЛ: notes.bin]' };
+  assert.equal(await deliverSavedPrompt(api, 42, input, new AbortController().signal), input);
+  assert.deepEqual(calls.map(call => call.method), ['text', 'rich', 'text', 'photo', 'photo']);
+  assert.match(calls[0].text, /Ничего не опубликовано/);
+  assert.match(calls[2].text, /До +середина +после\n\n\n\[ФАЙЛ: notes\.bin\]/);
+  assert.doesNotMatch(calls[2].text, /report-|\[ФОТО:|\[PHOTO:/);
+  assert.deepEqual(calls.slice(-2).map(call => [call.media, call.options.caption]),
+    [[reportPhoto(1), undefined], [reportPhoto(2), 'Подпись']]);
+});
+
+test('saved-prompt reports a missing photo without resending its accepted rich text and sibling image', async () => {
+  const { calls, api } = savedPhotoFixture();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-missing-digest-photo-'));
+  try {
+    const text = 'Отчёт [ФОТО: ' + reportPhoto(1) + '] [ФОТО: ' + path.join(dir, 'missing.png') + ']';
+    const result = await deliverSavedPrompt(api, 42, { status: 'ok', quietOwner: true, text }, new AbortController().signal);
+    assert.equal(result.status, 'error');
+    assert.deepEqual(calls.map(call => call.method), ['rich']);
+    assert.deepEqual(calls[0].payload.media.map(item => item.media.media), [reportPhoto(1)]);
+    assert.match(calls[0].payload.html, /Отчёт/);
+    assert.doesNotMatch(calls[0].payload.html, /missing\.png|id=p1/);
+  } finally {
+    await fs.rmdir(dir);
+  }
+});
+
+test('saved-prompt photo rejection keeps the accepted result and attempts subsequent photos', async () => {
+  const { calls, api } = savedPhotoFixture({ onPhoto(media) {
+    if (media === reportPhoto(50)) throw Error('synthetic photo rejection');
+  } });
+  const text = Array.from({ length: 52 }, (_, i) => '[ФОТО: ' + reportPhoto(i) + ']').join('\n');
+  const result = await deliverSavedPrompt(api, 42, { status: 'ok', quietOwner: true, text }, new AbortController().signal);
+  assert.equal(result.status, 'error');
+  assert.deepEqual(calls.map(call => call.method), ['rich', 'photo', 'photo']);
+  assert.deepEqual(calls.slice(-2).map(call => call.media), [reportPhoto(50), reportPhoto(51)]);
+});
+
+test('saved-prompt stops between separately delivered photos without replaying the rich result', async () => {
+  const controller = new AbortController();
+  const { calls, api } = savedPhotoFixture({ onPhoto() { controller.abort(); } });
+  const text = Array.from({ length: 52 }, (_, i) => '[ФОТО: ' + reportPhoto(i) + ']').join('\n');
+  const result = await deliverSavedPrompt(api, 42, { status: 'ok', quietOwner: true, text }, controller.signal);
+  assert.equal(result.status, 'skipped');
+  assert.equal(result.outcome, 'stopped');
+  assert.deepEqual(calls.map(call => call.method), ['rich', 'photo']);
+  assert.equal(calls[1].media, reportPhoto(50));
+});
