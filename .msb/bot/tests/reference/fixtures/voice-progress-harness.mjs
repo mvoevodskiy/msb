@@ -1,6 +1,7 @@
 // Child-process-only fixture. It imports NEW production handlers unchanged.
 // All Telegram, network and CLI boundaries are fake; no bot.start()/real CLI.
 import fs from 'node:fs/promises';
+import { isTurnRunner } from '../../helpers/turn-runner-fixture.mjs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -85,11 +86,12 @@ for (const method of ['exec', 'execSync', 'execFile', 'execFileSync', 'spawnSync
   childProcess[method] = denyProcess;
 }
 childProcess.execFile = fixtureVersionExec(fixtureHome, denyProcess);
-childProcess.spawn = (command, args, options) => {
-  if (command !== 'claude') return denyProcess(command);
+childProcess.spawn = (command, argv, options) => {
+  if (!isTurnRunner(command, argv)) return denyProcess(command);
   if (options.cwd !== process.env.MSB_WORKSPACE_DIR || options.env.HOME !== fixtureHome) {
     return denyProcess('CLI outside fixture HOME/workspace');
   }
+  const args = argv.slice(1);
   const child = new EventEmitter();
   child.stdin = new PassThrough();
   child.stdout = new PassThrough();

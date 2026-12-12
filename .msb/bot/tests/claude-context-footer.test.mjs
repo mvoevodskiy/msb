@@ -4,6 +4,7 @@
  * 19772–19789, 19949–19964, worker 110781–110840. No account or external API.
  */
 import test from 'node:test';
+import { replaceTurnRunner } from './helpers/turn-runner-fixture.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -44,8 +45,9 @@ async function verifyTurn(t, { model, nativeModel = model, usages = defaultUsage
     '    usage:c.terminalUsage,modelUsage:{"claude-haiku-5-5":{inputTokens:3500000,contextWindow:1000000}}});',
     '});',
   ].join('\n');
-  await fs.writeFile(path.join(bin, 'claude'), cli, { mode: 0o700 });
-  process.env.PATH = [bin, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter);
+  const peer = path.join(bin, 'runner.cjs');
+  await fs.writeFile(peer, cli, { mode: 0o700 });
+  replaceTurnRunner(t, peer);
   process.env.CLAUDE_CODE_OAUTH_TOKEN = 'fixture-only';
   delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
   delete process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE;

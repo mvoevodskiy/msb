@@ -1,5 +1,6 @@
 // Synthetic transport only: no server, native auth or real CLI.
 import fs from 'node:fs/promises';
+import { isTurnRunner } from '../../helpers/turn-runner-fixture.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
@@ -17,8 +18,8 @@ try {
   const { fixtureClaudeVersion } = await import('../../helpers/claude-version-fixture.mjs');
   await fixtureClaudeVersion(home);
   globalThis.fetch = async () => { throw Error('Unexpected real fetch'); };
-  cp.spawn = (command) => {
-    if (command !== 'claude') throw Error(`Unexpected child: ${command}`);
+  cp.spawn = (command, args) => {
+    if (!isTurnRunner(command, args)) throw Error(`Unexpected child: ${command}`);
     events.push('cli-start');
     markStarted();
     child = new EventEmitter();
