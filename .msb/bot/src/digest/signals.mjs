@@ -119,8 +119,7 @@ export function groundedModelFindings(corpus, items, kind) {
     const why = String(item?.why || '').trim();
     const excerpt = String(item?.excerpt || '').trim();
     if (claim.length < 12 || why.length < 12 || excerpt.length < 20) continue;
-    const slice = excerpt.toLowerCase().slice(0, 40);
-    const source = findExcerpt(corpus, slice);
+    const source = findExcerpt(corpus, excerpt.toLowerCase());
     if (!source) continue;
     out.push(finding(kind, claim, why, source, excerpt));
   }
@@ -181,10 +180,10 @@ function sourceOf(corpus, title) {
   return best;
 }
 
-function findExcerpt(corpus, slice) {
+function findExcerpt(corpus, excerpt) {
   for (const bot of corpus.bots || []) {
     for (const topic of bot.topics || []) {
-      if (!topic.digest && topic.tail.toLowerCase().includes(slice)) {
+      if (!topic.digest && topic.tail.toLowerCase().includes(excerpt)) {
         return { id: bot.id, name: topic.name, threadId: topic.threadId };
       }
     }

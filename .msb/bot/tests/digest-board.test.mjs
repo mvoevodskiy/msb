@@ -185,6 +185,25 @@ test('a grounded model reminder is kept', async t => {
   assert.match(sent[0], /поставщику/);
 });
 
+test('a model reminder is attributed only to a conversation containing its full quotation', async t => {
+  const env = await tempEnv(t);
+  const opening = 'В следующем месяце нужно связаться с поставщиком и ';
+  await writeTopic(env, 'default', 11, opening + 'согласовать график поставок.', 'Поставки');
+  const actual = opening + 'запросить договор.';
+  await writeTopic(env, 'work', 12, actual, 'Договор');
+  const claims = [
+    { claim: 'Запросить договор', excerpt: actual },
+    { claim: 'Обновить каталог', excerpt: opening + 'обновить каталог.' },
+  ].map(item => ({ ...item, why: 'Просьба прозвучала в беседе.' }));
+  let items;
+  await runDigestTick({
+    env, now: MONDAY, tz: 'Europe/Moscow', complete: async () => JSON.stringify({ items: claims }),
+    send: async payload => { items = payload.items; return { message_id: 1 }; },
+  });
+  assert.deepEqual(items.map(({ claim, sourceBot, sourceThreadId }) => [claim, sourceBot, sourceThreadId]),
+    [['Запросить договор', 'work', 12]]);
+});
+
 test('rejection tombstone blocks the same claim and a later mention can revive silence', async t => {
   const env = await tempEnv(t);
   const claim = 'Задача «Сверить склад» без движения';
