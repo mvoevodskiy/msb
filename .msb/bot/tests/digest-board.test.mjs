@@ -89,6 +89,36 @@ test('a matching topic or reply id in a group does not consume a private digest 
   assert.equal((await readBoard(env)).items.length, 0);
 });
 
+test('a reply to an earlier digest acts on that letter after a newer one arrives', async t => {
+  const env = await tempEnv(t);
+  const items = [
+    { id: 'a', kind: 'reminder', claim: 'Первая задача' },
+    { id: 'b', kind: 'idea', claim: 'Вторая задача' },
+  ].map(item => ({ ...item, status: 'open', why: 'Причина', fingerprint: fingerprint(item.kind, item.claim) }));
+  await updateBoard(board => ({ ...board, topicThreadId: 11, items }), env);
+  let messageId = 50;
+  const send = async () => ({ message_id: ++messageId });
+  for (const now of [MONDAY, TUESDAY]) {
+    await runDigestTick({ env, now, tz: 'Europe/Moscow', ensureTopic: async () => 11, send });
+  }
+  const ctx = {
+    chat: { id: 42, type: 'private' }, from: { id: 42 }, reply: async () => {},
+    message: { message_thread_id: 11, reply_to_message: { message_id: 51 } },
+  };
+  await answerDigestTurn(ctx, 'не надо', env);
+  assert.deepEqual((await readBoard(env)).items.map(item => item.id), ['b']);
+
+  // A legacy letter without a recorded ID must not select the latest letter.
+  ctx.message.reply_to_message.message_id = 49;
+  await answerDigestTurn(ctx, 'не надо', env);
+  assert.deepEqual((await readBoard(env)).items.map(item => item.id), ['b']);
+
+  // A post attached to the topic root is an ordinary unquoted reply in the topic.
+  ctx.message.reply_to_message.message_id = 11;
+  await answerDigestTurn(ctx, 'не надо', env);
+  assert.deepEqual((await readBoard(env)).items, []);
+});
+
 test('stalled task is reminded up to three times and then stays dark', async t => {
   const env = await tempEnv(t);
   await fs.mkdir(env.AUTONOMY_DIR, { recursive: true });

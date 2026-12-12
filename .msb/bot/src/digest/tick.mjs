@@ -96,7 +96,7 @@ async function runKind({ env, now, local, kind, complete, send, ensureTopic, log
           item.darkAt = now;
         }
       }
-      const delivery = { messageId: sent?.messageId || null, ids: [...ids], at: now, kind };
+      const delivery = { messageId: sent?.message_id ?? sent?.messageId ?? null, ids: [...ids], at: now, kind };
       current.deliveries = [...(current.deliveries || []), delivery].slice(-20);
       current.slots[kind] = local.dayKey;
       current.inflight = null;

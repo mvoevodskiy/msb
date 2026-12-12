@@ -80,12 +80,13 @@ export async function answerDigestTurn(ctx, text, env = process.env) {
   return true;
 }
 
-function targetIds(board, { replyToId, inTopic }) {
+function targetIds(board, { threadId, replyToId, inTopic }) {
   if (replyToId) {
     const asked = board.ask?.messageId === replyToId ? board.ask.ids : null;
     if (asked) return asked;
     const delivery = [...(board.deliveries || [])].reverse().find(row => row.messageId === replyToId);
     if (delivery) return delivery.ids;
+    if (replyToId !== threadId) return null;
   }
   if (!inTopic) return null;
   if (board.ask?.ids?.length) return board.ask.ids;
