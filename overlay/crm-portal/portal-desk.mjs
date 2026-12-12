@@ -230,8 +230,9 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       try { result = await portal.syncPayment({ installation_id: id }); }
       catch (err) { fail(err); }
       const sub = await portal.subscription(id);
+      const inactiveStatus = result.status === 'refunded' ? 'refunded' : 'queued';
       db.prepare('UPDATE portal_installations SET tariff_id=?, period_end=?, status=? WHERE id=?').run(
-        sub?.tariff_id || '', sub?.period_end || '', sub?.tariff_id ? 'active' : 'queued', id,
+        sub?.tariff_id || '', sub?.period_end || '', sub?.tariff_id ? 'active' : inactiveStatus, id,
       );
       journal(id, 'tbank_sync', '', body.actor);
       return { status: result.status || 'none', tariffId: sub?.tariff_id || '' };
@@ -406,6 +407,13 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       let result;
       try { result = await portal.syncPayment({ installation_id: id }); }
       catch (err) { fail(err); }
+      if (result.status === 'refunded') {
+        const sub = result.subscription;
+        db.prepare('UPDATE portal_installations SET status=?, tariff_id=?, period_end=? WHERE id=?').run(
+          sub?.tariff_id ? 'active' : 'refunded', sub?.tariff_id || row.tariff_id, sub?.period_end || '', id,
+        );
+        return { installationId: id, status: 'refunded', automation: false };
+      }
       const confirmed = result.status === 'confirmed' || Boolean(result.subscription?.tariff_id);
       if (confirmed) {
         const tariff = result.subscription?.tariff_id || row.tariff_id;
@@ -414,10 +422,9 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         journal(id, 'payment_confirmed', '', 'site');
         return { installationId: id, status: 'paid', automation: true };
       }
-      if (result.status === 'failed' || result.status === 'refunded') {
-        const next = result.status === 'refunded' ? 'refunded' : 'payment_failed';
-        db.prepare('UPDATE portal_installations SET status=? WHERE id=?').run(next, id);
-        return { installationId: id, status: next, automation: false };
+      if (result.status === 'failed') {
+        db.prepare("UPDATE portal_installations SET status='payment_failed' WHERE id=?").run(id);
+        return { installationId: id, status: 'payment_failed', automation: false };
       }
       return { installationId: id, status: row.status, automation: false };
     },

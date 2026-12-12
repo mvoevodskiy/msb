@@ -6,6 +6,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { createServer } from '../src/api/server.mjs';
 import { loadConfig } from '../src/config.mjs';
+import { createJobService } from '../src/jobs/service.mjs';
+import { createPaymentLedger } from '../src/payments/ledger.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
 
 async function paymentPortal(t, ctx) {
@@ -47,4 +49,33 @@ test('checkout Init overrides the terminal callback only for an explicit public 
     await post('init', { installation_id: 'site_order', tariff_id: 'full' });
     assert.equal(sent.NotificationURL, expected);
   }
+});
+
+test('sync returns recorded refunds in payment creation order without rechecking them at the bank', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'msb-refund-sync-'));
+  t.after(() => rm(root, { recursive: true }));
+  const config = loadConfig({ MSB_UPDATES_DATA: root, PORTAL_SERVICE_TOKEN: 'fixture' });
+  const paymentLedger = createPaymentLedger(root);
+  const queried = [];
+  const tbank = { configured: true, state: async id => {
+    queried.push(id);
+    return { status: 'CONFIRMED' };
+  } };
+  const post = await paymentPortal(t, { config, tbank, paymentLedger, jobs: createJobService(root) });
+  const installation_id = 'site_refund';
+  const sync = async () => (await post('sync', { installation_id })).status;
+  const record = (id, status) => paymentLedger.add({
+    installation_id, order_id: 'order_' + id, payment_id: id, tariff_id: 'full', status,
+  });
+
+  assert.equal(await sync(), 'none');
+  await record('1', 'refunded');
+  assert.equal(await sync(), 'refunded');
+  assert.equal(await sync(), 'refunded');
+  assert.deepEqual(queried, []);
+  await record('2', 'confirmed');
+  assert.equal(await sync(), 'confirmed');
+  await record('3', 'refunded');
+  assert.equal(await sync(), 'refunded');
+  assert.deepEqual(queried, ['2', '2']);
 });
