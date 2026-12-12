@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import cp from 'node:child_process';
+import { isTurnRunner } from '../helpers/turn-runner-fixture.mjs';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { syncBuiltinESMExports } from 'node:module';
@@ -16,8 +17,9 @@ const { fixtureClaudeVersion } = await import('../helpers/claude-version-fixture
 await fixtureClaudeVersion(home, cliVersion);
 const calls = [];
 let project = null, stateBefore = null;
-cp.spawn = (command, args, options) => {
-  if (command !== 'claude' || options.env.HOME !== home) throw Error('Unexpected CLI');
+cp.spawn = (command, argv, options) => {
+  if (!isTurnRunner(command, argv) || options.env.HOME !== home) throw Error('Unexpected CLI');
+  const args = argv.slice(1);
   const child = new EventEmitter();
   child.stdout = new PassThrough(); child.stderr = new PassThrough(); child.stdin = new PassThrough();
   child.kill = () => true;
