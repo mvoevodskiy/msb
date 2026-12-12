@@ -174,7 +174,7 @@ export async function restoreSnapshot(snapshotDir, { kind, env = process.env }) 
   assertKind(kind);
   const manifest = JSON.parse(await fs.readFile(path.join(snapshotDir, 'manifest.json'), 'utf8'));
   if (manifest.format !== 1 || manifest.kind !== kind) throw new Error('Эта копия другого набора');
-  const layout = await resolveLayout(kind, env);
+  const layout = await resolveLayout(kind, env, { restore: true });
   const trees = new Map(layout.trees.map(item => [item.label, item.dir]));
   const files = new Map(layout.files.map(item => [item.label, item.file]));
   const payload = path.join(snapshotDir, 'payload');

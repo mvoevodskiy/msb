@@ -194,3 +194,24 @@ test('chosen copy restores from local disk and from Yandex', async () => {
     assert.equal(await fs.readFile(path.join(fx.home, 'projects', 'demo', 'readme.txt'), 'utf8'), 'project-v1\n');
   } finally { await fx.remove(); }
 });
+
+test('restore recreates missing roots at the configured physical workspace and its sibling', async t => {
+  const fx = await fixture();
+  t.after(() => fx.remove());
+  const aliasDir = path.join(fx.home, 'aliases');
+  const alias = path.join(aliasDir, 'workspace');
+  await fs.mkdir(aliasDir);
+  await fs.symlink('../workspace', alias);
+  const env = { ...fx.env, MSB_WORKSPACE_DIR: alias };
+  for (const kind of ['projects', 'workspace']) await runBackup({ kind, env });
+
+  const projects = path.join(fx.home, 'projects');
+  await fs.rename(projects, projects + '.previous');
+  await fs.rename(fx.workspace, fx.workspace + '.previous');
+  await restoreLatest({ kind: 'projects', env });
+  assert.equal(await fs.readFile(path.join(projects, 'demo', 'readme.txt'), 'utf8'), 'project-v1\n');
+  await assert.rejects(fs.access(path.join(aliasDir, 'projects')), { code: 'ENOENT' });
+  await restoreLatest({ kind: 'workspace', env });
+  assert.equal(await fs.readFile(path.join(fx.workspace, 'SOUL.md'), 'utf8'), 'soul-v1\n');
+  assert.equal(await fs.readlink(alias), '../workspace');
+});
