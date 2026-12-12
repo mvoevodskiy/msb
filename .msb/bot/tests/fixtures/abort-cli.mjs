@@ -32,13 +32,14 @@ if (role === 'descendant') {
   });
   process.on('SIGTERM', () => { record('SIGTERM'); process.exit(0); });
   if (scenario === 'group') {
+    process.on('exit', code => fs.appendFileSync(trace, JSON.stringify({ role, pid: process.pid, exitCode: code }) + '\n'));
     const descendant = spawn(process.execPath, [process.argv[1], 'descendant'], {
       env: process.env, stdio: ['ignore', 'inherit', 'inherit'],
     });
     const ready = setInterval(() => {
       if (!fs.existsSync(`${trace}.ready`)) return;
       clearInterval(ready);
-      emit({ type: 'reference_ready', leaderPid: process.pid, descendantPid: descendant.pid });
+      emit({ type: 'reference_ready', runnerPid: process.ppid, nativePid: process.pid, descendantPid: descendant.pid });
     }, 10);
   } else {
     emit({ type: 'reference_ready', leaderPid: process.pid });
