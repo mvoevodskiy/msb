@@ -1,10 +1,10 @@
-# Временные реквизиты, пока нет настоящих. Одни нули — это не данные.
-temporary: true
-inn: "000000000000"
-ogrnip: "000000000000000"
-address: "000000"
-phone: "00000000000"
-email: "0000000000"
+# Реквизиты исполнителя в оферте, политике и согласии.
+temporary: false
+inn: "781433572169"
+ogrnip: "326784700094301"
+address: "Россия, г. Санкт-Петербург, ул. Савушкина, д. 115, к. 1"
+phone: "+79952355555"
+email: "m@aide.win"
 service_name: "Aide"
 payment_provider: "Т-Банк"
 tariffs_url: "https://aide.win/#pricing"
