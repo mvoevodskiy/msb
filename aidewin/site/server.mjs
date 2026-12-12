@@ -230,7 +230,7 @@ export function createSite(options = {}) {
       if (req.method === 'POST' && url.pathname === '/api/orders') {
         const raw = await readBody(req, 8000);
         const body = JSON.parse(raw || '{}');
-        if (JSON.stringify(body).match(/pan|cvv|card/i)) {
+        if (hasCardField(body)) {
           send(res, 400, JSON.stringify({ message: 'Номер карты на сайт не принимается.' }), 'application/json; charset=utf-8');
           return;
         }
@@ -320,6 +320,19 @@ export function createSite(options = {}) {
   });
 
   return { server, plans, content };
+}
+
+function hasCardField(body) {
+  const pending = [body];
+  while (pending.length) {
+    const value = pending.pop();
+    if (value === null || typeof value !== 'object') continue;
+    for (const [key, child] of Object.entries(value)) {
+      if (/pan|cvv|card/i.test(key)) return true;
+      pending.push(child);
+    }
+  }
+  return false;
 }
 
 function readBody(req, limit) {
