@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { renderFlow, routes } from './flow.mjs';
-import { languages, loadCopy, renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
+import { isPaymentReferenceParam, languages, loadCopy, renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const voiceDir = path.join(root, '..', 'aide-voice');
@@ -154,7 +154,7 @@ export function createSite(options = {}) {
   };
   if (options.preview) {
     for (const currency of ['USD','EUR']) {
-      const demo = {enabled:true};
+      const demo = {enabled:true, reference_param:'order_ref'};
       content.tariffs.plans.forEach(({id},index) => {
         demo[id] = {amount:index + 1, checkout_url:'https://example.invalid/' + currency + '/' + id};
       });
@@ -242,7 +242,7 @@ export function createSite(options = {}) {
           const ref = config?.reference_param;
           if (typeof currency !== 'string' || config?.enabled !== true ||
               !content.tariffs.plans.some(p => p.id === tariffId) ||
-              typeof ref !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(ref) ||
+              !isPaymentReferenceParam(ref) ||
               body.subscriptionAccepted || typeof name !== 'string' || !name.trim() ||
               typeof contact !== 'string' || !contact.trim() || offerAccepted !== true || privacyAccepted !== true) {
             send(res,400,'{}','application/json');

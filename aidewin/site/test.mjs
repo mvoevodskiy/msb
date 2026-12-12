@@ -183,6 +183,10 @@ test('alternative currencies need complete prices and hosted checkout links', ()
   for (const {id} of tariffs.plans) {
     eur[id] = {amount: 12.34, checkout_url: 'https://example.invalid/' + id};
   }
+  assert.throws(() => loadCopy('de', tariffs), /EUR.*reference_param/);
+  eur.reference_param = ' ';
+  assert.throws(() => loadCopy('de', tariffs), /EUR.*reference_param/);
+  eur.reference_param = 'order_ref';
   const page = renderHero(loadCopy('de', tariffs));
   assert.match(page, /data-currency="EUR"/);
   assert.match(page, /12,34\s€/);
