@@ -1,5 +1,4 @@
 .why-aide {
-  background: linear-gradient(160deg, #f4f7ff 0%, #eef3ff 73%, #f6f8ff 100%);
   color: var(--ink, #101828);
   scroll-margin-top: 1rem;
 }
