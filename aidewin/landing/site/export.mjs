@@ -10,7 +10,8 @@ const heroDir = path.resolve(siteDir, '..');
 const outDir = path.join(heroDir, 'dist');
 const assetsDir = path.join(outDir, 'assets');
 mkdirSync(assetsDir, { recursive: true });
-const copy = loadCopy();
+const copies = languages.map(locale => loadCopy(locale));
+const copy = copies[0];
 const heroHtml = renderHero(copy);
 const markupImages = [...heroHtml.matchAll(/<img\b[^>]*?\ssrc="(assets\/[^"]+)"/g)].map(match => match[1]);
 const assetPaths = new Set([
@@ -20,11 +21,11 @@ const assetPaths = new Set([
   ...copy.demo.scenarios.map(scenario => scenario.draftCover).filter(Boolean),
   ...copy.demo.scenarios.map(scenario => scenario.sketchCover).filter(Boolean),
   ...copy.demo.scenarios.map(scenario => scenario.revision?.result?.cover).filter(Boolean),
-  ...copy.demo.scenarios.map(scenario => scenario.voiceAudio).filter(Boolean),
+  ...copies.flatMap(({demo}) => demo.scenarios.map(scenario => scenario.voiceAudio).filter(Boolean)),
   ...copy.demo.bots.map(bot => bot.avatar), ...markupImages, 'assets/favicon.svg',
   ...copy.team.roles.map(role => role.avatar),
   ...copy.team.roles.map(role => role.result?.cover).filter(Boolean),
-  ...copy.onboarding.turns.flatMap(turn => turn.recording?.voiceAudio ?? []),
+  ...copies.flatMap(({onboarding}) => onboarding.turns.flatMap(turn => turn.recording?.voiceAudio ?? [])),
   copy.onboarding.result.src, ...Object.values(copy.onboarding.siteMockup.assets),
 ]);
 const assets = new Map();
@@ -72,8 +73,8 @@ for (const [tag, file] of [...stylesheets, ...scripts]) {
   }
 }
 const filename = (prefix, locale) => prefix + (locale === 'ru' ? '' : '.' + locale) + '.html';
-for (const locale of languages) {
-  const localized = locale === 'ru' ? copy : loadCopy(locale);
+for (const localized of copies) {
+  const {locale} = localized;
   let staticHtml = renderHero(localized, undefined, code => filename('index', code));
   for (const [tag, versioned] of versions) staticHtml = staticHtml.replace(tag, () => versioned);
   staticHtml = staticHtml.replace('</body>', () => widget + '</body>');

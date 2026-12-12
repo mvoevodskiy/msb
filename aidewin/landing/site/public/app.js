@@ -183,7 +183,6 @@
   let currentDownload = null;
   let documentRequest = 0;
   let voiceAudio = null;
-  let voiceUtterance = null;
   let voiceLoadTimer = null;
   let activeVoiceMessage = null;
   let voiceRequest = 0;
@@ -233,9 +232,6 @@
       voiceAudio.pause();
       voiceAudio.remove();
       voiceAudio = null;
-    } else if (voiceUtterance) {
-      voiceUtterance = null;
-      window.speechSynthesis.cancel();
     }
     setVoiceState(activeVoiceMessage, 'idle');
     activeVoiceMessage = null;
@@ -849,35 +845,20 @@
     };
     activeVoiceMessage = message;
     loading();
-    if (locale === 'ru' && s.voiceAudio) {
-      voiceAudio = document.createElement('audio');
-      voiceAudio.hidden = true;
-      voiceAudio.src = s.voiceAudio;
-      document.body.append(voiceAudio);
-      voiceAudio.addEventListener('playing', started);
-      voiceAudio.addEventListener('waiting', loading);
-      voiceAudio.addEventListener('pause', finish, {once: true});
-      voiceAudio.addEventListener('ended', finish, {once: true});
-      voiceAudio.addEventListener('error', fail, {once: true});
-      voiceAudio.play().catch(fail);
-      return;
-    }
-    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+    if (!s.voiceAudio) {
       fail();
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(s.voice);
-    voiceUtterance = utterance;
-    utterance.lang=locale; utterance.rate=1.05;
-    const voice=window.speechSynthesis.getVoices().find(v=>v.lang.toLowerCase().startsWith(locale));
-    if(voice)utterance.voice=voice;
-    utterance.onstart = started;
-    utterance.onend = finish;
-    utterance.onerror = event => {
-      if (['canceled', 'interrupted'].includes(event.error)) finish();
-      else fail();
-    };
-    window.speechSynthesis.speak(utterance);
+    voiceAudio = document.createElement('audio');
+    voiceAudio.hidden = true;
+    voiceAudio.src = s.voiceAudio;
+    document.body.append(voiceAudio);
+    voiceAudio.addEventListener('playing', started);
+    voiceAudio.addEventListener('waiting', loading);
+    voiceAudio.addEventListener('pause', finish, {once: true});
+    voiceAudio.addEventListener('ended', finish, {once: true});
+    voiceAudio.addEventListener('error', fail, {once: true});
+    voiceAudio.play().catch(fail);
   }
   const soundToggles = [...document.querySelectorAll('[data-sound-toggle]')];
   function syncSoundControls() {
@@ -894,7 +875,7 @@
       const trigger = event.currentTarget;
       for (const button of soundToggles) button.disabled = true;
       const recordings = content.onboarding?.turns.flatMap(turn => turn.recording?.voiceAudio ?? []) ?? [];
-      await sound.enable(locale === 'ru' ? [...config.scenarios.map(s => s.voiceAudio), ...recordings].filter(Boolean) : []);
+      await sound.enable([...config.scenarios.map(s => s.voiceAudio), ...recordings].filter(Boolean));
       for (const button of soundToggles) button.disabled = false;
       trigger.focus({preventScroll: true});
       if (!sound.enabled) {

@@ -83,6 +83,20 @@ export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentD
     }
   }
   if (translations) translate(copy);
+  if (locale !== 'ru') {
+    const localizedAudio = loadYaml(contentDir, 'voice-locales.json')[locale];
+    const recordings = [
+      ...copy.demo.scenarios.filter(scenario => scenario.voiceAudio),
+      ...copy.onboarding.turns.flatMap(turn => turn.recording ? [turn.recording] : []),
+    ];
+    for (const recording of recordings) {
+      const audio = localizedAudio?.[recording.voiceAudio];
+      if (!audio) throw new Error('Missing voice recording: ' + locale + '/' + recording.voiceAudio);
+      Object.assign(recording, audio);
+      const seconds = Math.floor(audio.durationMs / 1000);
+      recording.voiceDuration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+  }
   Object.assign(copy.pricing, {options, currency});
   return copy;
 }
