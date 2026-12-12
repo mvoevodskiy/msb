@@ -378,6 +378,12 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         throw apiError(400, 'CONSENT_REQUIRED', 'Нужны оферта и политика.');
       }
       if (kind === 'payment' && !TARIFFS.has(tariffId)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
+      const submittedNote = String(body.note || '').trim();
+      // The public site's entire JSON request is limited to 8000 bytes.
+      if (kind === 'appeal' && Buffer.byteLength(submittedNote, 'utf8') > 8000) {
+        throw apiError(400, 'NOTE_TOO_LONG', 'Слишком длинный текст обращения.');
+      }
+      const note = kind === 'appeal' ? submittedNote : submittedNote.slice(0, 500);
       const customer = db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(name, now());
       const installationId = `site_${randomBytes(8).toString('hex')}`;
       const status = kind === 'payment' ? 'awaiting_payment' : 'lead';
@@ -385,7 +391,6 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         (id, customer_id, tariff_id, period_end, status, created_at) VALUES (?, ?, ?, '', ?, ?)`).run(
         installationId, Number(customer.lastInsertRowid), kind === 'payment' ? tariffId : '', status, now(),
       );
-      const note = String(body.note || '').trim().slice(0, 500);
       const requestBody = [
         kind === 'business' ? 'Заявка с сайта, для бизнеса' : kind === 'appeal' ? 'Обращение: возврат или отмена подписки' : `Заявка на оплату тарифа ${tariffId}`,
         kind === 'payment'
