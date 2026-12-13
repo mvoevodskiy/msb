@@ -209,6 +209,21 @@ export function createSite(options = {}) {
     res.end(body);
   }
 
+  // Предел заявок с одного адреса: по умолчанию 20 за 10 минут. options.orderLimit = false выключает.
+  const orderLimit = options.orderLimit === false ? null : { max: 20, windowMs: 10 * 60 * 1000, ...(options.orderLimit || {}) };
+  const orderHits = new Map();
+  function orderLimited(req) {
+    if (!orderLimit) return false;
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    const ip = forwarded || req.socket.remoteAddress || 'unknown';
+    const at = Date.now();
+    const hit = orderHits.get(ip) || { count: 0, until: at + orderLimit.windowMs };
+    if (hit.until < at) { hit.count = 0; hit.until = at + orderLimit.windowMs; }
+    hit.count += 1;
+    orderHits.set(ip, hit);
+    if (orderHits.size > 10000) orderHits.delete(orderHits.keys().next().value);
+    return hit.count > orderLimit.max;
+  }
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
@@ -240,6 +255,11 @@ export function createSite(options = {}) {
         return;
       }
       if (req.method === 'POST' && url.pathname === '/api/orders') {
+        if (orderLimited(req)) {
+          res.setHeader('Retry-After', '600');
+          send(res, 429, JSON.stringify({ message: 'Слишком много заявок. Попробуйте позже.' }), 'application/json; charset=utf-8');
+          return;
+        }
         const raw = await readBody(req, 8000);
         const body = JSON.parse(raw || '{}');
         if (hasCardField(body)) {
@@ -274,6 +294,13 @@ export function createSite(options = {}) {
           created.paymentUrl = target.href;
         } else {
           created = await crm('/api/site/orders', body);
+          // payments.live в site.yaml и TBANK_SANDBOX Портала должны совпадать: CRM сообщает режим банка.
+          const live = content.site?.payments?.live === true;
+          if ((live && created.bank === 'sandbox') || (!live && created.bank === 'live')) {
+            console.error('payments mode mismatch: site live=' + live + ', portal bank=' + created.bank);
+            send(res, 503, JSON.stringify({ message: 'Оплата временно недоступна.', installationId: created.installationId }), 'application/json; charset=utf-8');
+            return;
+          }
         }
         send(res, 201, JSON.stringify(created), 'application/json; charset=utf-8');
         return;
@@ -381,13 +408,24 @@ export function createSite(options = {}) {
   return { server, plans, content };
 }
 
+const CARD_SEGMENTS = new Set(['card', 'cards', 'pan', 'cvv', 'cvc', 'cvv2', 'cvc2', 'cardnumber', 'cardholder']);
+
+// Поле карты по границам сегментов ключа: card, pan, cvv, cvc, card_number, cardNumber.
+// Обычные ключи вроде company или expand не задевает.
+function isCardKey(key) {
+  const raw = String(key || '');
+  if (/номер[\s_-]*карт|^карт[аы]?$/i.test(raw)) return true;
+  const parts = raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return parts.some((part) => CARD_SEGMENTS.has(part)) || CARD_SEGMENTS.has(parts.join(''));
+}
+
 function hasCardField(body) {
   const pending = [body];
   while (pending.length) {
     const value = pending.pop();
     if (value === null || typeof value !== 'object') continue;
     for (const [key, child] of Object.entries(value)) {
-      if (/pan|cvv|card/i.test(key)) return true;
+      if (isCardKey(key)) return true;
       pending.push(child);
     }
   }

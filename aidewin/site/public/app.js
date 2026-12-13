@@ -111,6 +111,13 @@
     let polls = 0;
     const refresh = () => post('/api/orders/' + encodeURIComponent(id) + '/sync').then((result) => {
       const status = result.status;
+      // Возврат из банка в другом браузере (СБП): тариф берём из заказа, а не из запасного full.
+      if (!params.has('plan') && /^(start|full|max)$/.test(result.tariffId || '') && result.tariffId !== plan) {
+        params.set('plan', result.tariffId);
+        params.set('id', id);
+        location.replace(location.pathname + '?' + params);
+        return;
+      }
       const ready = status === 'ready';
       const broken = status === 'failed';
       const botLink = [result.startLink, result.botLink].find((value) => /^https:\/\/t\.me\/[A-Za-z0-9_]{5,64}(\?start=[A-Za-z0-9_-]{16,64})?$/.test(value || '')) || '';
