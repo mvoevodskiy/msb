@@ -47,7 +47,7 @@ for key, value in wanted.items():
         out.append(key + "=" + value)
 path.write_text("\\n".join(out) + "\\n")
 PY
-chown client:client "$envf"
+chown ${user}:${user} "$envf"
 chmod 600 "$envf"
 echo MSB_UPDATES_URL_SET
 `;

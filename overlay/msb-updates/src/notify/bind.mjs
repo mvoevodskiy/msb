@@ -9,6 +9,11 @@ export async function bindStart(contacts, update) {
   if (!chat || !match) return { bound: false };
   const installationId = match[1].slice(0, 80);
   if (!/^[\w-]+$/.test(installationId)) return { bound: false };
+  // Заявку, уже привязанную к другому чату, чужая ссылка не перехватывает.
+  const existing = typeof contacts.get === 'function' ? await contacts.get(installationId) : null;
+  if (existing?.telegram_chat_id && String(existing.telegram_chat_id) !== String(chat)) {
+    return { bound: false, reason: 'taken', installationId };
+  }
   await contacts.save({ installation_id: installationId, telegram_chat_id: chat });
   return { bound: true, chatId: chat, installationId };
 }

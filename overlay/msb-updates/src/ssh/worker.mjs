@@ -118,8 +118,11 @@ export function createSshWorker({
   async function adoptKnownHost(intent) {
     if (!clients || !intent.host || !intent.installation_id) return;
     const current = await clients.getInstallation(intent.installation_id);
-    const known = await clients.findByHost(intent.host, current?.owner_tg_user_id);
+    // Заказы сайта без владельца в Telegram не сливаем с чужими записями того же адреса и не удаляем.
+    if (!current || current.origin === 'site' || current.owner_tg_user_id == null) return;
+    const known = await clients.findByHost(intent.host, current.owner_tg_user_id);
     if (!known || known.id === intent.installation_id) return;
+    if (known.origin === 'site' || known.owner_tg_user_id !== current.owner_tg_user_id) return;
     const token = secretBox?.peek(intent.installation_id);
     if (token) {
       secretBox.put(known.id, token);
@@ -357,6 +360,20 @@ export function createSshWorker({
           return;
         }
         await intents.appendLog(intent.id, 'telegram reachable');
+      } else {
+        // Свой сервер клиента или пул: без доступа к api.telegram.org бот стоял бы молча.
+        const tgCheck = await runner.run(intent.host, {
+          port: intent.port,
+          user,
+          command: "curl -fsS -o /dev/null --max-time 12 https://api.telegram.org/ && echo MSB_TG_OK || echo MSB_TG_FAIL",
+          timeoutMs: 30000,
+        });
+        if ((tgCheck.stdout || '').includes('MSB_TG_FAIL')) {
+          await intents.appendLog(intent.id, 'telegram unreachable');
+          await failSetup(intent, 'telegram_unreachable', platformToken);
+          return;
+        }
+        await intents.appendLog(intent.id, (tgCheck.stdout || '').includes('MSB_TG_OK') ? 'telegram reachable' : 'telegram check skipped');
       }
 
       const botToken = secretBox?.peek(intent.installation_id) || null;
@@ -599,7 +616,14 @@ export function createSshWorker({
       await intents.appendLog(intent.id, redact(String(run.stderr || out || reason), [botToken, claimToken].filter(Boolean)).slice(0, 500));
       await intents.setStatus(intent.id, 'failed', { error: reason });
       if (intent.installation_id && clients) {
-        await clients.updateInstallation(intent.installation_id, { bot_installed: false, error: reason });
+        // Задание сброшено: повтор (новый токен бота, действие CRM) ставит bot_install заново.
+        const failedRec = await clients.getInstallation(intent.installation_id);
+        await clients.updateInstallation(intent.installation_id, {
+          bot_installed: false,
+          bot_job_id: null,
+          error: reason,
+          ...(failedRec?.origin === 'site' ? { status: 'failed' } : {}),
+        });
       }
       return;
     }
