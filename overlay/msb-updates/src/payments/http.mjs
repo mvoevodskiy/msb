@@ -8,11 +8,11 @@ import { readBody, readJsonBody, sendJson } from '../util.mjs';
 import { emailOf } from '../notify/contacts.mjs';
 import { applyBankStatus } from './apply.mjs';
 import {
-  acceptBotToken, acceptHostAddress, acceptHostToken, announceHost, hostOffer, provisionView, resumePaidInstall, startPaidInstall,
+  acceptBotToken, acceptHostAddress, acceptHostToken, announceHost, hostOffer, installBranch, provisionView, resumePaidInstall, startPaidInstall,
 } from './provision.mjs';
 import { forgetRebill } from './charge.mjs';
 import { createPaymentLedger } from './ledger.mjs';
-import { createTbank, tbankNoticeOk } from './tbank.mjs';
+import { createTbank, tbankNoticeOk, tbankReceipt } from './tbank.mjs';
 
 function bankOf(ctx) {
   return ctx.tbank || createTbank(ctx.config.tbank || {});
@@ -27,6 +27,43 @@ async function readNotice(req) {
   if (!raw) return {};
   try { return JSON.parse(raw); } catch { /* форма банка */ }
   return Object.fromEntries(new URLSearchParams(raw));
+}
+
+// Заказ не в рублях оплачен вне Т-Банка. Сотрудник подтверждает оплату в CRM:
+// Портал записывает подтверждённую строку ledger и запускает ту же ветку установки, что и CONFIRMED банка.
+export async function confirmExternal(ctx, body) {
+  const installationId = String(body.installation_id || '');
+  const tariffId = String(body.tariff_id || '');
+  if (!/^site_[a-f0-9]{16}$/.test(installationId)) throw Object.assign(new Error('bad_order'), { status: 400, code: 'bad_order' });
+  if (!installBranch(tariffId)) throw Object.assign(new Error('unknown_tariff'), { status: 400, code: 'unknown_tariff' });
+  if (!ctx.jobs || !ctx.clients) throw Object.assign(new Error('jobs_off'), { status: 503, code: 'jobs_off' });
+  const ledger = ledgerOf(ctx);
+  let row = (await ledger.forInstallation(installationId)).find((item) => item.external === true);
+  if (!row) {
+    const orderId = `x${randomBytes(12).toString('hex')}`.slice(0, 36);
+    await ledger.add({
+      order_id: orderId,
+      payment_id: '',
+      installation_id: installationId,
+      tariff_id: tariffId,
+      amount: 0,
+      status: 'pending',
+      recurrent: false,
+      defer: true,
+      renewal: false,
+      days: Number(body.days) > 0 ? Number(body.days) : 30,
+      external: true,
+      currency: String(body.currency || '').slice(0, 3),
+      external_amount: Number(body.amount) || 0,
+    });
+    await applyBankStatus({
+      jobs: ctx.jobs, ledger, charges: null, grants: ctx.grants, clients: ctx.clients, pools: ctx.pools,
+      notice: { OrderId: orderId, Status: 'CONFIRMED' },
+    });
+    row = await ledger.byOrder(orderId);
+  }
+  const started = await startPaidInstall({ ...ctx, row });
+  return { status: row.status, provision: (await provisionView(ctx, installationId)) || started };
 }
 
 export async function handlePayments(req, res, url, ctx) {
@@ -90,6 +127,19 @@ export async function handlePayments(req, res, url, ctx) {
     return true;
   }
 
+  if (req.method === 'POST' && pathname === '/v1/payments/external-confirm') {
+    if (!serviceActor(ctx, req)) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return true;
+    }
+    try {
+      sendJson(res, 200, await confirmExternal(ctx, await readJsonBody(req)));
+    } catch (err) {
+      sendJson(res, err.status || 400, { error: err.code || 'bad_order' });
+    }
+    return true;
+  }
+
   if (!pathname.startsWith('/v1/payments/tbank')) return false;
   const bank = bankOf(ctx);
   const ledger = ledgerOf(ctx);
@@ -100,13 +150,16 @@ export async function handlePayments(req, res, url, ctx) {
       sendJson(res, 401, { error: 'bad_token' });
       return true;
     }
-    if (ctx.jobs) {
-      await applyBankStatus({ jobs: ctx.jobs, ledger, charges: ctx.charges, grants: ctx.grants, clients: ctx.clients, notice });
-      const orderId = String(notice?.OrderId || '');
-      const paymentId = String(notice?.PaymentId || '');
-      const row = (orderId && await ledger.byOrder(orderId)) || (paymentId && await ledger.byPayment(paymentId));
-      if (row) await startPaidInstall({ ...ctx, row });
+    if (!ctx.jobs) {
+      // Без очереди заданий статус не применить: банк повторит уведомление.
+      sendJson(res, 503, { error: 'jobs_off' });
+      return true;
     }
+    await applyBankStatus({ jobs: ctx.jobs, ledger, charges: ctx.charges, grants: ctx.grants, clients: ctx.clients, pools: ctx.pools, notice });
+    const orderId = String(notice?.OrderId || '');
+    const paymentId = String(notice?.PaymentId || '');
+    const row = (orderId && await ledger.byOrder(orderId)) || (paymentId && await ledger.byPayment(paymentId));
+    if (row) await startPaidInstall({ ...ctx, row });
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('OK');
     return true;
@@ -151,8 +204,14 @@ export async function handlePayments(req, res, url, ctx) {
       const orderId = `p${randomBytes(12).toString('hex')}`.slice(0, 36);
       const recurrent = body.recurrent === true || body.recurrent === false ? body.recurrent === true : true;
       const days = Number(body.days) > 0 ? Number(body.days) : 30;
+      const amount = price * Math.max(1, Number(body.months) || 1) * 100;
+      const receiptCfg = ctx.config.tbankReceipt;
+      const receipt = receiptCfg?.enabled
+        ? tbankReceipt({ email: emailOf(body.contact), amount, name: `Тариф ${tariffId}`, taxation: receiptCfg.taxation, tax: receiptCfg.tax })
+        : null;
       const link = await bank.init({
-        amount: price * Math.max(1, Number(body.months) || 1) * 100,
+        amount,
+        ...(receipt ? { receipt } : {}),
         orderId,
         description: `Тариф ${tariffId}`,
         customerKey: installationId,
@@ -191,7 +250,11 @@ export async function handlePayments(req, res, url, ctx) {
           status = row.status;
           continue;
         }
-        if (!row.payment_id) continue;
+        if (!row.payment_id) {
+          // Внешняя оплата (не рубли) подтверждена сотрудником, банка у неё нет.
+          if (row.status === 'confirmed') status = 'confirmed';
+          continue;
+        }
         const state = await bank.state(row.payment_id);
         const applied = await applyBankStatus({
           jobs: ctx.jobs,
@@ -199,6 +262,7 @@ export async function handlePayments(req, res, url, ctx) {
           charges: ctx.charges,
           grants: ctx.grants,
           clients: ctx.clients,
+          pools: ctx.pools,
           notice: { OrderId: row.order_id, PaymentId: row.payment_id, Status: state.status, RebillId: state.rebillId },
         });
         status = applied.status || 'none';

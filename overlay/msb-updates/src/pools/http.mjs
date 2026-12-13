@@ -19,6 +19,13 @@ async function verifyPlatform(ctx, platform) {
   }
 }
 
+import { retryWaiting } from '../payments/provision.mjs';
+
+// Пополнение пула или площадки сразу подхватывает заказы no_server, no_model и no_bot.
+async function refill(ctx) {
+  await retryWaiting({ ...ctx, at: new Date() }).catch(() => []);
+}
+
 export async function handlePools(req, res, url, ctx) {
   const { pathname } = url;
   if (!pathname.startsWith('/v1/pools')) return false;
@@ -42,7 +49,9 @@ export async function handlePools(req, res, url, ctx) {
       }
       if (req.method === 'POST') {
         const body = await readJsonBody(req);
-        sendJson(res, 200, await ctx.pools.setPlatform(body, (clean) => verifyPlatform(ctx, clean)));
+        const platform = await ctx.pools.setPlatform(body, (clean) => verifyPlatform(ctx, clean));
+        await refill(ctx);
+        sendJson(res, 200, platform);
         return true;
       }
       if (req.method === 'DELETE') {
@@ -56,11 +65,15 @@ export async function handlePools(req, res, url, ctx) {
       return true;
     }
     if (req.method === 'POST' && pathname === '/v1/pools/servers') {
-      sendJson(res, 201, await ctx.pools.addServer(await readJsonBody(req)));
+      const added = await ctx.pools.addServer(await readJsonBody(req));
+      await refill(ctx);
+      sendJson(res, 201, added);
       return true;
     }
     if (req.method === 'POST' && pathname === '/v1/pools/models') {
-      sendJson(res, 201, await ctx.pools.addModel(await readJsonBody(req)));
+      const added = await ctx.pools.addModel(await readJsonBody(req));
+      await refill(ctx);
+      sendJson(res, 201, added);
       return true;
     }
     if (req.method === 'POST' && pathname === '/v1/pools/bots') {
@@ -70,7 +83,9 @@ export async function handlePools(req, res, url, ctx) {
         const lookup = ctx.telegramGetMe || ((token) => telegramBotUsername(token));
         username = await lookup(body.secret.trim()) || '';
       }
-      sendJson(res, 201, await ctx.pools.addBot({ ...body, username }));
+      const added = await ctx.pools.addBot({ ...body, username });
+      await refill(ctx);
+      sendJson(res, 201, added);
       return true;
     }
     if (req.method === 'POST' && (pathname === '/v1/pools/release' || pathname === '/v1/pools/remove')) {

@@ -4,6 +4,21 @@
 
 import { addDays } from '../jobs/term.mjs';
 import { revokeRefundedGrant } from './access.mjs';
+import { releaseRefunded } from './provision.mjs';
+
+const applying = new Map();
+
+// notify и sync могут прийти одновременно по одной строке ledger: применяем по очереди.
+export function applyBankStatus(args) {
+  const key = String(args?.notice?.OrderId || args?.notice?.PaymentId || '');
+  if (!key) return applyBankStatusNow(args);
+  const prev = applying.get(key) || Promise.resolve();
+  const run = prev.then(() => applyBankStatusNow(args), () => applyBankStatusNow(args));
+  const tail = run.then(() => undefined, () => undefined);
+  applying.set(key, tail);
+  tail.then(() => { if (applying.get(key) === tail) applying.delete(key); });
+  return run;
+}
 
 const PAID = new Set(['CONFIRMED']);
 const FAILED = new Set(['REJECTED', 'AUTH_FAIL', 'DEADLINE_EXPIRED']);
@@ -45,12 +60,13 @@ function rememberCharge(charges, state, row, notice, paymentId) {
   return charges.save(state);
 }
 
-export async function applyBankStatus({ jobs, ledger, charges = null, grants = null, clients = null, notice }) {
+async function applyBankStatusNow({ jobs, ledger, charges = null, grants = null, clients = null, pools = null, notice }) {
   const orderId = String(notice?.OrderId || '');
   const paymentId = String(notice?.PaymentId || '');
   const row = (orderId && await ledger.byOrder(orderId)) || (paymentId && await ledger.byPayment(paymentId));
   if (!row) return { applied: false, reason: 'unknown_order' };
   const status = String(notice?.Status || '');
+  const previous = row.status;
   if (paymentId) row.payment_id = paymentId;
   row.bank_status = status;
   if (PAID.has(status) && row.status !== 'confirmed' && row.status !== 'refunded') {
@@ -115,7 +131,11 @@ export async function applyBankStatus({ jobs, ledger, charges = null, grants = n
     row.status = 'refunded';
     if (row.amount) row.refunded = Number(row.amount);
   }
+  const refundedNow = row.status === 'refunded' && previous !== 'refunded';
   await ledger.save(row);
+  if (refundedNow && row.defer && clients) {
+    await releaseRefunded({ clients, pools }, row.installation_id);
+  }
   if (row.defer && row.status === 'refunded' && grants) {
     await revokeRefundedGrant(grants, ledger, await grants.get(row.installation_id));
   }

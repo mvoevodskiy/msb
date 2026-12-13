@@ -67,6 +67,12 @@ export function loadConfig(envMap = process.env) {
     siteHost: String(envMap.SITE_HOST || 'aide.win').trim(),
     kzHost: String(envMap.KZ_HOST || '5.180.46.94').trim(),
     tbank: tbankFromEnv(envMap),
+    // Чек 54-ФЗ в Init, когда известна почта. По умолчанию ИП на УСН «доходы», без НДС.
+    tbankReceipt: {
+      enabled: envMap.TBANK_RECEIPT !== 'false',
+      taxation: String(envMap.TBANK_TAXATION || 'usn_income').trim(),
+      tax: String(envMap.TBANK_VAT || 'none').trim(),
+    },
     // Площадка пула «Максимума»: машина создаётся под клиента по этому токену (POOL_PLATFORM_MODE replace|fallback).
     poolPlatform: {
       provider: String(envMap.POOL_PLATFORM_PROVIDER || '').trim(),
@@ -83,7 +89,7 @@ export function loadConfig(envMap = process.env) {
     defaultSshUser: envMap.MSB_SSH_USER || 'client',
     sshStrictHostKey: envMap.MSB_SSH_STRICT !== '0',
     hoster: {
-      provider: envMap.HOSTER_PROVIDER || 'hetzner',
+      provider: envMap.HOSTER_PROVIDER || 'netangels',
       serverType: envMap.HOSTER_SERVER_TYPE || 'cpx22',
       image: envMap.HOSTER_IMAGE || 'ubuntu-24.04',
       location: envMap.HOSTER_LOCATION || 'fsn1',

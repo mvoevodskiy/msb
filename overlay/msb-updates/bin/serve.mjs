@@ -28,7 +28,7 @@ import { createChargeState } from '../src/payments/charge.mjs';
 import { createPaymentLedger } from '../src/payments/ledger.mjs';
 import { collectRenewals } from '../src/payments/renew.mjs';
 import { settleReady } from '../src/payments/access.mjs';
-import { noteSystemReady, resumePaidInstall } from '../src/payments/provision.mjs';
+import { noteSystemReady, resumePaidInstall, retryWaiting } from '../src/payments/provision.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
 import { createPoolStore } from '../src/pools/inventory.mjs';
 import { createInstallSecrets } from '../src/store/install-secrets.mjs';
@@ -117,6 +117,11 @@ renewTimer.unref();
 collectRenewals({ jobs, bank, ledger, charges })
   .then((rows) => deliverRenewals(rows, bus))
   .catch(() => {});
+// Заказы no_server, no_model и no_bot подхватываются сами, без sync из браузера клиента.
+const waitingTimer = setInterval(() => {
+  retryWaiting({ ...paymentCtx(), at: new Date() }).catch(() => {});
+}, 5 * 60 * 1000);
+waitingTimer.unref();
 const ctx = {
   config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops,
   jobs, grants, charges, ledger, contacts, pools, secrets: installSecrets,

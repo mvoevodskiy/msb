@@ -65,10 +65,30 @@ function postJson(url, payload, ca) {
   });
 }
 
+// Онлайн-чек 54-ФЗ. Одна позиция — услуга тарифа, полная оплата. Сумма в копейках.
+export function tbankReceipt({ email, amount, name, taxation = 'usn_income', tax = 'none' }) {
+  const mail = String(email || '').trim();
+  const kopecks = Number(amount);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) || !Number.isInteger(kopecks) || kopecks <= 0) return null;
+  return {
+    Email: mail,
+    Taxation: String(taxation || 'usn_income'),
+    Items: [{
+      Name: String(name || 'Подписка').slice(0, 128),
+      Price: kopecks,
+      Quantity: 1,
+      Amount: kopecks,
+      Tax: String(tax || 'none'),
+      PaymentMethod: 'full_payment',
+      PaymentObject: 'service',
+    }],
+  };
+}
+
 export function createTbank({ terminalId, password, sandbox = true, fetchImpl = fetch }) {
   return {
     configured: Boolean(terminalId && password),
-    async init({ amount, orderId, description, customerKey, recurrent = false, requireUrl = true, successUrl = '', failUrl = '', notificationUrl = '' }) {
+    async init({ amount, orderId, description, customerKey, recurrent = false, requireUrl = true, successUrl = '', failUrl = '', notificationUrl = '', receipt = null }) {
       if (!terminalId || !password) {
         throw Object.assign(new Error('tbank_off'), { code: 'tbank_off' });
       }
@@ -87,6 +107,7 @@ export function createTbank({ terminalId, password, sandbox = true, fetchImpl = 
       if (successUrl) payload.SuccessURL = String(successUrl).slice(0, 250);
       if (failUrl) payload.FailURL = String(failUrl).slice(0, 250);
       if (notificationUrl) payload.NotificationURL = String(notificationUrl).slice(0, 250);
+      if (receipt) payload.Receipt = receipt;
       return call('Init', payload, { requireUrl });
     },
 

@@ -139,10 +139,51 @@ export async function provisionView(ctx, installationId) {
   return out;
 }
 
+const ENDED = new Set(['failed', 'refunded', 'removed', 'deleted', 'delete_queued']);
+
+function ipv4Parts(host) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return null;
+  const parts = m.slice(1).map(Number);
+  return parts.every((n) => n <= 255) ? parts : null;
+}
+
+/** Адрес, на который можно ходить по SSH с Портала: не loopback, не link-local, не частная сеть. */
+export function isPublicHost(value) {
+  const host = String(value || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return false;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false;
+  const v4 = ipv4Parts(host);
+  if (v4) {
+    const [a, b] = v4;
+    if (a === 0 || a === 10 || a === 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a >= 224) return false;
+    return true;
+  }
+  if (host.includes(':')) {
+    if (host === '::' || host === '::1') return false;
+    if (/^fe[89ab]/.test(host)) return false;
+    if (/^f[cd]/.test(host)) return false;
+    if (host.startsWith('::ffff:')) return isPublicHost(host.slice(7));
+    return /^[0-9a-f:]+$/.test(host);
+  }
+  return /^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host);
+}
+
 function safeHost(value) {
   const host = String(value || '').trim();
   if (!host || host.length > 253 || /\s/.test(host) || !/^[A-Za-z0-9_.:-]+$/.test(host)) return '';
-  return host;
+  return isPublicHost(host) ? host : '';
+}
+
+async function hostOwner(clients, host, installationId) {
+  if (!clients?.listInstallations) return null;
+  const rows = await clients.listInstallations();
+  return rows.find((item) => item.id !== installationId && item.host === host && !ENDED.has(item.status)) || null;
 }
 
 function sshUser(value) {
@@ -160,10 +201,11 @@ function hosterCode(err) {
 async function queueOnce(jobs, intents, installationId, type, payload) {
   if (intents) {
     const rows = await intents.listByInstallation(installationId);
-    if (rows.some((item) => item.type === type)) return { already: true };
+    // Упавшее намерение не мешает повтору: ставим новое задание.
+    if (rows.some((item) => item.type === type && item.status !== 'failed')) return { already: true };
   }
   if (jobs?.listFor) {
-    const queued = await jobs.listFor(installationId, type);
+    const queued = (await jobs.listFor(installationId, type)).filter((job) => job.status === 'queued' || job.status === 'running');
     if (queued.length) return queued[0];
   }
   if (!jobs) return null;
@@ -367,6 +409,8 @@ async function attachHost(ctx, installationId, host, user) {
     if (rec.host && rec.host !== host) throw coded(409, 'host_taken');
     return view(rec);
   }
+  // Один активный адрес — один заказ: чужую машину к этому заказу не привязываем.
+  if (await hostOwner(ctx.clients, host, installationId)) throw coded(409, 'host_taken');
   const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'system_setup');
   await ctx.clients.updateInstallation(installationId, {
     host,
@@ -535,5 +579,60 @@ export async function resumePaidInstall(ctx) {
   }
   await settleReady({ ...ctx, installationId });
   await ctx.clients.updateInstallation(installationId, { status: 'ready', error: null });
+  await dropSpentSecrets(ctx, installationId);
   return view(await ctx.clients.getInstallation(installationId));
+}
+
+// После ready ключ хостинга клиента больше не нужен: машина создана, дальше доступ по SSH-ключу Портала.
+// Токен бота и ключ модели остаются: они нужны для переустановки и повторной доставки.
+async function dropSpentSecrets(ctx, installationId) {
+  if (!ctx.secrets) return;
+  const saved = await ctx.secrets.read(installationId).catch(() => null);
+  if (saved?.token) await ctx.secrets.write(installationId, { token: null, token_dropped_at: new Date().toISOString() });
+}
+
+/** Освобождает ресурсы пула, занятые заказом, после возврата денег. */
+export async function releaseRefunded(ctx, installationId) {
+  const id = String(installationId || '');
+  if (!id) return { released: [] };
+  const released = [];
+  if (ctx.pools?.release) {
+    for (const kind of ['servers', 'bots', 'models']) {
+      const result = await ctx.pools.release(kind, id).catch(() => null);
+      if (result?.released) released.push(kind);
+    }
+  }
+  const rec = await ctx.clients?.getInstallation(id);
+  if (rec) {
+    await ctx.clients.updateInstallation(id, {
+      status: 'refunded',
+      error: null,
+      ...(released.includes('servers') ? { pool_server_id: null } : {}),
+      ...(released.includes('bots') ? { pool_bot_id: null } : {}),
+      ...(released.includes('models') ? { pool_model_id: null } : {}),
+    });
+  }
+  return { released };
+}
+
+/** Фоновый повтор: пустой пул, недоставленная модель, пустой пул ботов. Не ждёт sync из браузера. */
+export async function retryWaiting(ctx) {
+  if (!ctx.clients?.listInstallations) return [];
+  const rows = await ctx.clients.listInstallations();
+  const done = [];
+  for (const rec of rows) {
+    if (rec.origin !== 'site') continue;
+    try {
+      if (rec.status === 'no_server' && ctx.ledger) {
+        const paid = [...await ctx.ledger.forInstallation(rec.id)].reverse()
+          .find((item) => item.status === 'confirmed' && item.defer && !item.renewal);
+        if (paid) done.push({ id: rec.id, view: await startPaidInstall({ ...ctx, row: paid }) });
+      } else if (rec.status === 'no_model' && rec.bot_installed === true) {
+        done.push({ id: rec.id, view: await resumePaidInstall({ ...ctx, installationId: rec.id, at: ctx.at || new Date() }) });
+      } else if (rec.status === 'no_bot' && rec.tariff_id === 'max' && ctx.secrets) {
+        done.push({ id: rec.id, view: await acceptBotToken({ ...ctx, installationId: rec.id, skip: true }) });
+      }
+    } catch { /* следующий проход повторит */ }
+  }
+  return done;
 }
