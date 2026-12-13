@@ -35,6 +35,8 @@ export function createIntentStore(dataDir) {
       backup_stamp: /^\d{4}-\d{2}-\d{2}T\d{6}Z$/.test(String(input.backup_stamp || '')) ? input.backup_stamp : null,
       skip_iia_backup: input.skip_iia_backup === true,
       status: 'awaiting_ssh',
+      attempts: 0,
+      next_attempt_at: null,
       created_at: nowIso(),
       updated_at: nowIso(),
       log: [],
@@ -117,5 +119,14 @@ export function createIntentStore(dataDir) {
     return all.slice(0, limit);
   }
 
-  return { init, create, get, save, appendLog, setStatus, listByUser, listByInstallation, listPending };
+  // Готовые к попытке намерения: queued или awaiting_ssh, срок next_attempt_at наступил.
+  // Отложенные (backoff) не занимают места в выборке, поэтому не блокируют очередь.
+  async function listRunnable(now = new Date(), limit = 5) {
+    const at = now instanceof Date ? now.getTime() : Number(now);
+    const all = await listPending(Number.MAX_SAFE_INTEGER);
+    return all.filter((rec) => (rec.status === 'queued' || rec.status === 'awaiting_ssh')
+      && (!rec.next_attempt_at || Date.parse(rec.next_attempt_at) <= at)).slice(0, limit);
+  }
+
+  return { init, create, get, save, appendLog, setStatus, listByUser, listByInstallation, listPending, listRunnable };
 }
