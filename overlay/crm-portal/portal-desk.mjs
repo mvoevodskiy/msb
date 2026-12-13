@@ -15,7 +15,16 @@ export function bindPortal(deps = {}) {
 }
 
 const TARIFFS = new Set(['start', 'full', 'max']);
-const CARD_KEYS = /pan|cvv|card|номер/i;
+const CARD_SEGMENTS = new Set(['card', 'cards', 'pan', 'cvv', 'cvc', 'cvv2', 'cvc2', 'cardnumber', 'cardholder']);
+
+// Поле карты по границам сегментов ключа: card, pan, cvv, cvc, card_number, cardNumber.
+// Обычные ключи вроде company или expand не задевает.
+export function isCardKey(key) {
+  const raw = String(key || '');
+  if (/номер[\s_-]*карт|^карт[аы]?$/i.test(raw)) return true;
+  const parts = raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return parts.some((part) => CARD_SEGMENTS.has(part)) || CARD_SEGMENTS.has(parts.join(''));
+}
 const JOB_ACTIONS = new Set([
   'system_reinstall', 'bot_install', 'bot_reinstall', 'bot_remove', 'server_delete', 'data_wipe', 'server_recreate', 'backup_restore',
 ]);
@@ -77,14 +86,15 @@ export function createPortalDesk({ db, config, fetchImpl }) {
 
   function rejectCard(body) {
     for (const key of Object.keys(body || {})) {
-      if (CARD_KEYS.test(key)) throw apiError(400, 'CARD_REFUSED', 'Номер карты в CRM не сохраняется.');
+      if (isCardKey(key)) throw apiError(400, 'CARD_REFUSED', 'Номер карты в CRM не сохраняется.');
     }
   }
 
   function rememberCustomer(name, email) {
     const found = db.prepare('SELECT id, name FROM portal_customers WHERE email=?').get(email);
     if (found) {
-      if (name && name !== found.name) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(name, found.id);
+      // Имя уже известного клиента повторный заказ не переписывает; заполняем только пустое.
+      if (name && !String(found.name || '').trim()) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(name, found.id);
       return found.id;
     }
     return Number(db.prepare('INSERT INTO portal_customers (name, email, created_at) VALUES (?, ?, ?)').run(name, email, now()).lastInsertRowid);
@@ -95,12 +105,14 @@ export function createPortalDesk({ db, config, fetchImpl }) {
     throw apiError(err.status || 502, code, TEXT[code] || 'Установщик не принял действие.');
   }
 
-  const FOLLOW = new Set(['awaiting_server', 'awaiting_host_token', 'creating', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready']);
+  const FOLLOW = new Set(['awaiting_server', 'creating', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready']);
 
   function followInstaller(row, item) {
     if (!String(row.id).startsWith('site_') || row.status === 'active' || row.status === 'refunded' || row.status === 'lead') return;
     let next = item.status || '';
     if (item.origin === 'site' && next === 'ready' && item.botInstalled !== true) next = 'awaiting_bot_token';
+    // Бот стоит и срок тарифа открыт — карточка сама переходит в active.
+    if (next === 'ready' && row.periodEnd) next = 'active';
     const error = item.error || '';
     if (!FOLLOW.has(next) || (row.status === next && (row.blocker || '') === error)) return;
     db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(next, error, row.id);
@@ -525,6 +537,23 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       } catch (err) { fail(err); }
     },
 
+    // Заказ не в рублях оплачен вне банка. Сотрудник подтверждает оплату — Портал запускает ту же установку.
+    async confirmExternalOrder(body) {
+      requirePortal();
+      rejectCard(body);
+      const id = String(body.installationId || '');
+      const row = db.prepare('SELECT id, tariff_id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      if (!TARIFFS.has(row.tariff_id)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
+      let result;
+      try { result = await portal.confirmExternal({ installation_id: id, tariff_id: row.tariff_id }); }
+      catch (err) { fail(err); }
+      const status = result.provision?.status || 'paid';
+      db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(status, result.provision?.error || '', id);
+      journal(id, 'external_paid', '', body.actor || 'crm');
+      return { installationId: id, status, tariffId: row.tariff_id, missing: result.provision?.missing || [] };
+    },
+
     async syncSiteOrder(body) {
       const id = String(body.installationId || '');
       const row = db.prepare('SELECT id, status, tariff_id FROM portal_installations WHERE id=?').get(id);
@@ -547,8 +576,10 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         const period = result.subscription?.period_end || '';
         const status = result.provision?.status || 'paid';
         const blocker = result.provision?.error || '';
+        // Сайту нужен ready (ссылка запуска бота), карточке — active, когда срок уже открыт.
+        const cardStatus = status === 'ready' && period ? 'active' : status;
         db.prepare('UPDATE portal_installations SET status=?, tariff_id=?, period_end=?, blocker=? WHERE id=?').run(
-          status, tariff, period, blocker, id,
+          cardStatus, tariff, period, blocker, id,
         );
         journal(id, 'payment_confirmed', '', 'site');
         const view = result.provision || {};

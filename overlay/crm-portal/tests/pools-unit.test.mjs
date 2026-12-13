@@ -33,7 +33,8 @@ test('site sync passes the ready status and the one-time start link through', as
   assert.equal(result.startLink, 'https://t.me/aide_bot?start=abcdefghijklmnopqrstuvwxyz012345');
   assert.equal(result.botLink, 'https://t.me/aide_bot');
   assert.equal(result.botUsername, 'aide_bot');
-  assert.equal(w.db.prepare("SELECT status FROM portal_installations WHERE id='site_a'").get().status, 'ready');
+  // Срок тарифа открыт — карточка CRM сама переходит в active, сайт по-прежнему видит ready.
+  assert.equal(w.db.prepare("SELECT status FROM portal_installations WHERE id='site_a'").get().status, 'active');
 });
 
 test('pool calls go to the Portal with the service token and are journaled', async () => {

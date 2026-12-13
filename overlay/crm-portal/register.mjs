@@ -26,6 +26,9 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/tariff', auth, async (req, res) => {
     res.json(await portalDesk.startTariff({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
+  app.post('/api/portal/installations/:id/external-paid', auth, async (req, res) => {
+    res.json(await portalDesk.confirmExternalOrder({ ...req.body, installationId: req.params.id, actor: req.user.name }));
+  });
   app.get('/api/portal/pools', auth, async (_req, res) => res.json(await portalDesk.pools()));
   app.get('/api/portal/pools/platform', auth, async (_req, res) => res.json(await portalDesk.poolPlatform()));
   app.post('/api/portal/pools/platform', auth, async (req, res) => res.json(await portalDesk.poolPlatform(req.body || {})));
@@ -61,10 +64,32 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/actions', auth, async (req, res) => {
     res.json(await portalDesk.act({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
-  function siteIntake(req, _res, next) {
+  // Приём с сайта: Bearer SITE_INTAKE_TOKEN и предел запросов на адрес.
+  // Неверный токен — не больше 20 попыток за 15 минут, всего — 300 запросов в минуту.
+  const intakeRate = new Map();
+  function intakeHit(key, cap, windowMs) {
+    const at = Date.now();
+    const rate = intakeRate.get(key) || { count: 0, until: at + windowMs };
+    if (rate.until < at) { rate.count = 0; rate.until = at + windowMs; }
+    rate.count += 1;
+    intakeRate.set(key, rate);
+    if (intakeRate.size > 10000) intakeRate.delete(intakeRate.keys().next().value);
+    return rate.count > cap;
+  }
+  function siteIntake(req, res, next) {
     if (!config.siteIntakeToken) return next(apiError(503, 'SITE_INTAKE_OFF', 'Приём заявок с сайта не включён.'));
+    const ip = req.ip || 'unknown';
+    const bad = intakeRate.get('bad:' + ip);
+    if (bad && bad.count >= 20 && bad.until > Date.now()) {
+      res.set('Retry-After', '900');
+      return next(apiError(429, 'SITE_RATE_LIMIT', 'Слишком много запросов.'));
+    }
+    if (intakeHit('all:' + ip, 300, 60000)) return next(apiError(429, 'SITE_RATE_LIMIT', 'Слишком много запросов.'));
     const bearer = (req.get('authorization') || '').replace(/^Bearer /, '');
-    if (!safeEqual(bearer, config.siteIntakeToken)) return next(apiError(401, 'UNAUTHORIZED', 'Заявка не принята.'));
+    if (!safeEqual(bearer, config.siteIntakeToken)) {
+      intakeHit('bad:' + ip, 20, 15 * 60000);
+      return next(apiError(401, 'UNAUTHORIZED', 'Заявка не принята.'));
+    }
     next();
   }
   app.post('/api/site/external-orders', siteIntake, async (req, res) => {

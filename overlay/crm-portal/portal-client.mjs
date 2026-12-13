@@ -37,6 +37,7 @@ export function createPortalClient({ baseUrl, token, fetchImpl = fetch }) {
     syncPayment: (body) => call('/v1/payments/tbank/sync', { method: 'POST', body: JSON.stringify(body) }),
     refund: (body) => call('/v1/payments/tbank/refund', { method: 'POST', body: JSON.stringify(body) }),
     unbind: (body) => call('/v1/payments/tbank/unbind', { method: 'POST', body: JSON.stringify(body) }),
+    confirmExternal: (body) => call('/v1/payments/external-confirm', { method: 'POST', body: JSON.stringify(body) }),
     pools: () => call('/v1/pools'),
     poolList: (kind) => call('/v1/pools/' + encodeURIComponent(kind)),
     poolAdd: (kind, body) => call('/v1/pools/' + encodeURIComponent(kind), { method: 'POST', body: JSON.stringify(body) }),
