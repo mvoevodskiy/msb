@@ -67,6 +67,12 @@ export function loadConfig(envMap = process.env) {
     siteHost: String(envMap.SITE_HOST || 'aide.win').trim(),
     kzHost: String(envMap.KZ_HOST || '5.180.46.94').trim(),
     tbank: tbankFromEnv(envMap),
+    // Площадка пула «Максимума»: машина создаётся под клиента по этому токену (POOL_PLATFORM_MODE replace|fallback).
+    poolPlatform: {
+      provider: String(envMap.POOL_PLATFORM_PROVIDER || '').trim(),
+      token: String(envMap.POOL_PLATFORM_TOKEN || '').trim(),
+      mode: String(envMap.POOL_PLATFORM_MODE || 'replace').trim(),
+    },
     botToken: envMap.INSTALLER_BOT_TOKEN || '',
     webhookSecret: envMap.TELEGRAM_WEBHOOK_SECRET || '',
     supportBotToken: envMap.SUPPORT_BOT_TOKEN || '',

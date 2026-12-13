@@ -151,13 +151,26 @@ export function buildBotInstallScript(ownerId, options = {}) {
   const mode = options.mode === 'keep' || options.mode === 'wipe' ? options.mode : 'install';
   const seat = seatOf(options.seatUser);
   const home = seat ? `/home/${seat}` : '/home/client';
-  const owner = mode === 'keep' ? '' : adminId(ownerId);
+  const claim = String(options.claimToken || '');
+  const ownerGiven = Number.isSafeInteger(Number(ownerId)) && Number(ownerId) > 0;
+  if (mode !== 'keep' && !ownerGiven && !/^[A-Za-z0-9_-]{16,64}$/.test(claim)) {
+    throw new Error('bad admin id');
+  }
+  const owner = mode === 'keep' || !ownerGiven ? '' : adminId(ownerId);
   const before = mode === 'wipe' ? wipeBotDataShell() : mode === 'keep' ? keepBotDataShell() : '';
-  const envFile = mode === 'keep' ? '' : freshBotEnvShell();
+  // Без ID владельца в .env бота default уходит одноразовый токен привязки MSB_ADMIN_CLAIM.
+  const claimShell = mode !== 'keep' && !owner
+    ? `grep -Ev '^(ADMIN_ID|OWNER_USER_ID|MSB_ADMIN_CLAIM)=' "$dest" > "$dest.tmp" || true
+printf 'MSB_ADMIN_CLAIM=%s\\n' '${claim}' >> "$dest.tmp"
+mv "$dest.tmp" "$dest"
+chmod 600 "$dest"
+`
+    : '';
+  const envFile = mode === 'keep' ? '' : freshBotEnvShell() + claimShell;
   const installArgs = mode === 'keep'
     ? '--source "$src" --bots default --with-ext'
     : '--source "$src" --bot-env-file "$dest" --bots default --with-ext';
-  const after = mode === 'keep' ? restoreBotDataShell() : upsertAdminPython(owner, home, seat || 'client');
+  const after = mode === 'keep' ? restoreBotDataShell() : owner ? upsertAdminPython(owner, home, seat || 'client') : '';
   const placed = seat
     ? `export CLIENT_USER='${seat}'
 export CLIENT_HOME='${home}'
@@ -315,5 +328,64 @@ install -d -m 700 -o ${user} -g ${user} ${home}/.msb
 ${upsertAdminPython(owner, home, user)}
 systemctl restart ${unit}
 echo MSB_ADMIN_ID_SET
+`;
+}
+
+// Ключ доступа к модели по провайдеру записи пула. Явный env_key записи пула важнее.
+export const MODEL_ENV_KEYS = Object.freeze({
+  anthropic: 'ANTHROPIC_API_KEY',
+  claude: 'CLAUDE_CODE_OAUTH_TOKEN',
+  claude_oauth: 'CLAUDE_CODE_OAUTH_TOKEN',
+  openrouter: 'OPENROUTER_API_KEY',
+  proxyapi: 'PROXYAPI_KEY',
+  openai: 'OPENAI_API_KEY',
+});
+const MODEL_KEY_DENY = new Set(['BOT_TOKEN', 'ADMIN_ID', 'OWNER_USER_ID', 'MSB_ADMIN_CLAIM', 'MSB_UPDATES_URL', 'MSB_UPDATES_TOKEN']);
+
+export function modelEnvKey(provider, explicit) {
+  const key = String(explicit || '').trim();
+  if (key) return /^[A-Z][A-Z0-9_]{2,63}$/.test(key) && !MODEL_KEY_DENY.has(key) && !key.startsWith('MSB_') ? key : '';
+  return MODEL_ENV_KEYS[String(provider || '').trim().toLowerCase()] || '';
+}
+
+// Пишет KEY=value в общий .env и .env бота default (0600, владелец — клиент) и перезапускает бота.
+// Значение передаётся через переменную окружения python, в выводе его нет.
+export function buildModelEnvScript(key, value, seatUser) {
+  if (!/^[A-Z][A-Z0-9_]{2,63}$/.test(String(key || ''))) throw new Error('bad model key');
+  const text = String(value || '');
+  if (!text || /[\s'"\\$`]/.test(text) || text.length > 4000) throw new Error('bad model value');
+  const seat = seatOf(seatUser);
+  const home = seat ? `/home/${seat}` : '/home/client';
+  const user = seat || 'client';
+  const restart = seat
+    ? `systemctl restart 'msb-seat@${seat}' || true
+`
+    : restartAllBotsShell();
+  return `#!/bin/bash
+set -euo pipefail
+export MSB_MODEL_KEY='${key}'
+export MSB_MODEL_VALUE='${text}'
+python3 - <<'PY'
+import os
+from pathlib import Path
+key = os.environ["MSB_MODEL_KEY"]
+value = os.environ["MSB_MODEL_VALUE"]
+for path in [Path("${home}/.msb/.env"), Path("${home}/.msb/bots/default/.env")]:
+    if not path.parent.is_dir():
+        continue
+    lines = path.read_text().splitlines() if path.exists() else []
+    out = [line for line in lines if not line.startswith(key + "=")]
+    out.append(key + "=" + value)
+    path.write_text("\\n".join(out) + "\\n")
+    os.chmod(path, 0o600)
+PY
+unset MSB_MODEL_VALUE
+for f in ${home}/.msb/.env ${home}/.msb/bots/default/.env; do
+  if [ -f "$f" ]; then
+    chown ${user}:${user} "$f"
+    chmod 600 "$f"
+  fi
+done
+${restart}echo MSB_MODEL_SET
 `;
 }
