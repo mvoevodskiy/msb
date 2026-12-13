@@ -90,6 +90,7 @@ import { addTask, tryParseScheduleMessage } from '../autonomy/store.mjs';
 import { admitLegacyTimerRuns } from '../autonomy/legacy-dispatch.mjs';
 import { cancelPendingLegacyTimerRuns, deferClaimedLegacyTimerRuns } from '../autonomy/legacy-timers.mjs';
 import { adminGuard, hasCodexSetup, isAdmin, isSetupMode } from './auth.mjs';
+import { adminClaim, claimPending } from './admin-claim.mjs';
 import { HELP_CC, HELP_OC, commandsForEngine } from './commands.mjs';
 import { handleCallback } from './router.mjs';
 import { costScreen, hubScreen, monitorScreen, setupScreen, settingsScreen } from './screens.mjs';
@@ -305,7 +306,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     finally { await Promise.allSettled([...turns.map((turn) => turn.done), drainInbox, drainCallbackTasks(bot)]); }
   };
 
-  bot.use(adminGuard(cfg.adminId));
+  bot.use(adminClaim(cfg));
+  bot.use(adminGuard(() => cfg.adminId, { claimPending: () => claimPending(cfg) }));
   bot.use(async (ctx, next) => {
     const updateId = ctx.update?.update_id;
     if (Number.isSafeInteger(updateId)) {

@@ -14,13 +14,18 @@ export function isAdmin(ctx, adminId) {
   return Number(uid) === Number(adminId);
 }
 
-export function adminGuard(adminId) {
+// adminId — число или функция: после запуска по одноразовой ссылке владелец появляется без перезапуска.
+export function adminGuard(adminSource, options = {}) {
+  const current = typeof adminSource === 'function' ? adminSource : () => adminSource;
   return async (ctx, next) => {
+    const adminId = current();
     if (!adminId) {
       // без ADMIN_ID нельзя открывать бота всем
       if (ctx.message || ctx.callbackQuery) {
         try {
-          await ctx.reply('ADMIN_ID не задан в окружении бота. Добавь его в .env и перезапусти.');
+          await ctx.reply(options.claimPending?.()
+            ? 'Бот ещё не привязан к владельцу. Откройте его по одноразовой ссылке со страницы установки.'
+            : 'ADMIN_ID не задан в окружении бота. Добавь его в .env и перезапусти.');
         } catch {
           /* ignore */
         }
