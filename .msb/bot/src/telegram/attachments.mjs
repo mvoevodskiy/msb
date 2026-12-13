@@ -13,7 +13,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { bytesFromMb, readPortalLimits } from '../providers/update/limits.mjs';
+import { bytesFromMb, readTariffLimits } from '../providers/update/limits.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { downloadTelegramFile } from '../media/telegram-download.mjs';
@@ -26,7 +26,7 @@ const ALBUM_QUIET_MS = 2500;
 const MAX_BYTES = 20 * 1024 * 1024;
 
 async function maxUploadBytes(env) {
-  const limits = await readPortalLimits(env);
+  const limits = await readTariffLimits(env);
   return bytesFromMb(limits?.file_max_mb) || MAX_BYTES;
 }
 

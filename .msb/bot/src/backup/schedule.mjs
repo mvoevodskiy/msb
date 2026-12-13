@@ -1,4 +1,5 @@
-// Срок внешней копии и лишние архивы читаются из чисел Портала в момент решения.
+// Срок внешней копии и лишние архивы читаются из локального конфига тарифа.
+// Раз в час тот же тик спрашивает Портал и переписывает конфиг только при ответе.
 // Локальные 14 копий этот модуль не трогает. Чужой файл в облаке не удаляется:
 // в список попадают только архивы MSB-backups/<набор>/<метка>.tar.gz.
 // Запуск: [main](../main.mjs). Проверка: tests/backup-schedule.test.mjs.
@@ -6,7 +7,7 @@
 import { deleteGdriveCopy, listGdriveCopies } from './destinations/gdrive.mjs';
 import { deleteYandexCopy, listYandexCopies } from './destinations/yandex.mjs';
 import { KIND_IDS } from './kinds.mjs';
-import { readPortalLimits } from '../providers/update/limits.mjs';
+import { readTariffLimits, refreshTariff } from '../providers/update/limits.mjs';
 import { readConfig } from './store.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -61,12 +62,7 @@ export async function pruneRemoteCopies({ storage, kind, cfg, fetch: fetchImpl, 
 }
 
 export async function runDueBackups({ env = process.env, fetch: fetchImpl = globalThis.fetch, now = new Date(), run } = {}) {
-  let limits;
-  try {
-    limits = await readPortalLimits(env, fetchImpl);
-  } catch {
-    return { ran: [] };
-  }
+  const limits = await readTariffLimits(env);
   const every = limits?.backups?.every_days;
   if (!every || !run) return { ran: [] };
   const cfg = await readConfig(env);
@@ -94,6 +90,7 @@ export function startBackupScheduler({ run, env = process.env, fetchImpl = globa
     if (stopped || busy) return;
     busy = true;
     try {
+      await refreshTariff(env, fetchImpl);
       await runDueBackups({ env, fetch: fetchImpl, run });
     } catch (err) {
       log(`[msb/backup] tick error: ${err.message}`);

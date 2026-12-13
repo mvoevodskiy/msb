@@ -172,7 +172,7 @@ export const gdriveDestination = {
     return Boolean(cfg.gdrive?.clientId && cfg.gdrive?.clientSecret && cfg.gdrive?.refreshToken);
   },
   async store(snap, { env, cfg, fetch, archive }) {
-    await assertExternalBackup(env, fetch);
+    await assertExternalBackup(env);
     const remote = await uploadGdrive({
       creds: cfg.gdrive, kind: snap.kind, stamp: snap.stamp, file: archive, fetch,
     });

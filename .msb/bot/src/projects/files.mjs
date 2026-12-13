@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {projectLocations,projectPath,resolveProjectDirectory} from './paths.mjs';
-import { readPortalLimits } from '../providers/update/limits.mjs';
+import { readTariffLimits } from '../providers/update/limits.mjs';
 
 export async function listProjectNames(env = process.env) {
   try {
@@ -19,8 +19,8 @@ export async function listProjectNames(env = process.env) {
     throw error;
   }
 }
-export async function createProjectFiles(name, env = process.env, fetchImpl = globalThis.fetch) {
-  const limits = await readPortalLimits(env, fetchImpl);
+export async function createProjectFiles(name, env = process.env) {
+  const limits = await readTariffLimits(env);
   if (limits && limits.projects_max != null) {
     const names = await listProjectNames(env);
     if (!names.includes(name) && names.length >= Number(limits.projects_max)) {

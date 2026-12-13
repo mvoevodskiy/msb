@@ -7,6 +7,7 @@ import { deleteGdriveCopy, listGdriveCopies } from '../src/backup/destinations/g
 import { deleteYandexCopy } from '../src/backup/destinations/yandex.mjs';
 import { writeConfig } from '../src/backup/store.mjs';
 import { backupDue, pruneRemoteCopies, runDueBackups, stampsToDrop } from '../src/backup/schedule.mjs';
+import { refreshTariff } from '../src/providers/update/limits.mjs';
 
 test('external copies stay inside the tariff window and local keep is not a cloud delete', () => {
   const stamps = [
@@ -96,13 +97,11 @@ test('a connected cloud runs a copy when the portal interval has passed', async 
     gdrive: {},
   });
   const ran = [];
-  const fetchImpl = async (url) => {
-    const href = String(url);
-    if (href.includes('/v1/service/delivery')) {
-      return { ok: true, json: async () => ({ limits: { backups: { min: 3, max: 3, every_days: 5 } } }) };
-    }
-    return { ok: true, status: 404, json: async () => ({}) };
-  };
+  const fetchImpl = async () => ({ ok: true, status: 404, json: async () => ({}) });
+  await refreshTariff(env, async () => ({
+    ok: true,
+    json: async () => ({ limits: { backups: { min: 3, max: 3, every_days: 5 } } }),
+  }), new Date('2026-11-29T00:00:00Z'));
   const due = await runDueBackups({
     env,
     fetch: fetchImpl,
@@ -110,7 +109,8 @@ test('a connected cloud runs a copy when the portal interval has passed', async 
     run: async ({ kind }) => { ran.push(kind); },
   });
   assert.deepEqual(due.ran, ['projects', 'workspace', 'bot']);
-  const quiet = { ...env, MSB_UPDATES_URL: '', MSB_UPDATES_TOKEN: '' };
+  const quietHome = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-backup-quiet-'));
+  const quiet = { ...env, HOME: quietHome, MSB_UPDATES_URL: '', MSB_UPDATES_TOKEN: '' };
   assert.deepEqual((await runDueBackups({ env: quiet, fetch: async () => { throw new Error('called'); }, run: async () => { throw new Error('ran'); } })).ran, []);
 });
 

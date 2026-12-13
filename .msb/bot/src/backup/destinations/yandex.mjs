@@ -114,7 +114,7 @@ export const yandexDestination = {
   inDialog: true,
   configured(cfg) { return Boolean(cfg.yandex?.token); },
   async store(snap, { env, cfg, fetch, archive }) {
-    await assertExternalBackup(env, fetch);
+    await assertExternalBackup(env);
     const remote = await uploadYandex({
       token: cfg.yandex.token, kind: snap.kind, stamp: snap.stamp, file: archive, fetch,
     });

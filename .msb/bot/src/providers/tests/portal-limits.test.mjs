@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { readPortalLimits } from '../update/limits.mjs';
+import { readTariffLimits, refreshTariff } from '../update/limits.mjs';
 import { createProjectFiles } from '../../projects/files.mjs';
 import { yandexDestination } from '../../backup/destinations/yandex.mjs';
 
@@ -20,27 +20,57 @@ function portalEnv() {
   };
 }
 
-test('the next project check reads the portal number', async () => {
+function delivery(limits) {
+  return {
+    ok: true,
+    json: async () => ({ limits }),
+  };
+}
+
+test('a project check reads the saved tariff and does not call the portal', async () => {
   const env = portalEnv();
   let projectsMax = 1;
-  const fetchImpl = async () => ({
-    ok: true,
-    json: async () => ({ limits: { projects_max: projectsMax, file_max_mb: 20, bots_max: 3, backups: null } }),
-  });
-  await createProjectFiles('alpha', env, fetchImpl);
-  await assert.rejects(() => createProjectFiles('beta', env, fetchImpl), /не больше 1 проектов/);
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return delivery({ projects_max: projectsMax, file_max_mb: 20, bots_max: 3, backups: null });
+  };
+  const first = new Date('2026-12-05T00:00:00Z');
+  assert.equal((await refreshTariff(env, fetchImpl, first)).updated, true);
+  await createProjectFiles('alpha', env);
+  await assert.rejects(() => createProjectFiles('beta', env), /не больше 1 проектов/);
+  assert.equal(calls, 1);
   projectsMax = 5;
-  await createProjectFiles('beta', env, fetchImpl);
-  const quiet = { ...env, MSB_UPDATES_URL: '', MSB_UPDATES_TOKEN: '' };
-  assert.equal(await readPortalLimits(quiet, async () => { throw new Error('called'); }), null);
+  assert.equal((await refreshTariff(env, fetchImpl, new Date(first.getTime() + 30 * 60 * 1000))).updated, false);
+  assert.equal(calls, 1);
+  assert.equal((await refreshTariff(env, fetchImpl, new Date(first.getTime() + 60 * 60 * 1000))).updated, true);
+  await createProjectFiles('beta', env);
+  assert.equal(calls, 2);
+  const quiet = portalEnv();
+  quiet.MSB_UPDATES_URL = '';
+  quiet.MSB_UPDATES_TOKEN = '';
+  assert.equal(await readTariffLimits(quiet), null);
+  assert.deepEqual(await refreshTariff(quiet, async () => { throw new Error('called'); }), { updated: false });
 });
 
-test('a tariff without external copies refuses the cloud upload', async () => {
+test('a failed portal answer leaves the saved tariff in place', async () => {
   const env = portalEnv();
+  const at = new Date('2026-12-05T00:00:00Z');
+  await refreshTariff(env, async () => delivery({ projects_max: 5, file_max_mb: 50 }), at);
+  const later = new Date(at.getTime() + 2 * 60 * 60 * 1000);
+  assert.equal((await refreshTariff(env, async () => { throw new Error('down'); }, later)).updated, false);
+  assert.equal((await refreshTariff(env, async () => ({ ok: false, json: async () => ({}) }), later)).updated, false);
+  assert.equal((await readTariffLimits(env)).projects_max, 5);
+  assert.equal((await readTariffLimits(env)).file_max_mb, 50);
+});
+
+test('a tariff without external copies refuses the cloud upload without calling the portal', async () => {
+  const env = portalEnv();
+  await refreshTariff(env, async () => delivery({ backups: null }), new Date('2026-12-05T00:00:00Z'));
   const calls = [];
   const fetchImpl = async (url) => {
     calls.push(String(url));
-    return { ok: true, json: async () => ({ limits: { backups: null } }) };
+    return { ok: true, json: async () => ({}) };
   };
   await assert.rejects(
     () => yandexDestination.store(
@@ -49,5 +79,5 @@ test('a tariff without external copies refuses the cloud upload', async () => {
     ),
     /внешних копий нет/,
   );
-  assert.deepEqual(calls, ['https://portal.example/v1/service/delivery']);
+  assert.deepEqual(calls, []);
 });
