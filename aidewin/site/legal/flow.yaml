@@ -10,6 +10,9 @@ change: {"ru":"Сменить тариф","en":"Change plan","de":"Tarif wechsel
 details: {"ru":"Контактные данные","en":"Contact details","de":"Kontaktdaten","bg":"Данни за контакт"}
 name: {"ru":"Имя","en":"Name","de":"Name","bg":"Име"}
 contact: {"ru":"Электронная почта или Telegram","en":"Email or Telegram","de":"E-Mail oder Telegram","bg":"Имейл или Telegram"}
+email: {"ru":"Электронная почта","en":"Email","de":"E-Mail","bg":"Имейл"}
+orderTelegram: {"ru":"Telegram","en":"Telegram","de":"Telegram","bg":"Telegram"}
+optional: {"ru":"Необязательно","en":"Optional","de":"Optional","bg":"Незадължително"}
 receipt: {"ru":"Для чека и связи с поддержкой","en":"For receipts and support","de":"Für Belege und Support","bg":"За касова бележка и връзка с поддръжката"}
 agree: {"ru":"Принимаю условия","en":"I accept the terms of the following document","de":"Ich akzeptiere das folgende Dokument","bg":"Приемам условията на документа"}
 privacy: {"ru":"Ознакомился с политикой и даю согласие на обработку данных","en":"I have read the privacy policy and consent to data processing","de":"Ich habe die Datenschutzerklärung gelesen und willige in die Datenverarbeitung ein","bg":"Запознах се с политиката и давам съгласие за обработване на данни"}
@@ -19,7 +22,26 @@ pay: {"ru":"Перейти к оплате","en":"Continue to payment","de":"Wei
 back: {"ru":"Назад","en":"Back","de":"Zurück","bg":"Назад"}
 retry: {"ru":"Вернуться к заказу","en":"Back to checkout","de":"Zurück zur Bestellung","bg":"Към поръчката"}
 paid: {"ru":"Оплата прошла","en":"Payment successful","de":"Zahlung erfolgreich","bg":"Успешно плащане"}
-paidInfo: {"ru":"Платёж подтверждён. Установка поставлена в очередь.","en":"Payment confirmed. Installation is queued.","de":"Zahlung bestätigt. Die Einrichtung ist vorgemerkt.","bg":"Плащането е потвърдено. Инсталацията е на опашка."}
+paidInfo: {"ru":"Оплата прошла. Нажмите «Начать настройку». Если указана почта, ссылка на этот шаг придёт письмом.","en":"Payment received. Choose Start setup. If you left an email address, the same step arrives by mail.","de":"Zahlung eingegangen. Wählen Sie Einrichtung starten. War eine E-Mail angegeben, kommt derselbe Schritt per Post.","bg":"Плащането е получено. Изберете «Започнете настройката». Ако е посочена поща, същата стъпка идва с писмо."}
+begin: {"ru":"Начать настройку","en":"Start setup","de":"Einrichtung starten","bg":"Започнете настройката"}
+install: {"ru":"Настройка","en":"Setup","de":"Einrichtung","bg":"Настройка"}
+hostToken: {"ru":"API-ключ NetAngels","en":"NetAngels API key","de":"NetAngels-API-Schlüssel","bg":"API ключ за NetAngels"}
+hostWait: {"ru":"Оплата прошла. Пришлите API-ключ NetAngels — на нём создадим машину.","en":"Payment received. Send your NetAngels API key and we will create the machine on your account.","de":"Zahlung eingegangen. Senden Sie den NetAngels-API-Schlüssel, dann erstellen wir die Maschine in Ihrem Konto.","bg":"Плащането е получено. Изпратете API ключ за NetAngels — машината ще бъде създадена във вашия акаунт."}
+hostSend: {"ru":"Проверить ключ","en":"Check the key","de":"Schlüssel prüfen","bg":"Проверка на ключа"}
+hostBad: {"ru":"Ключ не принят. Проверьте его в кабинете NetAngels.","en":"The key was rejected. Check it in the NetAngels account.","de":"Der Schlüssel wurde abgelehnt. Prüfen Sie ihn im NetAngels-Konto.","bg":"Ключът не е приет. Проверете го в акаунта на NetAngels."}
+hostQueued: {"ru":"Ключ принят. Машина создаётся.","en":"Key accepted. The machine is being created.","de":"Schlüssel akzeptiert. Die Maschine wird erstellt.","bg":"Ключът е приет. Машината се създава."}
+noServer: {"ru":"Оплата прошла. Свободной машины сейчас нет.","en":"Payment received. No free machine is available right now.","de":"Zahlung eingegangen. Derzeit ist keine freie Maschine verfügbar.","bg":"Плащането е получено. В момента няма свободна машина."}
+noModel: {"ru":"Бот установлен. Свободного доступа к модели сейчас нет.","en":"The bot is installed. No free model access is available right now.","de":"Der Bot ist installiert. Derzeit ist kein freier Modellzugang verfügbar.","bg":"Ботът е инсталиран. В момента няма свободен достъп до модел."}
+botWait: {"ru":"Сервер занят заказом. Осталось прислать токен бота.","en":"The server is reserved for this order. The bot token is still needed.","de":"Der Server ist für diesen Auftrag reserviert. Das Bot-Token fehlt noch.","bg":"Сървърът е запазен за поръчката. Остава токенът на бота."}
+sshTitle: {"ru":"Или откройте SSH нашим ключом","en":"Or open SSH with our key","de":"Oder SSH mit unserem Schlüssel öffnen","bg":"Или отворете SSH с нашия ключ"}
+sshIp: {"ru":"IP сервера","en":"Server IP","de":"Server-IP","bg":"IP на сървъра"}
+sshSend: {"ru":"Это мой сервер","en":"This is my server","de":"Das ist mein Server","bg":"Това е моят сървър"}
+sshCommand: {"ru":"Либо выполните на сервере","en":"Or run this on the server","de":"Oder auf dem Server ausführen","bg":"Или изпълнете на сървъра"}
+botField: {"ru":"Токен бота","en":"Bot token","de":"Bot-Token","bg":"Токен на бота"}
+botSend: {"ru":"Сохранить токен","en":"Save token","de":"Token speichern","bg":"Запазване на токена"}
+botSkip: {"ru":"Оставьте бота нам","en":"Use a prepared bot","de":"Einen vorbereiteten Bot nehmen","bg":"Вземете подготвен бот"}
+botQueued: {"ru":"Токен бота принят.","en":"Bot token accepted.","de":"Bot-Token akzeptiert.","bg":"Токенът на бота е приет."}
+noBot: {"ru":"Свободного бота сейчас нет. Пришлите токен.","en":"No prepared bot is free. Send a token.","de":"Kein vorbereiteter Bot ist frei. Senden Sie ein Token.","bg":"Няма свободен бот. Изпратете токен."}
 wait: {"ru":"Установка начнётся после подтверждения оплаты банком.","en":"Setup starts once your bank confirms payment.","de":"Die Einrichtung beginnt nach Bestätigung durch die Bank.","bg":"Настройката започва след потвърждение от банката."}
 missing: {"ru":"Нет номера заявки. Вернитесь к заказу или напишите в поддержку.","en":"No order reference. Return to checkout or contact support.","de":"Bestellnummer fehlt. Kehren Sie zur Bestellung zurück oder kontaktieren Sie den Support.","bg":"Липсва номер на поръчката. Върнете се към поръчката или се свържете с поддръжката."}
 failed: {"ru":"Проверьте статус в банке перед повторной оплатой.","en":"Check with your bank before paying again.","de":"Prüfen Sie den Status bei Ihrer Bank, bevor Sie erneut zahlen.","bg":"Проверете статуса в банката, преди да платите отново."}
@@ -52,3 +74,11 @@ included: {ru: Что входит в тариф, en: What's included, de: Tarif
 hosting: {ru: Хостинг, en: Hosting, de: Hosting, bg: Хостинг}
 cookie: {ru: Мы запоминаем закрытие этого уведомления в браузере., en: We remember when you dismiss this notice in your browser., de: Ihr Browser merkt sich das Schließen dieses Hinweises., bg: Браузърът запомня затварянето на това известие.}
 ok: {ru: Понятно, en: Got it, de: Verstanden, bg: Разбрах}
+close: {ru: Закрыть, en: Close, de: Schließen, bg: Затвори}
+readyTitle: {"ru": "Бот готов", "en": "Your bot is ready", "de": "Ihr Bot ist bereit", "bg": "Ботът е готов"}
+readyInfo: {"ru": "Установка завершена. Откройте бота по ссылке: кто первым нажмёт «Запустить», станет его единственным владельцем. Не пересылайте ссылку.", "en": "Setup is complete. Open the bot with this link: whoever presses Start first becomes its only owner. Do not share the link.", "de": "Die Einrichtung ist abgeschlossen. Öffnen Sie den Bot über diesen Link: Wer zuerst auf Start tippt, wird sein einziger Inhaber. Geben Sie den Link nicht weiter.", "bg": "Настройката е завършена. Отворете бота с тази връзка: който първи натисне «Старт», става единственият му собственик. Не споделяйте връзката."}
+readyOwned: {"ru": "Бот установлен и уже привязан к владельцу.", "en": "The bot is installed and already bound to its owner.", "de": "Der Bot ist installiert und bereits seinem Inhaber zugeordnet.", "bg": "Ботът е инсталиран и вече е свързан със собственика си."}
+openBot: {"ru": "Открыть бота", "en": "Open the bot", "de": "Bot öffnen", "bg": "Отворете бота"}
+installing: {"ru": "Идёт установка на сервер. Страница обновится сама.", "en": "Installing on the server. This page updates by itself.", "de": "Installation auf dem Server läuft. Die Seite aktualisiert sich selbst.", "bg": "Тече инсталация на сървъра. Страницата се обновява сама."}
+setupFailed: {"ru": "Установка остановилась с ошибкой. Мы уже видим её; напишите в поддержку, если нужно ускорить.", "en": "Setup stopped with an error. We can see it; contact support if you need it sooner.", "de": "Die Einrichtung ist mit einem Fehler gestoppt. Wir sehen ihn bereits; schreiben Sie dem Support, wenn es eilt.", "bg": "Настройката спря с грешка. Виждаме я; пишете на поддръжката, ако бърза."}
+sshProbe: {"ru": "Не удаётся подключиться к серверу по SSH. Проверьте, что команда выполнена, порт 22 открыт и адрес внешний. Мы повторим попытку сами.", "en": "We cannot reach the server over SSH. Check that the command ran, port 22 is open and the address is public. We will retry on our own.", "de": "Der Server ist per SSH nicht erreichbar. Prüfen Sie, ob der Befehl lief, Port 22 offen und die Adresse öffentlich ist. Wir versuchen es selbst erneut.", "bg": "Не успяваме да се свържем със сървъра по SSH. Проверете, че командата е изпълнена, порт 22 е отворен и адресът е външен. Ще опитаме отново сами."}

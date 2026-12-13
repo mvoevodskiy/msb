@@ -40,9 +40,17 @@
 
 `POST {CRM_BASE_URL}/api/site/orders/{installationId}/sync`
 
-CRM вызывает `POST /v1/payments/tbank/sync`. При `confirmed` статус установки становится `paid`. Портал на `CONFIRMED` сам ставит `tariff_activate` с `source: auto` и завершает задание. CRM вторую очередь не ведёт.
+CRM вызывает `POST /v1/payments/tbank/sync`. При `confirmed` статус карточки — ветка установки: `awaiting_server`, `creating`, `awaiting_bot_token`, `no_server`, `no_bot` или, если ветки нет, `paid`. В ответе ещё `blocker` и `missing`. Срок тарифа Портал открывает, когда бот уже стоит. CRM вторую очередь не ведёт.
 
-Ответ: `installationId`, `status`, `automation`.
+`POST …/host-token` — API-ключ NetAngels, только «Старт» и «Полный». В текст заявки не пишется.
+
+`POST …/host-offer` — публичный ключ и команда, которая ставит ключ и сообщает IP этого заказа.
+
+`POST …/host-address` — `{ "host": "IP" }`, если ключ клиент поставил сам.
+
+`POST …/bot-token` — `{ "token": "…" }`. На «Максимуме» `{ "skip": true }` берёт бота из пула. Токен в текст заявки не пишется.
+
+Ответ: `installationId`, `status`. У sync ещё `automation`. У host-offer — `publicKey` и `command`.
 
 ## Окружение
 

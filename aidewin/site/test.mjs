@@ -61,16 +61,22 @@ test('pages come from the yaml and the cookie notice links the drafts', async ()
   assert.match(success, /id="crm-bot" href="https:\/\/t\.me\/aide_assistantbot"/);
   const refund = await (await fetch(base + '/refund')).text();
   assert.match(refund, /id="refund-form"/);
+  assert.match(refund, /name="email" type="email" required/);
+  assert.equal(refund.includes('name="contact"'), false);
+  assert.equal(refund.includes('name="telegram"'), false);
   assert.match(refund, /Отменить подписку/);
   } else {
     assert.equal(html.includes('dev-banner'), false);
   }
+  const legal = parse(readFileSync(path.join(import.meta.dirname, '..', 'content', 'legal.yaml'), 'utf8'));
   const offer = await (await fetch(base + '/offer')).text();
   assert.match(offer, /юридической силы не имеет/);
   assert.match(offer, /Публичная оферта/);
   if (site.dev_banner?.enabled) assert.match(offer, /class="dev-banner"/);
-  assert.match(offer, /000000000000/);
+  assert.equal(offer.includes(legal.inn), true);
+  assert.equal(offer.includes(legal.ogrnip), true);
   assert.equal(offer.includes('[ИНН]'), false);
+  assert.equal(offer.includes('[ОГРНИП]'), false);
   const consent = await (await fetch(base + '/consent')).text();
   assert.match(consent, /152-ФЗ/);
   const closed = once(server, 'close');
@@ -118,6 +124,36 @@ test('orders and appeals preserve contact text and refuse card fields before con
   const appeal = { kind: 'appeal', name: 'Stepan', contact, note: 'Please discard my previous request.' };
   assert.equal((await postOrder(appeal)).status, 201);
   assert.deepEqual(seen[1].body, appeal);
+
+  const success = await (await fetch(base + '/success?plan=max&id=site_0123456789abcdef')).text();
+  assert.match(success, /id="start-setup"/);
+  assert.match(success, /Начать настройку/);
+  assert.match(success, /\/install\?plan=max&amp;lang=ru&amp;currency=RUB&amp;id=site_0123456789abcdef/);
+  assert.equal(success.includes('id="host-token"'), false);
+  const install = await (await fetch(base + '/install?plan=max&id=site_0123456789abcdef')).text();
+  assert.match(install, /id="host-token"/);
+  assert.match(install, /id="ssh-offer"/);
+  assert.match(install, /id="bot-token"/);
+  assert.equal(install.includes('/success'), false);
+  const bot = '123456:abcdefghijklmnopqrstuvwxyz';
+  const saved = await fetch(base + '/api/orders/site_test/bot-token', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: bot }),
+  });
+  assert.equal(saved.status, 200);
+  assert.equal(seen.at(-1).path, '/api/site/orders/site_test/bot-token');
+  assert.equal(seen.at(-1).body.token, bot);
+  const offered = await fetch(base + '/api/orders/site_test/host-offer', { method: 'POST' });
+  assert.equal(offered.status, 200);
+  const addressed = await fetch(base + '/api/orders/site_test/host-address', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ host: '203.0.113.10', pan: '4111' }),
+  });
+  assert.equal(addressed.status, 400);
+  const keyed = await fetch(base + '/api/orders/site_test/host-token', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 'na-key' }),
+  });
+  assert.equal(keyed.status, 200);
+  assert.equal(seen.at(-1).body.token, 'na-key');
 });
 
 test('the voice prefix is forwarded to the configured upstream', async () => {
@@ -240,7 +276,7 @@ test('preview keeps plan and currency across all service pages without posting o
     for (const [,link] of links) {
       const url = new URL(link.replaceAll('&amp;','&'),base);
       const plan = url.searchParams.get('plan');
-      for (const page of ['checkout','setup','refund','error','success','privacy','offer','consent']) {
+      for (const page of ['checkout','refund','error','success','install','privacy','offer','consent']) {
         url.pathname = '/' + page;
         const result = await fetch(url);
         assert.equal(result.status,200,url.href);
@@ -250,7 +286,14 @@ test('preview keeps plan and currency across all service pages without posting o
         assert.doesNotMatch(html,/undefined|example\.invalid|{{|\[ИНН\]/);
         if (page === 'checkout') {
           assert.match(html,/name="name" required/);
-          assert.match(html,/name="contact" required/);
+          assert.match(html,/name="email" type="email" required/);
+          assert.match(html,/name="telegram"/);
+          assert.equal(/name="telegram"[^>]*required/.test(html), false);
+        }
+        if (page === 'checkout' || page === 'success') {
+          assert.match(html, /id="setup-dialog"/);
+          assert.match(html, /data-setup-open/);
+          assert.equal(html.includes('/setup'), false);
         }
         const state = JSON.parse(html.match(/id="flow">([^<]+)</)[1]);
         assert.deepEqual([state.plan,state.locale,state.currency],[plan,lang,currency]);
@@ -258,6 +301,12 @@ test('preview keeps plan and currency across all service pages without posting o
       }
     }
   }
+  const moved = await fetch(base + '/setup?lang=en&plan=start', { redirect: 'manual' });
+  assert.equal(moved.status, 302);
+  assert.equal(moved.headers.get('location'), '/?setup=1&lang=en');
+  const home = await (await fetch(base + '/?lang=en&setup=1')).text();
+  assert.match(home, /id="setup-dialog"/);
+  assert.match(home, /data-setup-open/);
   const manual = await (await fetch(base + '/checkout?lang=bg&plan=start&currency=EUR')).text();
   assert.ok(manual.includes('/success?plan=start&amp;lang=bg&amp;currency=EUR'));
   assert.equal((await fetch(base + '/api/orders',{method:'POST'})).status,403);

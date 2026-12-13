@@ -29,18 +29,28 @@
       return;
     }
   }
-  const sections = document.querySelectorAll('.wizard section');
-  for (const button of document.querySelectorAll('[data-step]')) {
-    button.onclick = () => {
-      const index = Number(button.dataset.step);
-      sections.forEach((section,i) => section.hidden = i !== index);
-      document.querySelectorAll('.wizard li').forEach((li,i) => {
-        if (i === index) li.setAttribute('aria-current','step');
-        else li.removeAttribute('aria-current');
-      });
-      sections[index].querySelector('h2').focus();
-    };
+  const setupDialog = document.querySelector('#setup-dialog');
+  const setupSections = setupDialog ? [...setupDialog.querySelectorAll('.setup-panel')] : [];
+  function showSetupStep(index) {
+    setupSections.forEach((section,i) => { section.hidden = i !== index; });
+    setupDialog.querySelectorAll('.setup-steps li').forEach((li,i) => {
+      if (i === index) li.setAttribute('aria-current','step');
+      else li.removeAttribute('aria-current');
+    });
+    setupSections[index]?.querySelector('h3')?.focus();
   }
+  function openSetup() {
+    if (!setupDialog || setupDialog.open) return;
+    showSetupStep(0);
+    setupDialog.showModal();
+  }
+  for (const button of document.querySelectorAll('[data-setup-open]')) button.onclick = openSetup;
+  for (const button of document.querySelectorAll('[data-setup-step]')) {
+    button.onclick = () => showSetupStep(Number(button.dataset.setupStep));
+  }
+  if (setupDialog) setupDialog.addEventListener('click', event => {
+    if (event.target === setupDialog) setupDialog.close();
+  });
   async function post(url, data) {
     const response = await fetch(url, {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(data)});
     if (!response.ok) throw Error();
@@ -50,7 +60,7 @@
     const bot = document.querySelector('#crm-bot');
     if (bot && id) bot.href = bot.href.split('?')[0] + '?start=' + encodeURIComponent(id);
   }
-  const form = document.querySelector('form');
+  const form = document.querySelector('#pay-form') || document.querySelector('#refund-form');
   if (form) {
     const submit = form.querySelector('button[type=submit]');
     form.onsubmit = async e => {
@@ -62,10 +72,12 @@
       submit.disabled = true;
       output.textContent = '…';
       try {
+        const email = String(data.get('email') || '').trim();
+        const telegram = String(data.get('telegram') || '').trim();
         const result = await post('/api/orders', {
-          name:data.get('name'), contact:data.get('contact'),
-          ...(payment ? {kind:'payment',currency,tariffId:plan,offerAccepted:data.has('offer'),privacyAccepted:data.has('privacy'),subscriptionAccepted:data.has('subscription')}
-            : {kind:'appeal',note:[data.get('topic'),data.get('note')].filter(Boolean).join('\n')})
+          name:data.get('name'),
+          ...(payment ? {kind:'payment',email,contact:email,telegram,currency,tariffId:plan,offerAccepted:data.has('offer'),privacyAccepted:data.has('privacy'),subscriptionAccepted:data.has('subscription')}
+            : {kind:'appeal',email,contact:email,note:[data.get('topic'),data.get('note')].filter(Boolean).join('\n')})
         });
         if (payment) {
           try {
@@ -86,15 +98,136 @@
     if (!id) {
       try { id = sessionStorage.getItem('aide-order'); } catch { /* No cached order. */ }
     }
+    const start = document.querySelector('#start-setup');
+    if (start && id) {
+      const link = new URL(start.getAttribute('href'), location.origin);
+      link.searchParams.set('id', id);
+      start.href = link.pathname + '?' + link.searchParams;
+    }
     if (!id) { sync.textContent = t.missing; return; }
     bindBot(id);
-    post('/api/orders/' + encodeURIComponent(id) + '/sync').then(({status}) => {
-      const paid = status === 'paid';
+    const hostForm = document.querySelector('#host-token');
+    const readyBox = document.querySelector('#bot-ready');
+    let polls = 0;
+    const refresh = () => post('/api/orders/' + encodeURIComponent(id) + '/sync').then((result) => {
+      const status = result.status;
+      const ready = status === 'ready';
+      const broken = status === 'failed';
+      const botLink = [result.startLink, result.botLink].find((value) => /^https:\/\/t\.me\/[A-Za-z0-9_]{5,64}(\?start=[A-Za-z0-9_-]{16,64})?$/.test(value || '')) || '';
+      const showReady = () => {
+        if (!readyBox) return;
+        readyBox.hidden = !(ready && botLink);
+        const open = readyBox.querySelector('#bot-start');
+        if (open && botLink) open.href = botLink;
+      };
+      if (ready || broken) {
+        showReady();
+        const text = ready ? (result.startLink ? t.readyInfo : t.readyOwned) : t.setupFailed;
+        if (page === 'success') {
+          document.querySelector('h1').textContent = ready ? t.readyTitle : t.error;
+          document.querySelector('.symbol').textContent = ready ? '✓' : '↻';
+          const begin = document.querySelector('#start-setup');
+          if (begin && ready) begin.hidden = true;
+        }
+        for (const node of document.querySelectorAll('#host-token, #ssh-offer, #bot-token')) node.hidden = true;
+        sync.textContent = text;
+        return;
+      }
+      const again = ['paid', 'creating', 'awaiting_admin', 'no_server', 'no_model'].includes(status) && !(result.missing || []).length;
+      if (again && polls < 120 && typeof setTimeout === 'function') {
+        polls += 1;
+        setTimeout(refresh, 15000);
+      }
+      const missing = result.missing || [];
+      const needServer = missing.includes('server') || status === 'awaiting_server' || status === 'awaiting_host_token' || status === 'hoster_error';
+      const needBot = missing.includes('bot') || status === 'awaiting_bot_token' || status === 'no_bot';
+      const held = status === 'paid' || needServer || needBot || status === 'creating' || status === 'awaiting_admin'
+        || status === 'no_server' || status === 'no_model';
       const failed = status === 'payment_failed';
       const refunded = status === 'refunded';
-      document.querySelector('h1').textContent = paid ? t.paid : refunded ? t.refunded : failed ? t.error : t.success;
-      document.querySelector('.symbol').textContent = paid ? '✓' : failed || refunded ? '↻' : '…';
-      sync.textContent = paid ? t.paidInfo : refunded ? t.refunded : failed ? t.failed : t.wait;
+      const note = {
+        awaiting_server: t.hostWait, awaiting_host_token: t.hostWait, awaiting_bot_token: t.botWait,
+        awaiting_admin: t.botWait, no_server: t.noServer, no_model: t.noModel, no_bot: t.noBot, hoster_error: t.hostBad,
+        creating: t.installing,
+      };
+      if (result.blocker === 'ssh_probe_failed') note[status] = t.sshProbe;
+      if (page === 'success') {
+        document.querySelector('h1').textContent = held ? t.paid : refunded ? t.refunded : failed ? t.error : t.success;
+        document.querySelector('.symbol').textContent = held ? '✓' : failed || refunded ? '↻' : '…';
+        sync.textContent = held ? t.paidInfo : refunded ? t.refunded : failed ? t.failed : t.wait;
+        return;
+      }
+      sync.textContent = held ? (note[status] || t.paidInfo) : refunded ? t.refunded : failed ? t.failed : t.wait;
+      if (hostForm) {
+        hostForm.hidden = !needServer;
+        hostForm.onsubmit = async event => {
+          event.preventDefault();
+          const output = hostForm.querySelector('#host-token-status');
+          const token = new FormData(hostForm).get('token');
+          if (output) output.textContent = '…';
+          try {
+            const saved = await post('/api/orders/' + encodeURIComponent(id) + '/host-token', {token});
+            if (saved.status === 'hoster_error') {
+              if (output) output.textContent = t.hostBad;
+              return;
+            }
+            hostForm.hidden = true;
+            sync.textContent = t.hostQueued;
+          } catch { if (output) output.textContent = t.unavailable; }
+        };
+      }
+      const ssh = document.querySelector('#ssh-offer');
+      if (ssh) {
+        ssh.hidden = !needServer;
+        const ipForm = ssh.querySelector('#ssh-host');
+        if (ipForm && !ipForm.onsubmit) ipForm.onsubmit = async event => {
+          event.preventDefault();
+          const output = ssh.querySelector('#ssh-status');
+          if (output) output.textContent = '…';
+          try {
+            await post('/api/orders/' + encodeURIComponent(id) + '/host-address', { host: new FormData(ipForm).get('host') });
+            ssh.hidden = true;
+            if (hostForm) hostForm.hidden = true;
+            sync.textContent = t.hostQueued;
+          } catch { if (output) output.textContent = t.unavailable; }
+        };
+        if (needServer) post('/api/orders/' + encodeURIComponent(id) + '/host-offer').then(offer => {
+          const key = ssh.querySelector('#ssh-key');
+          const command = ssh.querySelector('#ssh-command');
+          if (key) key.textContent = offer.publicKey || '';
+          if (command) command.textContent = offer.command || '';
+        }).catch(() => {});
+      }
+      const botForm = document.querySelector('#bot-token');
+      if (botForm) {
+        botForm.hidden = !needBot;
+        const skip = botForm.querySelector('#bot-skip');
+        if (skip) skip.hidden = (result.tariffId || plan) !== 'max';
+        botForm.onsubmit = async event => {
+          event.preventDefault();
+          const output = botForm.querySelector('#bot-status');
+          if (output) output.textContent = '…';
+          try {
+            await post('/api/orders/' + encodeURIComponent(id) + '/bot-token', { token: new FormData(botForm).get('token') });
+            botForm.hidden = true;
+            sync.textContent = t.botQueued;
+          } catch { if (output) output.textContent = t.unavailable; }
+        };
+        if (skip) skip.onclick = async () => {
+          const output = botForm.querySelector('#bot-status');
+          if (output) output.textContent = '…';
+          try {
+            const saved = await post('/api/orders/' + encodeURIComponent(id) + '/bot-token', { skip: true });
+            if (saved.status === 'no_bot') {
+              if (output) output.textContent = t.noBot;
+              return;
+            }
+            botForm.hidden = true;
+            sync.textContent = t.botQueued;
+          } catch { if (output) output.textContent = t.unavailable; }
+        };
+      }
     }).catch(() => sync.textContent = t.unavailable);
+    refresh();
   }
 })();

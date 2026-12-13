@@ -1387,6 +1387,30 @@
     duration: () => drawDuration(),
     formatTime: timestamp => deviceClock.format(new Date(timestamp)),
   })});
+  const setupDialog = document.querySelector('#setup-dialog');
+  if (setupDialog) {
+    const setupSections = [...setupDialog.querySelectorAll('.setup-panel')];
+    const showSetupStep = index => {
+      setupSections.forEach((section, i) => { section.hidden = i !== index; });
+      setupDialog.querySelectorAll('.setup-steps li').forEach((item, i) => {
+        if (i === index) item.setAttribute('aria-current', 'step');
+        else item.removeAttribute('aria-current');
+      });
+    };
+    const openSetup = () => {
+      if (setupDialog.open) return;
+      showSetupStep(0);
+      setupDialog.showModal();
+    };
+    for (const button of document.querySelectorAll('[data-setup-open]')) button.addEventListener('click', openSetup);
+    for (const button of setupDialog.querySelectorAll('[data-setup-step]')) {
+      button.addEventListener('click', () => showSetupStep(Number(button.dataset.setupStep)));
+    }
+    setupDialog.addEventListener('click', event => {
+      if (event.target === setupDialog) setupDialog.close();
+    });
+    if (new URLSearchParams(location.search).get('setup') === '1') openSetup();
+  }
   showTourStep(0);
   updateDeviceClock();
   window.setInterval(updateDeviceClock, 1000);

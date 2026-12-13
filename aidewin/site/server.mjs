@@ -9,7 +9,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { renderFlow, routes } from './flow.mjs';
+import { renderFlow, routes, setupDialogHtml } from './flow.mjs';
 import { isPaymentReferenceParam, languages, loadCopy, renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +81,7 @@ function devBanner(site) {
   return `<p class="dev-banner" role="status">${escapeHtml(text)}</p>`;
 }
 
-function landingDocument(bannerHtml, locale, copy) {
+function landingDocument(bannerHtml, locale, copy, strings, hosts) {
   let html = renderHero(copy);
   if (bannerHtml && locale !== 'ru') {
     bannerHtml = `<p class="dev-banner" role="status">${escapeHtml(copy.ui.banner)}</p>`;
@@ -91,7 +91,11 @@ function landingDocument(bannerHtml, locale, copy) {
     html = html.replace('</head>', `${style}</head>`).replace('<body>', `<body>${bannerHtml}`);
   }
   const widget = readFileSync(path.join(voiceDir, 'widget.html'), 'utf8');
-  return html.replace('</body>', () => `${widget}</body>`);
+  const t = Object.fromEntries(Object.entries(strings).map(([key, value]) => [key, value[locale] || value.ru]));
+  const dialog = setupDialogHtml({
+    t, hosts, doneHref: locale === 'ru' ? '/#hero-main' : `/?lang=${locale}#hero-main`, doneLabel: copy.nav.demo,
+  });
+  return html.replace('</body>', () => `${dialog}${widget}</body>`);
 }
 
 function isLandingAsset(pathname) {
@@ -172,7 +176,7 @@ export function createSite(options = {}) {
     return translations.get(locale);
   }
   const bannerHtml = devBanner(content.site);
-  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale, copies.get(locale))]));
+  const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale, copies.get(locale), strings, hosts)]));
   const voiceUpstream = String(options.voiceUpstream || '').replace(/\/$/, '');
   const voiceProxyToken = options.voiceProxyToken || '';
 
@@ -209,6 +213,14 @@ export function createSite(options = {}) {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       const page = url.pathname.slice(1);
+      if (req.method === 'GET' && page === 'setup') {
+        const next = new URLSearchParams({ setup: '1' });
+        const lang = url.searchParams.get('lang');
+        if (copies.has(lang)) next.set('lang', lang);
+        res.writeHead(302, { location: '/?' + next });
+        res.end();
+        return;
+      }
       if (req.method === 'GET' && routes.includes(page)) {
         const copy = copies.get(url.searchParams.get('lang')) || copies.get('ru');
         let document = '';
@@ -236,21 +248,26 @@ export function createSite(options = {}) {
         }
         let created;
         if (body.kind === 'payment' && body.currency && body.currency !== 'RUB') {
-          const {currency,tariffId,name,contact,offerAccepted,privacyAccepted} = body;
+          const {currency,tariffId,name,offerAccepted,privacyAccepted} = body;
           const config = content.tariffs.alternative_payments?.[currency];
           const rate = config?.[tariffId];
           const ref = config?.reference_param;
+          const email = typeof body.email === 'string' ? body.email.trim() : '';
+          const contact = typeof body.contact === 'string' ? body.contact.trim() : '';
+          const mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : contact;
+          const telegram = typeof body.telegram === 'string' ? body.telegram.trim() : '';
           if (typeof currency !== 'string' || config?.enabled !== true ||
               !content.tariffs.plans.some(p => p.id === tariffId) ||
               !isPaymentReferenceParam(ref) ||
               body.subscriptionAccepted || typeof name !== 'string' || !name.trim() ||
-              typeof contact !== 'string' || !contact.trim() || offerAccepted !== true || privacyAccepted !== true) {
+              !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) || telegram.length > 200 ||
+              offerAccepted !== true || privacyAccepted !== true) {
             send(res,400,'{}','application/json');
             return;
           }
           const target = new URL(rate.checkout_url);
           created = await crm('/api/site/external-orders', {
-            name,contact,offerAccepted,privacyAccepted,tariffId,currency,amount:rate.amount,
+            name,email:mail,contact:mail,telegram,offerAccepted,privacyAccepted,tariffId,currency,amount:rate.amount,
           });
           if (!/^site_[a-f0-9]{16}$/.test(created.installationId)) throw Error('Invalid order reference');
           target.searchParams.set(ref,created.installationId);
@@ -259,6 +276,48 @@ export function createSite(options = {}) {
           created = await crm('/api/site/orders', body);
         }
         send(res, 201, JSON.stringify(created), 'application/json; charset=utf-8');
+        return;
+      }
+      const hostOffer = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_]+)\/host-offer$/);
+      if (req.method === 'POST' && hostOffer) {
+        const result = await crm(`/api/site/orders/${hostOffer[1]}/host-offer`, {});
+        send(res, 200, JSON.stringify({ publicKey: result.publicKey || '', command: result.command || '' }), 'application/json; charset=utf-8');
+        return;
+      }
+      const hostAddress = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_]+)\/host-address$/);
+      if (req.method === 'POST' && hostAddress) {
+        const raw = await readBody(req, 8000);
+        const body = JSON.parse(raw || '{}');
+        if (hasCardField(body) || typeof body.host !== 'string') {
+          send(res, 400, '{}', 'application/json');
+          return;
+        }
+        const result = await crm(`/api/site/orders/${hostAddress[1]}/host-address`, { host: body.host, sshUser: body.sshUser || 'root' });
+        send(res, 200, JSON.stringify(result), 'application/json; charset=utf-8');
+        return;
+      }
+      const botToken = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_]+)\/bot-token$/);
+      if (req.method === 'POST' && botToken) {
+        const raw = await readBody(req, 8000);
+        const body = JSON.parse(raw || '{}');
+        if (hasCardField(body) || (body.skip !== true && typeof body.token !== 'string')) {
+          send(res, 400, '{}', 'application/json');
+          return;
+        }
+        const result = await crm(`/api/site/orders/${botToken[1]}/bot-token`, body.skip === true ? { skip: true } : { token: body.token.trim() });
+        send(res, 200, JSON.stringify(result), 'application/json; charset=utf-8');
+        return;
+      }
+      const hostToken = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_]+)\/host-token$/);
+      if (req.method === 'POST' && hostToken) {
+        const raw = await readBody(req, 8000);
+        const body = JSON.parse(raw || '{}');
+        if (hasCardField(body) || typeof body.token !== 'string' || !body.token.trim()) {
+          send(res, 400, '{}', 'application/json');
+          return;
+        }
+        const result = await crm(`/api/site/orders/${hostToken[1]}/host-token`, { token: body.token.trim() });
+        send(res, 200, JSON.stringify(result), 'application/json; charset=utf-8');
         return;
       }
       const sync = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_]+)\/sync$/);
