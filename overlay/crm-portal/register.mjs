@@ -26,6 +26,20 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/tariff', auth, async (req, res) => {
     res.json(await portalDesk.startTariff({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
+  app.get('/api/portal/pools', auth, async (_req, res) => res.json(await portalDesk.pools()));
+  app.get('/api/portal/pools/platform', auth, async (_req, res) => res.json(await portalDesk.poolPlatform()));
+  app.post('/api/portal/pools/platform', auth, async (req, res) => res.json(await portalDesk.poolPlatform(req.body || {})));
+  app.delete('/api/portal/pools/platform', auth, async (_req, res) => res.json(await portalDesk.poolPlatform(null)));
+  app.post('/api/portal/pools/release', auth, async (req, res) => {
+    res.json(await portalDesk.poolChange('release', { ...req.body, actor: req.user.name }));
+  });
+  app.post('/api/portal/pools/remove', auth, async (req, res) => {
+    res.json(await portalDesk.poolChange('remove', { ...req.body, actor: req.user.name }));
+  });
+  app.get('/api/portal/pools/:kind', auth, async (req, res) => res.json(await portalDesk.poolList(req.params.kind)));
+  app.post('/api/portal/pools/:kind', auth, async (req, res) => {
+    res.status(201).json(await portalDesk.poolAdd(req.params.kind, { ...req.body, actor: req.user.name }));
+  });
   app.post('/api/portal/servers', auth, async (req, res) => {
     res.status(201).json(await portalDesk.openServer({ ...req.body, actor: req.user.name }));
   });
@@ -61,5 +75,17 @@ export async function register(app, ctx) {
   });
   app.post('/api/site/orders/:id/sync', siteIntake, async (req, res) => {
     res.json(await portalDesk.syncSiteOrder({ installationId: req.params.id }));
+  });
+  app.post('/api/site/orders/:id/host-token', siteIntake, async (req, res) => {
+    res.json(await portalDesk.submitHostToken({ installationId: req.params.id, token: req.body?.token }));
+  });
+  app.post('/api/site/orders/:id/host-offer', siteIntake, async (req, res) => {
+    res.json(await portalDesk.hostOffer({ installationId: req.params.id }));
+  });
+  app.post('/api/site/orders/:id/host-address', siteIntake, async (req, res) => {
+    res.json(await portalDesk.submitHostAddress({ installationId: req.params.id, host: req.body?.host, sshUser: req.body?.sshUser }));
+  });
+  app.post('/api/site/orders/:id/bot-token', siteIntake, async (req, res) => {
+    res.json(await portalDesk.submitBotToken({ installationId: req.params.id, token: req.body?.token, skip: req.body?.skip === true }));
   });
 }

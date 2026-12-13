@@ -16,6 +16,7 @@ const siteToken = 'site-intake-test-token';
 
 async function portalMock() {
   let confirmed = false;
+  let provision = null;
   const calls = [];
   const inits = [];
   const server = http.createServer(async (req, res) => {
@@ -37,8 +38,24 @@ async function portalMock() {
     }
     if (req.method === 'POST' && url.pathname === '/v1/payments/tbank/sync') {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(confirmed
-        ? { status: 'confirmed', subscription: { tariff_id: body.tariff_id || 'full', period_end: '2026-12-31' } }
+        ? { status: 'confirmed', subscription: { tariff_id: body.tariff_id || 'full', period_end: '2026-12-31' }, ...(provision ? { provision } : {}) }
         : { status: 'pending', subscription: { tariff_id: null, period_end: null } }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/payments/host-token') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ status: 'creating', error: '', missing: ['bot'] }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/payments/host-offer') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ publicKey: 'ssh-ed25519 TEST', command: 'bash' }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/payments/host-address') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ status: 'creating', error: '', missing: ['bot'] }));
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/payments/bot-token') {
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ status: 'awaiting_admin', error: '', missing: [] }));
       return;
     }
     if (req.method === 'GET' && url.pathname === '/v1/jobs/notices') {
@@ -58,6 +75,7 @@ async function portalMock() {
     calls,
     inits,
     confirm() { confirmed = true; },
+    setProvision(value) { provision = value; },
     url: `http://127.0.0.1:${server.address().port}`,
   };
 }
@@ -112,6 +130,8 @@ test('a site payment creates a CRM request before the bank confirms', async (t) 
   const { order, desk, portal, base } = await fixture(t);
   const refused = await order({ name: 'Анна', contact: 'anna@example.test', tariffId: 'full', offerAccepted: true, privacyAccepted: true, pan: '4111' });
   assert.equal(refused.status, 400);
+  const handleOnly = await order({ name: 'Анна', contact: '@anna', tariffId: 'full', offerAccepted: true, privacyAccepted: true });
+  assert.equal(handleOnly.status, 400);
   const missing = await order({ name: 'Анна', contact: 'anna@example.test', tariffId: 'full' });
   assert.equal(missing.status, 400);
   const noSub = await order({
@@ -122,7 +142,7 @@ test('a site payment creates a CRM request before the bank confirms', async (t) 
   assert.equal(portal.inits[0].recurrent, false);
   assert.equal(portal.inits[0].defer, true);
   const opened = await order({
-    name: 'Анна', contact: 'anna@example.test', tariffId: 'full',
+    name: 'Анна', email: 'anna@example.test', telegram: '@anna', tariffId: 'full',
     offerAccepted: true, privacyAccepted: true, subscriptionAccepted: true,
   });
   assert.equal(opened.status, 201);
@@ -131,9 +151,11 @@ test('a site payment creates a CRM request before the bank confirms', async (t) 
   assert.equal(created.bank, 'sandbox');
   assert.equal(created.paymentUrl, 'https://pay.example/sandbox');
   assert.equal(portal.inits[1].recurrent, true);
+  assert.equal(portal.inits[1].contact, 'anna@example.test');
   assert.equal(portal.calls.includes('/v1/jobs'), false);
   const listed = await desk();
   assert.equal(listed.paymentRequests.length, 2);
+  assert.ok(listed.paymentRequests.some((item) => item.body.includes('anna@example.test') && item.body.includes('@anna')));
   assert.equal(listed.installations[0].status, 'awaiting_payment');
   assert.match(listed.paymentRequests[0].body, /full/);
   const pending = await fetch(base + `/api/site/orders/${created.installationId}/sync`, {
@@ -150,6 +172,40 @@ test('a site payment creates a CRM request before the bank confirms', async (t) 
   const visible = await desk();
   assert.equal(visible.installations[0].status, 'paid');
   assert.equal(visible.installations[0].tariffId, 'full');
+});
+
+test('a confirmed order shows the install branch and does not put secrets on the staff card', async (t) => {
+  const { order, desk, portal, base } = await fixture(t);
+  portal.setProvision({ status: 'awaiting_server', error: '', missing: ['server', 'bot'] });
+  const opened = await order({
+    name: 'Анна', contact: 'anna@example.test', tariffId: 'full',
+    offerAccepted: true, privacyAccepted: true, subscriptionAccepted: true,
+  });
+  const created = await opened.json();
+  portal.confirm();
+  const synced = await fetch(base + `/api/site/orders/${created.installationId}/sync`, {
+    method: 'POST', headers: { authorization: `Bearer ${siteToken}` },
+  });
+  const after = await synced.json();
+  assert.equal(after.status, 'awaiting_server');
+  assert.deepEqual(after.missing, ['server', 'bot']);
+  assert.equal((await desk()).installations[0].status, 'awaiting_server');
+  const secret = 'na-secret-key';
+  const bot = '123456:abcdefghijklmnopqrstuvwxyz';
+  const headers = { authorization: `Bearer ${siteToken}`, 'content-type': 'application/json' };
+  const post = (path, body) => fetch(base + `/api/site/orders/${created.installationId}/${path}`, {
+    method: 'POST', headers, body: JSON.stringify(body),
+  });
+  assert.equal((await (await post('host-token', { token: secret })).json()).status, 'creating');
+  assert.equal((await (await post('host-offer', {})).json()).publicKey, 'ssh-ed25519 TEST');
+  assert.equal((await (await post('host-address', { host: '203.0.113.10' })).json()).status, 'creating');
+  assert.equal((await (await post('bot-token', { token: bot })).json()).status, 'awaiting_admin');
+  const card = await desk();
+  const staff = JSON.stringify(card.paymentRequests) + JSON.stringify(card.journal.map((row) => row.jobId));
+  assert.equal(staff.includes(secret), false);
+  assert.equal(staff.includes(bot), false);
+  assert.equal(card.journal.some((row) => row.jobType === 'host_token' && row.jobId === ''), true);
+  assert.equal(card.journal.some((row) => row.jobType === 'bot_token' && row.jobId === ''), true);
 });
 
 test('a business note creates a lead and does not open the bank', async (t) => {
@@ -170,8 +226,12 @@ test('a business note creates a lead and does not open the bank', async (t) => {
 
 test('a refund appeal does not open the bank', async (t) => {
   const { order, desk, portal } = await fixture(t);
-  const opened = await order({
+  const handle = await order({
     kind: 'appeal', name: 'Кира', contact: '@kira', note: 'Отменить подписку',
+  });
+  assert.equal(handle.status, 400);
+  const opened = await order({
+    kind: 'appeal', name: 'Кира', email: 'kira@example.test', note: 'Отменить подписку',
   });
   assert.equal(opened.status, 201);
   const created = await opened.json();

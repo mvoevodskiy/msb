@@ -13,6 +13,7 @@ export function migratePortal(db) {
     tariff_id TEXT NOT NULL DEFAULT '',
     period_end TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
+    blocker TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS portal_journal (
@@ -31,4 +32,13 @@ export function migratePortal(db) {
     actor TEXT NOT NULL,
     created_at TEXT NOT NULL
   );`);
+  const columns = db.prepare('PRAGMA table_info(portal_installations)').all();
+  if (!columns.some((column) => column.name === 'blocker')) {
+    db.exec("ALTER TABLE portal_installations ADD COLUMN blocker TEXT NOT NULL DEFAULT ''");
+  }
+  const customers = db.prepare('PRAGMA table_info(portal_customers)').all();
+  if (!customers.some((column) => column.name === 'email')) {
+    db.exec("ALTER TABLE portal_customers ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+  }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS portal_customers_email ON portal_customers(email) WHERE email <> ''");
 }

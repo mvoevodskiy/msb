@@ -1,7 +1,7 @@
 /** Ручные действия Портала из CRM и заявки с сайта.
  * Карта и токен бота сюда не принимаются.
  * Заявка с сайта сразу пишет portal_payment_requests и установку awaiting_payment.
- * Тарифное задание ставит Портал после CONFIRMED; syncSiteOrder только переводит статус.
+ * CONFIRMED в Портале выбирает ветку установки. syncSiteOrder переносит её статус на карточку.
  * Проверка: tests/portal-desk.test.mjs и tests/site-order.test.mjs. */
 import { randomBytes } from 'node:crypto';
 import { createPortalClient } from './portal-client.mjs';
@@ -20,7 +20,15 @@ const JOB_ACTIONS = new Set([
   'system_reinstall', 'bot_install', 'bot_reinstall', 'bot_remove', 'server_delete', 'data_wipe', 'server_recreate', 'backup_restore',
 ]);
 const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate']);
+const POOL_KINDS = new Set(['servers', 'models', 'bots']);
+
 const TEXT = {
+  bad_pool: 'Пул должен быть servers, models или bots.',
+  dup_server: 'Такой сервер уже есть в пуле.',
+  dup_model: 'Такой ключ модели уже есть в пуле.',
+  dup_bot: 'Такой бот уже есть в пуле.',
+  not_free: 'Удалить можно только свободную запись пула.',
+  bad_provider: 'Площадка должна быть netangels или hetzner.',
   not_found: 'Установка не найдена.',
   no_host: 'У сервера ещё нет адреса.',
   no_server: 'У записи нет сервера хостера.',
@@ -41,6 +49,7 @@ const TEXT = {
   tbank_ca: 'На сервере нет российского корневого сертификата для Т-Банка.',
   tbank_unreachable: 'Т-Банк сейчас не отвечает.',
   unknown_tariff: 'Неизвестный тариф.',
+  bad_branch: 'Для этого тарифа ключ хостинга не нужен.',
   zero_months: 'Срок короче половины месяца. Запустите без оплаты или выберите более длинный срок.',
   past: 'Дата конца уже прошла.',
   bad_date: 'Нужна дата конца срока.',
@@ -72,9 +81,31 @@ export function createPortalDesk({ db, config, fetchImpl }) {
     }
   }
 
+  function rememberCustomer(name, email) {
+    const found = db.prepare('SELECT id, name FROM portal_customers WHERE email=?').get(email);
+    if (found) {
+      if (name && name !== found.name) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(name, found.id);
+      return found.id;
+    }
+    return Number(db.prepare('INSERT INTO portal_customers (name, email, created_at) VALUES (?, ?, ?)').run(name, email, now()).lastInsertRowid);
+  }
+
   function fail(err) {
     const code = err.code || 'PORTAL_FAILED';
     throw apiError(err.status || 502, code, TEXT[code] || 'Установщик не принял действие.');
+  }
+
+  const FOLLOW = new Set(['awaiting_server', 'awaiting_host_token', 'creating', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready']);
+
+  function followInstaller(row, item) {
+    if (!String(row.id).startsWith('site_') || row.status === 'active' || row.status === 'refunded' || row.status === 'lead') return;
+    let next = item.status || '';
+    if (item.origin === 'site' && next === 'ready' && item.botInstalled !== true) next = 'awaiting_bot_token';
+    const error = item.error || '';
+    if (!FOLLOW.has(next) || (row.status === next && (row.blocker || '') === error)) return;
+    db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(next, error, row.id);
+    row.status = next;
+    row.blocker = error;
   }
 
   function journal(installationId, jobType, jobId, actor) {
@@ -85,9 +116,9 @@ export function createPortalDesk({ db, config, fetchImpl }) {
 
   return {
     async list() {
-      const customers = db.prepare('SELECT id, name, created_at AS createdAt FROM portal_customers ORDER BY id DESC').all();
+      const customers = db.prepare('SELECT id, name, email, created_at AS createdAt FROM portal_customers ORDER BY id DESC').all();
       const installations = db.prepare(`SELECT id, customer_id AS customerId, tariff_id AS tariffId,
-        period_end AS periodEnd, status, created_at AS createdAt FROM portal_installations ORDER BY created_at DESC`).all();
+        period_end AS periodEnd, status, blocker, created_at AS createdAt FROM portal_installations ORDER BY created_at DESC`).all();
       const journalRows = db.prepare(`SELECT id, installation_id AS installationId, job_type AS jobType, job_id AS jobId,
         actor, card_payment AS cardPayment, created_at AS createdAt FROM portal_journal ORDER BY id DESC LIMIT 50`).all();
       const paymentRequests = db.prepare('SELECT id, name, body, actor, created_at AS createdAt FROM portal_payment_requests ORDER BY id DESC LIMIT 50').all();
@@ -108,8 +139,12 @@ export function createPortalDesk({ db, config, fetchImpl }) {
           const remote = await portal.installations();
           for (const item of remote.installations || []) {
             const row = installations.find((entry) => entry.id === item.id);
-            if (row) row.installer = item;
-            else installations.push({ id: item.id, customerId: 0, tariffId: '', periodEnd: '', status: item.status, createdAt: '', installer: item });
+            if (row) {
+              row.installer = item;
+              followInstaller(row, item);
+            } else {
+              installations.push({ id: item.id, customerId: 0, tariffId: '', periodEnd: '', status: item.status, blocker: item.error || '', createdAt: '', installer: item });
+            }
           }
         } catch (err) {
           installerError = TEXT[err.code] || '';
@@ -369,11 +404,24 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       }
       rejectCard(body);
       const name = String(body.name || '').trim();
-      const contact = String(body.contact || '').trim();
+      let contact = String(body.contact || '').trim();
+      const telegram = String(body.telegram || '').trim();
       const kind = body.kind === 'business' ? 'business' : body.kind === 'appeal' ? 'appeal' : 'payment';
       const tariffId = String(body.tariffId || '');
       if (!name || name.length > 120) throw apiError(400, 'BAD_NAME', 'Нужно имя.');
-      if (!contact || contact.length > 200) throw apiError(400, 'BAD_CONTACT', 'Нужен контакт.');
+      if (kind === 'payment' || kind === 'appeal') {
+        const email = String(body.email || '').trim();
+        const mail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : contact;
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) || mail.length > 200) {
+          throw apiError(400, 'BAD_EMAIL', 'Нужна электронная почта.');
+        }
+        if (kind === 'payment' && (telegram.length > 200 || /[\r\n]/.test(telegram))) {
+          throw apiError(400, 'BAD_TELEGRAM', 'Некорректный Telegram.');
+        }
+        contact = mail;
+      } else if (!contact || contact.length > 200) {
+        throw apiError(400, 'BAD_CONTACT', 'Нужен контакт.');
+      }
       if (kind !== 'appeal' && (body.offerAccepted !== true || body.privacyAccepted !== true)) {
         throw apiError(400, 'CONSENT_REQUIRED', 'Нужны оферта и политика.');
       }
@@ -384,12 +432,14 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         throw apiError(400, 'NOTE_TOO_LONG', 'Слишком длинный текст обращения.');
       }
       const note = kind === 'appeal' ? submittedNote : submittedNote.slice(0, 500);
-      const customer = db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(name, now());
+      const customerId = kind === 'business'
+        ? Number(db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(name, now()).lastInsertRowid)
+        : rememberCustomer(name, contact);
       const installationId = `site_${randomBytes(8).toString('hex')}`;
       const status = kind === 'payment' ? 'awaiting_payment' : 'lead';
       db.prepare(`INSERT INTO portal_installations
         (id, customer_id, tariff_id, period_end, status, created_at) VALUES (?, ?, ?, '', ?, ?)`).run(
-        installationId, Number(customer.lastInsertRowid), kind === 'payment' ? tariffId : '', status, now(),
+        installationId, customerId, kind === 'payment' ? tariffId : '', status, now(),
       );
       const requestBody = [
         kind === 'business' ? 'Заявка с сайта, для бизнеса' : kind === 'appeal' ? 'Обращение: возврат или отмена подписки' : `Заявка на оплату тарифа ${tariffId}`,
@@ -399,7 +449,8 @@ export function createPortalDesk({ db, config, fetchImpl }) {
             : 'Подписка не выбрана: платёж разовый, карта не сохраняется.')
           : '',
         external ? `Внешняя оплата: ${body.amount} ${body.currency}. Оферта и политика приняты.` : '',
-        `Контакт: ${contact}`,
+        kind === 'business' ? `Контакт: ${contact}` : `Почта: ${contact}`,
+        kind === 'payment' && telegram ? `Telegram: ${telegram}` : '',
         `Установка: ${installationId}`,
         note ? `Комментарий: ${note}` : '',
       ].filter(Boolean).join('\n');
@@ -430,6 +481,50 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       return { installationId, requestId: Number(request.lastInsertRowid), status, paymentUrl, bank };
     },
 
+    // Пулы Портала: сводка, пополнение, освобождение и удаление свободных записей. Секреты Портал не отдаёт.
+    async pools() {
+      requirePortal();
+      try { return await portal.pools(); } catch (err) { fail(err); }
+    },
+
+    async poolList(kind) {
+      requirePortal();
+      if (!POOL_KINDS.has(kind)) throw apiError(400, 'BAD_POOL', TEXT.bad_pool);
+      try { return await portal.poolList(kind); } catch (err) { fail(err); }
+    },
+
+    async poolAdd(kind, body) {
+      requirePortal();
+      if (!POOL_KINDS.has(kind)) throw apiError(400, 'BAD_POOL', TEXT.bad_pool);
+      const { actor, ...fields } = body || {};
+      let result;
+      try { result = await portal.poolAdd(kind, fields); } catch (err) { fail(err); }
+      journal('', 'pool_add', kind + ':' + (result?.id || ''), actor || 'crm');
+      return result;
+    },
+
+    async poolChange(action, body) {
+      requirePortal();
+      if (!POOL_KINDS.has(body?.kind)) throw apiError(400, 'BAD_POOL', TEXT.bad_pool);
+      const payload = action === 'remove'
+        ? { kind: body.kind, id: String(body.id || '') }
+        : { kind: body.kind, installation_id: String(body.installationId || body.installation_id || '') };
+      let result;
+      try { result = action === 'remove' ? await portal.poolRemove(payload) : await portal.poolRelease(payload); }
+      catch (err) { fail(err); }
+      journal(payload.installation_id || '', 'pool_' + action, body.kind + ':' + (payload.id || ''), body.actor || 'crm');
+      return result;
+    },
+
+    async poolPlatform(body) {
+      requirePortal();
+      try {
+        if (body === undefined) return await portal.poolPlatform();
+        if (body === null) return await portal.clearPoolPlatform();
+        return await portal.setPoolPlatform({ provider: body.provider, token: body.token, mode: body.mode });
+      } catch (err) { fail(err); }
+    },
+
     async syncSiteOrder(body) {
       const id = String(body.installationId || '');
       const row = db.prepare('SELECT id, status, tariff_id FROM portal_installations WHERE id=?').get(id);
@@ -450,15 +545,80 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       if (confirmed) {
         const tariff = result.subscription?.tariff_id || row.tariff_id;
         const period = result.subscription?.period_end || '';
-        db.prepare("UPDATE portal_installations SET status='paid', tariff_id=?, period_end=? WHERE id=?").run(tariff, period, id);
+        const status = result.provision?.status || 'paid';
+        const blocker = result.provision?.error || '';
+        db.prepare('UPDATE portal_installations SET status=?, tariff_id=?, period_end=?, blocker=? WHERE id=?').run(
+          status, tariff, period, blocker, id,
+        );
         journal(id, 'payment_confirmed', '', 'site');
-        return { installationId: id, status: 'paid', automation: true };
+        const view = result.provision || {};
+        return {
+          installationId: id, status, blocker, missing: view.missing || [], tariffId: tariff, automation: true,
+          botUsername: view.bot_username || '', botLink: view.bot_link || '', startLink: view.start_link || '',
+        };
       }
       if (result.status === 'failed') {
         db.prepare("UPDATE portal_installations SET status='payment_failed' WHERE id=?").run(id);
         return { installationId: id, status: 'payment_failed', automation: false };
       }
       return { installationId: id, status: row.status, automation: false };
+    },
+
+    async submitHostToken(body) {
+      requirePortal();
+      const id = String(body.installationId || '');
+      const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      const token = String(body.token || '');
+      let result;
+      try { result = await portal.hostToken({ installation_id: id, token }); }
+      catch (err) { fail(err); }
+      db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(
+        result.status || 'hoster_error', result.error || '', id,
+      );
+      journal(id, 'host_token', '', 'site');
+      return { installationId: id, status: result.status || '', blocker: result.error || '', missing: result.missing || [] };
+    },
+
+    async hostOffer(body) {
+      requirePortal();
+      const id = String(body.installationId || '');
+      const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      let result;
+      try { result = await portal.hostOffer({ installation_id: id }); }
+      catch (err) { fail(err); }
+      return { installationId: id, publicKey: result.publicKey || '', command: result.command || '' };
+    },
+
+    async submitHostAddress(body) {
+      requirePortal();
+      const id = String(body.installationId || '');
+      const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      let result;
+      try { result = await portal.hostAddress({ installation_id: id, host: body.host, ssh_user: body.sshUser }); }
+      catch (err) { fail(err); }
+      db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(
+        result.status || 'creating', result.error || '', id,
+      );
+      journal(id, 'host_address', '', 'site');
+      return { installationId: id, status: result.status || '', blocker: result.error || '', missing: result.missing || [] };
+    },
+
+    async submitBotToken(body) {
+      requirePortal();
+      const id = String(body.installationId || '');
+      const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      let result;
+      try { result = await portal.botToken({ installation_id: id, token: body.token, skip: body.skip === true }); }
+      catch (err) { fail(err); }
+      db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(
+        result.status || 'awaiting_bot_token', result.error || '', id,
+      );
+      journal(id, body.skip === true ? 'bot_pool' : 'bot_token', '', 'site');
+      return { installationId: id, status: result.status || '', blocker: result.error || '', missing: result.missing || [] };
     },
   };
 }
