@@ -132,6 +132,48 @@ export function createClientStore(dataDir, hooks = {}) {
     return mine[0] || null;
   }
 
+  async function ensureInstallation(input) {
+    await init();
+    const installationId = String(input.id || '');
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(installationId)) {
+      throw Object.assign(new Error('bad_installation'), { code: 'bad_installation' });
+    }
+    const existing = await getInstallation(installationId);
+    if (existing) return existing;
+    assertNoBotToken(input);
+    const owner = Number(input.owner_tg_user_id);
+    const rec = {
+      id: installationId,
+      owner_tg_user_id: Number.isSafeInteger(owner) && owner > 0 ? owner : null,
+      owner_username: input.owner_username || null,
+      owner_name: input.owner_name || null,
+      origin: input.origin || 'site',
+      provider: input.provider || null,
+      provider_server_id: input.provider_server_id || null,
+      platform_account_id: input.platform_account_id || null,
+      name: input.name || null,
+      host: input.host || null,
+      port: input.port || 22,
+      ssh_user: input.ssh_user || 'root',
+      seat_user: null,
+      admin_user: 'msb-admin',
+      admin_key_installed: false,
+      bot_installed: false,
+      status: input.status || 'paid',
+      error: null,
+      tariff_id: input.tariff_id || '',
+      provision_started: false,
+      setup_job_id: null,
+      bot_job_id: null,
+      pool_server_id: null,
+      pool_model_id: null,
+      created_at: nowIso(),
+      updated_at: nowIso(),
+    };
+    await saveInstallation(rec);
+    return rec;
+  }
+
   async function createInstallation(input) {
     await init();
     assertNoBotToken(input);
@@ -256,6 +298,7 @@ export function createClientStore(dataDir, hooks = {}) {
     getPlatformAccount,
     findPlatformAccount,
     createInstallation,
+    ensureInstallation,
     findByHost,
     removeInstallation,
     getClient,

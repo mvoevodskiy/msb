@@ -1,0 +1,539 @@
+// После CONFIRMED отложенной оплаты сайта выбирает ветку тарифа.
+// start и full — один путь (install_same_as: full): ключ хостинга или SSH, затем system_setup.
+// max — занимает свободный сервер пула либо создаёт машину по токену площадки пула.
+// Токен бота клиент присылает или пропускает: тогда бот из пула.
+// bot_install не ждёт Telegram ID владельца: в бота уходит одноразовый токен (OTT) привязки.
+// Кто первым запустит бота по ссылке t.me/<бот>?start=<OTT>, тот и админ.
+// Подписка модели для max берётся только после bot_install и доставляется на сервер.
+// Пустой пул задание не ставит. Повтор заказа не занимает второй ресурс и не ставит второе SSH-намерение.
+// Проверка: tests/provision.test.mjs, tests/autoinstall.test.mjs.
+
+import { randomBytes } from 'node:crypto';
+import { buildHostBindScript } from '../bot/access-script.mjs';
+import { INSTALL_SECRET_ACCOUNT, POOL_PLATFORM_ACCOUNT } from '../hoster/credentials.mjs';
+import { exchangeNetangelsToken } from '../hoster/netangels.mjs';
+import { isTelegramBotToken } from '../store/clients.mjs';
+import { settleReady } from './access.mjs';
+
+const locks = new Map();
+
+function coded(status, code) {
+  return Object.assign(new Error(code), { code, status });
+}
+
+function lockInstall(installationId, task) {
+  const prev = locks.get(installationId) || Promise.resolve();
+  const run = prev.then(task, task);
+  locks.set(installationId, run.then(() => undefined, () => undefined));
+  return run;
+}
+
+export function installBranch(tariffId) {
+  if (tariffId === 'start' || tariffId === 'full') return 'client';
+  if (tariffId === 'max') return 'pool';
+  return null;
+}
+
+/** Одноразовый токен привязки админа. Подходит для параметра /start (A-Z a-z 0-9 _ -, до 64). */
+export function newClaimToken() {
+  return randomBytes(24).toString('base64url');
+}
+
+export function isClaimToken(value) {
+  return /^[A-Za-z0-9_-]{16,64}$/.test(String(value || ''));
+}
+
+export function botStartLink(username, token) {
+  const name = String(username || '').replace(/^@/, '');
+  if (!/^[A-Za-z0-9_]{5,64}$/.test(name)) return '';
+  if (!token) return `https://t.me/${name}`;
+  if (!isClaimToken(token)) return '';
+  return `https://t.me/${name}?start=${token}`;
+}
+
+/** getMe по токену бота. Возвращает username, null при сетевой ошибке; неверный токен — bad_token. */
+export async function telegramBotUsername(token, fetchImpl = fetch) {
+  let response;
+  try {
+    response = await fetchImpl(`https://api.telegram.org/bot${token}/getMe`);
+  } catch {
+    return null;
+  }
+  if (response.status === 401 || response.status === 404) throw coded(400, 'bad_token');
+  const body = await response.json().catch(() => null);
+  if (body?.ok === false && (body.error_code === 401 || body.error_code === 404)) throw coded(400, 'bad_token');
+  const name = body?.result?.username;
+  return typeof name === 'string' && /^[A-Za-z0-9_]{5,64}$/.test(name) ? name : null;
+}
+
+async function usernameOf(ctx, token) {
+  const lookup = ctx.telegramGetMe || ((value) => telegramBotUsername(value, ctx.fetchImpl || fetch));
+  return lookup(token);
+}
+
+export function setupLink(siteHost, installationId, tariffId) {
+  const host = String(siteHost || 'aide.win').trim().toLowerCase();
+  const name = /^[a-z0-9.-]+$/.test(host) ? host : 'aide.win';
+  const url = new URL(`https://${name}/install`);
+  url.searchParams.set('id', installationId);
+  if (tariffId) url.searchParams.set('plan', tariffId);
+  return url.href;
+}
+
+export function setupLetter(url) {
+  return {
+    subject: 'Настройка Aide',
+    text: `Оплата прошла. Продолжите настройку по ссылке:\n${url}`,
+  };
+}
+
+async function notifySetupLink(ctx, installationId, tariffId) {
+  if (!ctx.bus?.publish) return;
+  const letter = setupLetter(setupLink(ctx.siteHost || ctx.config?.siteHost, installationId, tariffId));
+  try {
+    await ctx.bus.publish({
+      id: `${installationId}:setup`,
+      kind: 'setup',
+      installationId,
+      subject: letter.subject,
+      text: letter.text,
+    });
+  } catch { /* Оплата уже принята. Следующее подтверждение повторит письмо. */ }
+}
+
+function missingOf(rec) {
+  if (!rec) return [];
+  const missing = [];
+  if (installBranch(rec.tariff_id) === 'client' && !rec.setup_job_id && !rec.host) missing.push('server');
+  if (rec.bot_installed !== true && !rec.bot_secret && !rec.pool_bot_id) missing.push('bot');
+  return missing;
+}
+
+function view(rec) {
+  if (!rec) return null;
+  return {
+    status: rec.status || '',
+    error: rec.error || '',
+    tariff_id: rec.tariff_id || '',
+    missing: missingOf(rec),
+    bot_username: rec.bot_username || '',
+    admin_bound: Number(rec.admin_tg_user_id) > 0,
+  };
+}
+
+/** Статус установки для сайта. Ссылка с OTT есть, только пока бот стоит, а админ не привязан. */
+export async function provisionView(ctx, installationId) {
+  const rec = await ctx.clients?.getInstallation(String(installationId || ''));
+  const out = view(rec);
+  if (!out) return null;
+  out.start_link = '';
+  out.bot_link = '';
+  if (rec.bot_installed === true && rec.bot_username) {
+    if (out.admin_bound) {
+      out.bot_link = botStartLink(rec.bot_username, '');
+    } else if (ctx.secrets) {
+      const saved = await ctx.secrets.read(rec.id).catch(() => null);
+      out.start_link = saved?.admin_claim ? botStartLink(rec.bot_username, saved.admin_claim) : '';
+    }
+  }
+  return out;
+}
+
+function safeHost(value) {
+  const host = String(value || '').trim();
+  if (!host || host.length > 253 || /\s/.test(host) || !/^[A-Za-z0-9_.:-]+$/.test(host)) return '';
+  return host;
+}
+
+function sshUser(value) {
+  const name = String(value || 'root').trim();
+  return /^[a-z_][a-z0-9_-]{0,31}$/.test(name) ? name : '';
+}
+
+function hosterCode(err) {
+  const match = String(err?.message || '').match(/netangels token (\d{3})/);
+  if (match) return `netangels_${match[1]}`;
+  if (String(err?.message || '').includes('token missing')) return 'netangels_token_missing';
+  return 'hoster_rejected';
+}
+
+async function queueOnce(jobs, intents, installationId, type, payload) {
+  if (intents) {
+    const rows = await intents.listByInstallation(installationId);
+    if (rows.some((item) => item.type === type)) return { already: true };
+  }
+  if (jobs?.listFor) {
+    const queued = await jobs.listFor(installationId, type);
+    if (queued.length) return queued[0];
+  }
+  if (!jobs) return null;
+  return jobs.enqueue({
+    type,
+    installation_id: installationId,
+    source: 'auto',
+    payload: payload || {},
+  });
+}
+
+async function rememberJob(clients, installationId, field, job) {
+  if (!job?.id) return;
+  await clients.updateInstallation(installationId, { [field]: job.id });
+}
+
+async function poolPlatform(ctx) {
+  if (!ctx.pools?.platform) return null;
+  const platform = await ctx.pools.platform();
+  return platform?.enabled ? platform : null;
+}
+
+// Сервер «Максимума»: запись пула или новая машина по токену площадки пула.
+async function placeMaxServer(ctx, installationId, tariffId) {
+  const platform = await poolPlatform(ctx);
+  let server = null;
+  if (!platform || platform.mode === 'fallback') {
+    server = ctx.pools ? await ctx.pools.claimServer(installationId) : null;
+  }
+  if (!server && platform) {
+    await ctx.clients.updateInstallation(installationId, {
+      status: 'creating',
+      error: null,
+      host: null,
+      provider: platform.provider,
+      provider_server_id: null,
+      platform_account_id: POOL_PLATFORM_ACCOUNT,
+      tariff_id: tariffId,
+      provision_started: true,
+    });
+    const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'system_setup');
+    await rememberJob(ctx.clients, installationId, 'setup_job_id', job);
+    return view(await ctx.clients.getInstallation(installationId));
+  }
+  if (!server) {
+    await ctx.clients.updateInstallation(installationId, {
+      status: 'no_server',
+      error: 'pool_empty',
+      tariff_id: tariffId,
+      provision_started: true,
+    });
+    return view(await ctx.clients.getInstallation(installationId));
+  }
+  await ctx.clients.updateInstallation(installationId, {
+    status: 'creating',
+    error: null,
+    host: server.host,
+    port: server.port || 22,
+    ssh_user: server.ssh_user || 'root',
+    provider: server.provider || 'pool',
+    provider_server_id: server.provider_server_id || null,
+    pool_server_id: server.id,
+    tariff_id: tariffId,
+    provision_started: true,
+  });
+  const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'system_setup');
+  await rememberJob(ctx.clients, installationId, 'setup_job_id', job);
+  return view(await ctx.clients.getInstallation(installationId));
+}
+
+export async function startPaidInstall(ctx) {
+  const row = ctx.row;
+  if (!row || row.status !== 'confirmed' || row.defer !== true || row.renewal === true) return null;
+  const branch = installBranch(row.tariff_id);
+  if (!branch || !ctx.clients) return null;
+  const installationId = String(row.installation_id || '');
+  if (!installationId) return null;
+  const existing = await ctx.clients.getInstallation(installationId);
+  // Автоматика ведёт только заказы сайта. Ручные установки CRM сюда не попадают.
+  if (existing && existing.origin !== 'site') return null;
+  return lockInstall(installationId, async () => {
+    await notifySetupLink(ctx, installationId, row.tariff_id);
+    let rec = await ctx.clients.ensureInstallation({
+      id: installationId,
+      origin: 'site',
+      tariff_id: row.tariff_id,
+      status: 'paid',
+      provider: branch === 'client' ? 'netangels' : null,
+    });
+    if (rec.provision_started) {
+      if (branch === 'pool' && rec.status === 'no_server' && !rec.host && !rec.setup_job_id) {
+        return placeMaxServer(ctx, installationId, row.tariff_id);
+      }
+      if (rec.status === 'creating' && !rec.setup_job_id) {
+        const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'system_setup');
+        await rememberJob(ctx.clients, installationId, 'setup_job_id', job);
+        rec = await ctx.clients.getInstallation(installationId);
+      }
+      return view(rec);
+    }
+    if (branch === 'client') {
+      await ctx.clients.updateInstallation(installationId, {
+        status: 'awaiting_server',
+        error: null,
+        provider: 'netangels',
+        tariff_id: row.tariff_id,
+        provision_started: true,
+      });
+      return view(await ctx.clients.getInstallation(installationId));
+    }
+    return placeMaxServer(ctx, installationId, row.tariff_id);
+  });
+}
+
+export async function acceptHostToken(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const token = String(ctx.token || '').trim();
+  if (!installationId) throw coded(400, 'no_installation');
+  if (!token || /\s/.test(token)) throw coded(400, 'bad_platform_token');
+  if (isTelegramBotToken(token)) throw coded(400, 'bot_token_refused');
+  if (!ctx.clients || !ctx.secrets) throw coded(503, 'installer_unavailable');
+  return lockInstall(installationId, async () => {
+    const rec = await ctx.clients.getInstallation(installationId);
+    if (!rec || rec.origin !== 'site') throw coded(404, 'not_found');
+    if (installBranch(rec.tariff_id) !== 'client') throw coded(409, 'bad_branch');
+    if (rec.setup_job_id) return view(rec);
+    const exchange = ctx.exchange || exchangeNetangelsToken;
+    try {
+      const bearer = await exchange(token);
+      if (!bearer) throw new Error('netangels token missing');
+    } catch (err) {
+      await ctx.clients.updateInstallation(installationId, { status: 'hoster_error', error: hosterCode(err) });
+      return view(await ctx.clients.getInstallation(installationId));
+    }
+    await ctx.secrets.write(installationId, { provider: 'netangels', token });
+    const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'system_setup');
+    await ctx.clients.updateInstallation(installationId, {
+      status: 'creating',
+      error: null,
+      provider: 'netangels',
+      platform_account_id: INSTALL_SECRET_ACCOUNT,
+      setup_job_id: job?.id || 'held',
+    });
+    return view(await ctx.clients.getInstallation(installationId));
+  });
+}
+
+async function rememberedBotToken(ctx, installationId) {
+  const cached = ctx.secretBox?.peek(installationId) || null;
+  if (cached) return cached;
+  const saved = ctx.secrets ? await ctx.secrets.read(installationId) : null;
+  const token = saved?.bot_token || null;
+  if (token && ctx.secretBox) ctx.secretBox.put(installationId, token);
+  return token;
+}
+
+/** OTT привязки создаётся один раз на установку и живёт в секрете установки. */
+async function ensureClaim(ctx, installationId) {
+  if (!ctx.secrets) return null;
+  const saved = await ctx.secrets.read(installationId);
+  if (saved?.admin_claim) return saved.admin_claim;
+  if (saved?.admin_claimed) return null;
+  const claim = newClaimToken();
+  await ctx.secrets.write(installationId, { admin_claim: claim });
+  return claim;
+}
+
+async function queueBotIfReady(ctx, installationId) {
+  const rec = await ctx.clients.getInstallation(installationId);
+  if (!rec || rec.origin !== 'site' || rec.bot_installed === true || rec.bot_job_id) return view(rec);
+  if (!rec.host) return view(rec);
+  const token = await rememberedBotToken(ctx, installationId);
+  if (!token) {
+    await ctx.clients.updateInstallation(installationId, { status: 'awaiting_bot_token', error: null });
+    return view(await ctx.clients.getInstallation(installationId));
+  }
+  const admin = Number(rec.admin_tg_user_id);
+  const known = Number.isSafeInteger(admin) && admin > 0;
+  if (!known) await ensureClaim(ctx, installationId);
+  const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'bot_install', known ? { admin_tg_user_id: admin } : {});
+  await ctx.clients.updateInstallation(installationId, {
+    status: 'creating',
+    error: null,
+    bot_secret: true,
+    bot_job_id: job?.id || 'held',
+  });
+  return view(await ctx.clients.getInstallation(installationId));
+}
+
+export async function noteSystemReady(ctx) {
+  const installationId = String(ctx.installationId || '');
+  if (!ctx.clients || !installationId) return null;
+  return lockInstall(installationId, () => queueBotIfReady(ctx, installationId));
+}
+
+async function attachHost(ctx, installationId, host, user) {
+  const rec = await ctx.clients.getInstallation(installationId);
+  if (!rec || rec.origin !== 'site') throw coded(404, 'not_found');
+  if (installBranch(rec.tariff_id) !== 'client') throw coded(409, 'bad_branch');
+  if (rec.setup_job_id) {
+    if (rec.host && rec.host !== host) throw coded(409, 'host_taken');
+    return view(rec);
+  }
+  const job = await queueOnce(ctx.jobs, ctx.intents, installationId, 'system_setup');
+  await ctx.clients.updateInstallation(installationId, {
+    host,
+    port: 22,
+    ssh_user: user,
+    provider: 'ssh',
+    platform_account_id: null,
+    status: 'creating',
+    error: null,
+    setup_job_id: job?.id || 'held',
+  });
+  return view(await ctx.clients.getInstallation(installationId));
+}
+
+export async function acceptHostAddress(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const host = safeHost(ctx.host);
+  const user = sshUser(ctx.sshUser || 'root');
+  if (!installationId || !ctx.clients) throw coded(400, 'no_installation');
+  if (!host) throw coded(400, 'bad_host');
+  if (!user) throw coded(400, 'bad_user');
+  return lockInstall(installationId, () => attachHost(ctx, installationId, host, user));
+}
+
+export async function announceHost(ctx) {
+  const token = String(ctx.token || '').trim();
+  const host = safeHost(ctx.host);
+  const user = sshUser(ctx.sshUser || 'root');
+  if (!token || !ctx.clients) throw coded(400, 'bad_bind');
+  if (!host) throw coded(400, 'bad_host');
+  if (!user) throw coded(400, 'bad_user');
+  const rows = await ctx.clients.listInstallations();
+  const rec = rows.find((item) => item.host_bind === token);
+  if (!rec) throw coded(404, 'not_found');
+  return lockInstall(rec.id, () => attachHost(ctx, rec.id, host, user));
+}
+
+export async function hostOffer(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const publicKey = String(ctx.publicKey || '').trim();
+  if (!installationId || !ctx.clients) throw coded(400, 'no_installation');
+  if (!publicKey) throw coded(503, 'no_key');
+  return lockInstall(installationId, async () => {
+    const rec = await ctx.clients.getInstallation(installationId);
+    if (!rec || rec.origin !== 'site') throw coded(404, 'not_found');
+    if (installBranch(rec.tariff_id) !== 'client') throw coded(409, 'bad_branch');
+    const hostBind = rec.host_bind || randomBytes(18).toString('hex');
+    if (!rec.host_bind) await ctx.clients.updateInstallation(installationId, { host_bind: hostBind });
+    const base = String(ctx.publicBaseUrl || '').replace(/\/$/, '');
+    const command = base
+      ? buildHostBindScript({
+        publicKey,
+        username: 'user',
+        announceUrl: `${base}/v1/payments/host-announce`,
+        bindToken: hostBind,
+      })
+      : buildHostBindScript({ publicKey, username: 'user' });
+    return { publicKey, command, ...view(await ctx.clients.getInstallation(installationId)) };
+  });
+}
+
+export async function acceptBotToken(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const skip = ctx.skip === true;
+  const token = String(ctx.token || '').trim();
+  if (!installationId || !ctx.clients || !ctx.secrets) throw coded(400, 'no_installation');
+  return lockInstall(installationId, async () => {
+    const rec = await ctx.clients.getInstallation(installationId);
+    if (!rec || rec.origin !== 'site') throw coded(404, 'not_found');
+    if (rec.bot_secret || rec.pool_bot_id || rec.bot_job_id) {
+      // Токен уже принят. Если машина готова, а задание не поставлено (например, после рестарта), ставим его.
+      if (rec.host && rec.admin_key_installed === true && !rec.bot_job_id && rec.bot_installed !== true) {
+        return queueBotIfReady(ctx, installationId);
+      }
+      return view(rec);
+    }
+    if (skip) {
+      if (rec.tariff_id !== 'max') throw coded(409, 'bad_branch');
+      const bot = ctx.pools ? await ctx.pools.claimBot(installationId) : null;
+      if (!bot?.secret) {
+        await ctx.clients.updateInstallation(installationId, { status: 'no_bot', error: 'bot_pool_empty' });
+        return view(await ctx.clients.getInstallation(installationId));
+      }
+      const username = bot.username || await usernameOf(ctx, bot.secret).catch(() => null);
+      await ctx.secrets.write(installationId, { bot_token: bot.secret });
+      if (ctx.secretBox) ctx.secretBox.put(installationId, bot.secret);
+      await ctx.clients.updateInstallation(installationId, {
+        bot_secret: true, pool_bot_id: bot.id, bot_username: username || null, error: null,
+      });
+    } else {
+      if (!isTelegramBotToken(token)) throw coded(400, 'bad_token');
+      const username = await usernameOf(ctx, token);
+      await ctx.secrets.write(installationId, { bot_token: token });
+      if (ctx.secretBox) ctx.secretBox.put(installationId, token);
+      await ctx.clients.updateInstallation(installationId, { bot_secret: true, bot_username: username || null, error: null });
+    }
+    const fresh = await ctx.clients.getInstallation(installationId);
+    if (fresh.host) return queueBotIfReady(ctx, installationId);
+    return view(fresh);
+  });
+}
+
+/** Бот сообщил Telegram ID того, кто запустил его по OTT. OTT гасится. */
+export async function acceptAdminClaim(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const admin = Number(ctx.adminId);
+  if (!installationId || !ctx.clients) throw coded(400, 'no_installation');
+  if (!Number.isSafeInteger(admin) || admin <= 0) throw coded(400, 'bad_admin');
+  return lockInstall(installationId, async () => {
+    const rec = await ctx.clients.getInstallation(installationId);
+    if (!rec) throw coded(404, 'not_found');
+    const known = Number(rec.admin_tg_user_id);
+    if (Number.isSafeInteger(known) && known > 0 && known !== admin) throw coded(409, 'admin_taken');
+    await ctx.clients.updateInstallation(installationId, {
+      admin_tg_user_id: admin,
+      admin_claimed_at: rec.admin_claimed_at || new Date().toISOString(),
+    });
+    if (ctx.secrets) await ctx.secrets.write(installationId, { admin_claim: null, admin_claimed: true });
+    return view(await ctx.clients.getInstallation(installationId));
+  });
+}
+
+export async function bindMaxModel(ctx) {
+  const installationId = String(ctx.installationId || '');
+  if (!ctx.clients || !installationId) return 'skip';
+  return lockInstall(installationId, async () => {
+    const rec = await ctx.clients.getInstallation(installationId);
+    if (!rec || rec.tariff_id !== 'max' || rec.bot_installed !== true) return 'skip';
+    if (!rec.pool_model_id) {
+      if (!ctx.secrets || !ctx.pools) return 'waiting';
+      const model = await ctx.pools.claimModel(installationId);
+      if (!model?.secret) {
+        await ctx.clients.updateInstallation(installationId, { status: 'no_model', error: 'model_pool_empty' });
+        return 'waiting';
+      }
+      await ctx.secrets.write(installationId, {
+        model_token: model.secret,
+        model_provider: model.provider || '',
+        model_env: model.env_key || '',
+      });
+      await ctx.clients.updateInstallation(installationId, { pool_model_id: model.id, error: null });
+    }
+    const fresh = await ctx.clients.getInstallation(installationId);
+    if (fresh.model_delivered === true) return 'already';
+    const deliver = ctx.deliverModel || ctx.worker?.deliverModel;
+    if (typeof deliver !== 'function') return 'bound';
+    const result = await deliver(installationId).catch((err) => ({ ok: false, error: err?.code || 'model_delivery_failed' }));
+    if (!result?.ok) {
+      await ctx.clients.updateInstallation(installationId, {
+        status: 'no_model', error: result?.error || 'model_delivery_failed',
+      });
+      return 'waiting';
+    }
+    await ctx.clients.updateInstallation(installationId, { model_delivered: true, error: null });
+    return 'bound';
+  });
+}
+
+export async function resumePaidInstall(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const rec = await ctx.clients?.getInstallation(installationId);
+  if (!rec || rec.origin !== 'site' || rec.bot_installed !== true) return view(rec);
+  if (rec.tariff_id === 'max') {
+    const bound = await bindMaxModel({ ...ctx, installationId });
+    if (bound === 'waiting') return view(await ctx.clients.getInstallation(installationId));
+  }
+  await settleReady({ ...ctx, installationId });
+  await ctx.clients.updateInstallation(installationId, { status: 'ready', error: null });
+  return view(await ctx.clients.getInstallation(installationId));
+}

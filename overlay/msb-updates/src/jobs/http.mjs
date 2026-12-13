@@ -9,6 +9,7 @@ import { readJsonBody, sendJson } from '../util.mjs';
 import { filesForToken } from './archive.mjs';
 import { readNotices } from './clock.mjs';
 import { acceptGrant } from '../payments/access.mjs';
+import { acceptAdminClaim } from '../payments/provision.mjs';
 
 export function serviceActor(ctx, req) {
   const expected = String(ctx.config?.portalServiceToken || '');
@@ -102,6 +103,25 @@ export async function handleJobs(req, res, url, ctx) {
       return true;
     }
     sendJson(res, 200, { jobs: await jobs.listPending() });
+    return true;
+  }
+
+  // Бот сообщает Telegram ID админа, привязанного по одноразовой ссылке. Токен установки — MSB_UPDATES_TOKEN.
+  if (req.method === 'POST' && pathname === '/v1/service/admin') {
+    let view;
+    try {
+      view = await jobs.viewByToken(installationToken(req, url));
+    } catch (err) {
+      sendJson(res, 404, { error: err.code || 'unknown_token' });
+      return true;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const result = await acceptAdminClaim({ ...ctx, installationId: view.installation_id, adminId: body.admin_tg_user_id });
+      sendJson(res, 200, { ok: true, installation_id: view.installation_id, admin_bound: result?.admin_bound === true });
+    } catch (err) {
+      sendJson(res, err.status || 400, { error: err.code || 'bad_admin' });
+    }
     return true;
   }
 

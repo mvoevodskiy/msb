@@ -1,0 +1,104 @@
+// Пулы: контроль, пополнение, снятие брони, удаление свободных записей, площадка пула.
+// Вход: запрос с токеном сервиса. Выход: записи без секретов, площадка без токена.
+// Проверка: tests/provision.test.mjs, tests/pools.test.mjs.
+
+import { serviceActor } from '../jobs/http.mjs';
+import { exchangeNetangelsToken } from '../hoster/netangels.mjs';
+import { telegramBotUsername } from '../payments/provision.mjs';
+import { readJsonBody, sendJson } from '../util.mjs';
+
+const KINDS = new Set(['servers', 'models', 'bots']);
+
+async function verifyPlatform(ctx, platform) {
+  if (platform.provider !== 'netangels') return;
+  const exchange = ctx.exchange || exchangeNetangelsToken;
+  try {
+    if (!(await exchange(platform.token))) throw new Error('netangels token missing');
+  } catch {
+    throw Object.assign(new Error('hoster_rejected'), { code: 'hoster_rejected', status: 400 });
+  }
+}
+
+export async function handlePools(req, res, url, ctx) {
+  const { pathname } = url;
+  if (!pathname.startsWith('/v1/pools')) return false;
+  if (!ctx.pools) {
+    sendJson(res, 503, { error: 'pool_off' });
+    return true;
+  }
+  if (!serviceActor(ctx, req)) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return true;
+  }
+  try {
+    if (req.method === 'GET' && pathname === '/v1/pools') {
+      sendJson(res, 200, await ctx.pools.summary());
+      return true;
+    }
+    if (pathname === '/v1/pools/platform') {
+      if (req.method === 'GET') {
+        sendJson(res, 200, await ctx.pools.platform());
+        return true;
+      }
+      if (req.method === 'POST') {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, await ctx.pools.setPlatform(body, (clean) => verifyPlatform(ctx, clean)));
+        return true;
+      }
+      if (req.method === 'DELETE') {
+        sendJson(res, 200, await ctx.pools.clearPlatform());
+        return true;
+      }
+    }
+    if (req.method === 'GET' && /^\/v1\/pools\/(servers|models|bots)$/.test(pathname)) {
+      const kind = pathname.slice('/v1/pools/'.length);
+      sendJson(res, 200, { records: await ctx.pools.list(kind) });
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/v1/pools/servers') {
+      sendJson(res, 201, await ctx.pools.addServer(await readJsonBody(req)));
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/v1/pools/models') {
+      sendJson(res, 201, await ctx.pools.addModel(await readJsonBody(req)));
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/v1/pools/bots') {
+      const body = await readJsonBody(req);
+      let username = body.username || '';
+      if (!username && typeof body.secret === 'string' && /^\d+:/.test(body.secret.trim())) {
+        const lookup = ctx.telegramGetMe || ((token) => telegramBotUsername(token));
+        username = await lookup(body.secret.trim()) || '';
+      }
+      sendJson(res, 201, await ctx.pools.addBot({ ...body, username }));
+      return true;
+    }
+    if (req.method === 'POST' && (pathname === '/v1/pools/release' || pathname === '/v1/pools/remove')) {
+      const body = await readJsonBody(req);
+      const kind = KINDS.has(body.kind) ? body.kind : '';
+      if (!kind) {
+        sendJson(res, 400, { error: 'bad_pool' });
+        return true;
+      }
+      if (pathname === '/v1/pools/remove') {
+        sendJson(res, 200, await ctx.pools.remove(kind, body.id));
+        return true;
+      }
+      const released = await ctx.pools.release(kind, body.installation_id);
+      if (released.released && kind === 'servers' && ctx.clients) {
+        await ctx.clients.updateInstallation(String(body.installation_id || ''), {
+          host: null,
+          pool_server_id: null,
+          status: 'no_server',
+          error: 'pool_released',
+        });
+      }
+      sendJson(res, 200, released);
+      return true;
+    }
+  } catch (err) {
+    sendJson(res, err.status || 400, { error: err.code || 'bad_pool' });
+    return true;
+  }
+  return false;
+}

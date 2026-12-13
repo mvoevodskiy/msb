@@ -10,6 +10,7 @@ import { createGrants } from '../src/jobs/grants.mjs';
 import { createJobService } from '../src/jobs/service.mjs';
 import { createPaymentLedger } from '../src/payments/ledger.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
+import { createClientStore } from '../src/store/clients.mjs';
 
 async function paymentPortal(t, ctx) {
   const server = createServer({ ...ctx, auth: { resolveBearer: async () => null } });
@@ -102,4 +103,32 @@ test('an operator refund cancels the pending paid right before bot readiness', a
   assert.equal((await post('refund', { installation_id })).status, 'refunded');
   assert.equal((await grants.get(installation_id)).status, 'refunded');
   assert.equal(await jobs.subscription(installation_id), null);
+});
+
+test('the server can name its own IP without the service token', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'msb-announce-'));
+  t.after(() => rm(root, { recursive: true }));
+  const config = loadConfig({ MSB_UPDATES_DATA: root, PORTAL_SERVICE_TOKEN: 'fixture' });
+  const server = createServer({
+    config,
+    auth: { resolveBearer: async () => null },
+    clients: createClientStore(root),
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const announced = await fetch(`${base}/v1/payments/host-announce`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: 'missing', host: '203.0.113.9', ssh_user: 'root' }),
+  });
+  assert.equal(announced.status, 404);
+  assert.equal((await announced.json()).error, 'not_found');
+  const locked = await fetch(`${base}/v1/payments/host-offer`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ installation_id: 'site_missing' }),
+  });
+  assert.equal(locked.status, 401);
 });

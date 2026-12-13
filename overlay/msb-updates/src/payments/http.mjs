@@ -7,6 +7,9 @@ import { readNumbers } from '../jobs/numbers.mjs';
 import { readBody, readJsonBody, sendJson } from '../util.mjs';
 import { emailOf } from '../notify/contacts.mjs';
 import { applyBankStatus } from './apply.mjs';
+import {
+  acceptBotToken, acceptHostAddress, acceptHostToken, announceHost, hostOffer, provisionView, resumePaidInstall, startPaidInstall,
+} from './provision.mjs';
 import { forgetRebill } from './charge.mjs';
 import { createPaymentLedger } from './ledger.mjs';
 import { createTbank, tbankNoticeOk } from './tbank.mjs';
@@ -28,6 +31,65 @@ async function readNotice(req) {
 
 export async function handlePayments(req, res, url, ctx) {
   const { pathname } = url;
+  if (!pathname.startsWith('/v1/payments/')) return false;
+
+  if (req.method === 'POST' && pathname === '/v1/payments/host-announce') {
+    try {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, await announceHost({
+        ...ctx,
+        token: body.token,
+        host: body.host,
+        sshUser: body.ssh_user,
+      }));
+    } catch (err) {
+      sendJson(res, err.status || 400, { error: err.code || 'bad_bind' });
+    }
+    return true;
+  }
+
+  if (pathname === '/v1/payments/host-offer' || pathname === '/v1/payments/host-address'
+    || pathname === '/v1/payments/host-token' || pathname === '/v1/payments/bot-token') {
+    if (!serviceActor(ctx, req)) {
+      sendJson(res, 401, { error: 'unauthorized' });
+      return true;
+    }
+    try {
+      const body = await readJsonBody(req);
+      if (pathname === '/v1/payments/host-offer') {
+        sendJson(res, 200, await hostOffer({
+          ...ctx,
+          installationId: body.installation_id,
+          publicKey: ctx.publicKey?.() || ctx.publicKey || '',
+          publicBaseUrl: ctx.config?.publicBaseUrl || '',
+        }));
+      } else if (pathname === '/v1/payments/host-address') {
+        sendJson(res, 200, await acceptHostAddress({
+          ...ctx,
+          installationId: body.installation_id,
+          host: body.host,
+          sshUser: body.ssh_user,
+        }));
+      } else if (pathname === '/v1/payments/bot-token') {
+        sendJson(res, 200, await acceptBotToken({
+          ...ctx,
+          installationId: body.installation_id,
+          token: body.token,
+          skip: body.skip === true,
+        }));
+      } else {
+        sendJson(res, 200, await acceptHostToken({
+          ...ctx,
+          installationId: body.installation_id,
+          token: body.token,
+        }));
+      }
+    } catch (err) {
+      sendJson(res, err.status || 400, { error: err.code || 'bad_host' });
+    }
+    return true;
+  }
+
   if (!pathname.startsWith('/v1/payments/tbank')) return false;
   const bank = bankOf(ctx);
   const ledger = ledgerOf(ctx);
@@ -38,7 +100,13 @@ export async function handlePayments(req, res, url, ctx) {
       sendJson(res, 401, { error: 'bad_token' });
       return true;
     }
-    if (ctx.jobs) await applyBankStatus({ jobs: ctx.jobs, ledger, charges: ctx.charges, grants: ctx.grants, clients: ctx.clients, notice });
+    if (ctx.jobs) {
+      await applyBankStatus({ jobs: ctx.jobs, ledger, charges: ctx.charges, grants: ctx.grants, clients: ctx.clients, notice });
+      const orderId = String(notice?.OrderId || '');
+      const paymentId = String(notice?.PaymentId || '');
+      const row = (orderId && await ledger.byOrder(orderId)) || (paymentId && await ledger.byPayment(paymentId));
+      if (row) await startPaidInstall({ ...ctx, row });
+    }
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('OK');
     return true;
@@ -48,6 +116,7 @@ export async function handlePayments(req, res, url, ctx) {
     sendJson(res, 401, { error: 'unauthorized' });
     return true;
   }
+
   if (req.method === 'POST' && pathname === '/v1/payments/tbank/unbind') {
     const body = await readJsonBody(req);
     const installationId = String(body.installation_id || '');
@@ -134,8 +203,15 @@ export async function handlePayments(req, res, url, ctx) {
         });
         status = applied.status || 'none';
       }
-      const sub = await ctx.jobs.subscription(String(body.installation_id || ''));
-      sendJson(res, 200, { status, subscription: sub });
+      const installationId = String(body.installation_id || '');
+      const fresh = await ledger.forInstallation(installationId);
+      const paid = [...fresh].reverse().find((item) => item.status === 'confirmed' && item.defer && !item.renewal);
+      const started = paid ? await startPaidInstall({ ...ctx, row: paid }) : null;
+      if (ctx.clients) await resumePaidInstall({ ...ctx, installationId });
+      // Статус после возобновления: ready и ссылка запуска бота с OTT, пока админ не привязан.
+      const provision = started ? (await provisionView(ctx, installationId)) || started : null;
+      const sub = await ctx.jobs.subscription(installationId);
+      sendJson(res, 200, { status, subscription: sub, provision });
       return true;
     }
 

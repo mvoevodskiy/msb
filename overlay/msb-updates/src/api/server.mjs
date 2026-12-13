@@ -10,6 +10,7 @@ import { normalizeBackupReport, publicBackup } from '../portal/backups.mjs';
 import { handleJobs } from '../jobs/http.mjs';
 import { handleInstaller } from '../installer/http.mjs';
 import { handlePayments } from '../payments/http.mjs';
+import { handlePools } from '../pools/http.mjs';
 import { acceptCrmUpdate } from '../notify/bind.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -101,6 +102,7 @@ export function createServer(ctx) {
       ...ctx,
       accessScript: (username) => buildAccessScript({ publicKey: worker.getPublicKey(), username }),
     })) return;
+    if (await handlePools(req, res, url, ctx)) return;
     if (await handlePayments(req, res, url, ctx)) return;
 
     if (req.method === 'GET' && pathname === '/v1/installer/info') {

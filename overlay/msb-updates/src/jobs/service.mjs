@@ -97,6 +97,11 @@ export function createJobService(dataDir) {
       return queue.filter((job) => job.status === 'queued');
     },
 
+    async listFor(installationId, type) {
+      const queue = await readList(queueFile);
+      return queue.filter((job) => job.installation_id === installationId && (!type || job.type === type));
+    },
+
     async listLinked(intentId) {
       const queue = await readList(queueFile);
       return queue.filter((job) => job.intent_id === intentId && (job.status === 'running' || job.status === 'queued'));

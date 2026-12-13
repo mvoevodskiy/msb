@@ -28,7 +28,10 @@ import { createChargeState } from '../src/payments/charge.mjs';
 import { createPaymentLedger } from '../src/payments/ledger.mjs';
 import { collectRenewals } from '../src/payments/renew.mjs';
 import { settleReady } from '../src/payments/access.mjs';
+import { noteSystemReady, resumePaidInstall } from '../src/payments/provision.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
+import { createPoolStore } from '../src/pools/inventory.mjs';
+import { createInstallSecrets } from '../src/store/install-secrets.mjs';
 
 const config = loadConfig();
 await ensureDir(config.dataDir);
@@ -50,6 +53,8 @@ await directory.backfill(clients);
 
 const jobs = createJobService(config.dataDir);
 const grants = createGrants(config.dataDir);
+const pools = createPoolStore(config.dataDir, { envPlatform: config.poolPlatform });
+const installSecrets = createInstallSecrets(config.dataDir);
 const charges = createChargeState(config.dataDir);
 const ledger = createPaymentLedger(config.dataDir);
 const contacts = createContacts(config.dataDir);
@@ -58,15 +63,34 @@ const bus = createBus({
   dataDir: config.dataDir,
   transports: [
     createTelegramTransport({ token: process.env.TG_CRM_BOT || '', contacts }),
-    createEmailTransport({ smtpUrl: process.env.SMTP_URL || '' }),
+    createEmailTransport({
+      smtpUrl: process.env.SMTP_URL || '',
+      from: process.env.SMTP_FROM || '',
+      contacts,
+    }),
   ],
 });
 function paymentCtx() {
-  return { jobs, grants, charges, ledger, bank, clients, config };
+  return {
+    jobs, grants, charges, ledger, bank, clients, config, pools, secrets: installSecrets, intents,
+    bus, siteHost: config.siteHost,
+    deliverModel: (installationId) => worker.deliverModel(installationId),
+  };
 }
 const worker = createSshWorker({
   config, auth, releases, intents, clients, secretBox, jobs,
-  onBotReady: (installationId) => settleReady({ ...paymentCtx(), installationId, at: new Date() }),
+  onBotReady: async (installationId) => {
+    const rec = await clients.getInstallation(installationId);
+    if (rec?.origin === 'site') {
+      await resumePaidInstall({ ...paymentCtx(), installationId, at: new Date() });
+      return;
+    }
+    await settleReady({ ...paymentCtx(), installationId, at: new Date() });
+  },
+  onSystemReady: (installationId) => noteSystemReady({
+    ...paymentCtx(), secretBox, installationId,
+  }),
+  poolPlatform: () => pools.platformSecret(),
 });
 await worker.start();
 const access = createAccess({
@@ -93,7 +117,13 @@ renewTimer.unref();
 collectRenewals({ jobs, bank, ledger, charges })
   .then((rows) => deliverRenewals(rows, bus))
   .catch(() => {});
-const ctx = { config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops, jobs, grants, charges, ledger, contacts };
+const ctx = {
+  config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops,
+  jobs, grants, charges, ledger, contacts, pools, secrets: installSecrets,
+  bus, siteHost: config.siteHost,
+  deliverModel: (installationId) => worker.deliverModel(installationId),
+  publicKey: () => worker.getPublicKey(),
+};
 const botApp = createInstallerBot(ctx);
 if (botApp) ctx.botHandleUpdate = botApp.handleUpdate;
 const supportBot = createSupportBot(ctx);

@@ -2,6 +2,7 @@ import path from 'node:path';
 import fsp from 'node:fs/promises';
 import { createHetznerServer, deleteHetznerServer, getHetznerServer } from '../hoster/hetzner.mjs';
 import { createDigitalOceanServer, deleteDigitalOceanServer, getDigitalOceanServer } from '../hoster/digitalocean.mjs';
+import { POOL_PLATFORM_ACCOUNT, resolveHoster } from '../hoster/credentials.mjs';
 import {
   createNetangelsServer,
   deleteNetangelsServer,
@@ -9,6 +10,7 @@ import {
   getNetangelsServer,
   readRemoteMemoryMb,
 } from '../hoster/netangels.mjs';
+import { readInstallSecret } from '../store/install-secrets.mjs';
 import { redact } from '../util.mjs';
 import { buildAdminBootstrapScript, buildDropAdminKeyScript, hubLogin, nextSetupAction } from './admin-bootstrap.mjs';
 import { buildTelegramEgressScript } from './telegram-egress.mjs';
@@ -17,13 +19,16 @@ import { buildIiaMigrationScript, parseBackupPath, parseBackupSpace } from './ii
 import { buildUpdatesUrlScript } from './updates-url.mjs';
 import { buildSeatScript } from './seat.mjs';
 import { buildBackupRestoreScript } from './backup-restore.mjs';
-import { buildApplyBotTokenScript, buildBotInstallScript, buildBotRemoveScript, buildDataWipeScript, buildSetAdminScript } from './bot-install.mjs';
+import { buildApplyBotTokenScript, buildBotInstallScript, buildBotRemoveScript, buildDataWipeScript, buildModelEnvScript, buildSetAdminScript, modelEnvKey } from './bot-install.mjs';
 import { ensureHubKey } from './keys.mjs';
 import { createSshRunner } from './remote.mjs';
 import { vmSize } from '../jobs/limits.mjs';
 import { driveJobs } from '../jobs/drive.mjs';
 
-export function createSshWorker({ config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null }) {
+export function createSshWorker({
+  config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null, onSystemReady = null,
+  poolPlatform = null, now = () => Date.now(),
+}) {
   let runner = null;
   let busy = false;
   let pubKey = '';
@@ -77,7 +82,9 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
           actorId: Number(config.adminIds?.[0]) || 0,
         });
       }
-      const pending = await intents.listPending(5);
+      const pending = intents.listRunnable
+        ? await intents.listRunnable(new Date(now()), 5)
+        : await intents.listPending(5);
       const job = pending.find((i) => i.status === 'queued' || i.status === 'awaiting_ssh');
       if (!job) return;
       if (!job.host && job.type !== 'system_setup' && job.type !== 'server_delete') return;
@@ -88,8 +95,22 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     }
   }
 
+  // Экспоненциальная пауза между повторами SSH: 15 с, 30 с, … до 15 мин.
+  function retryAt(attempts) {
+    const ms = Math.min(15000 * (2 ** Math.max(0, attempts - 1)), 15 * 60 * 1000);
+    return new Date(now() + ms).toISOString();
+  }
+
+  async function deferIntent(intent, error) {
+    const attempts = Number(intent.attempts || 0) + 1;
+    await intents.setStatus(intent.id, 'awaiting_ssh', { error, attempts, next_attempt_at: retryAt(attempts) });
+    if (intent.installation_id && clients) {
+      await clients.updateInstallation(intent.installation_id, { error });
+    }
+  }
+
   async function enqueue(intentId) {
-    await intents.setStatus(intentId, 'queued');
+    await intents.setStatus(intentId, 'queued', { next_attempt_at: null });
     // immediate attempt
     setTimeout(() => { tick().catch(() => {}); }, 100);
   }
@@ -161,19 +182,26 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     let platformToken = null;
     let hosterProvider = null;
     if (action === 'create' || action === 'refresh') {
-      const account = clients
+      const account = intent.platform_account_id && intent.platform_account_id !== 'install-secret' && clients
         ? await clients.getPlatformAccount(intent.tg_user_id, intent.platform_account_id)
         : null;
-      if (!account?.token) {
+      const secret = intent.platform_account_id === 'install-secret'
+        ? await readInstallSecret(config.dataDir, intent.installation_id)
+        : null;
+      const platform = intent.platform_account_id === POOL_PLATFORM_ACCOUNT && poolPlatform
+        ? await poolPlatform()
+        : null;
+      const resolved = resolveHoster({ platformAccountId: intent.platform_account_id, account, secret, platform });
+      if (!resolved) {
         await failSetup(intent, 'no_platform_token');
         return;
       }
-      if (account.provider !== 'hetzner' && account.provider !== 'netangels' && account.provider !== 'digitalocean') {
-        await failSetup(intent, 'unsupported_hoster', account.token);
+      if (resolved.provider !== 'hetzner' && resolved.provider !== 'netangels' && resolved.provider !== 'digitalocean') {
+        await failSetup(intent, 'unsupported_hoster', resolved.token);
         return;
       }
-      platformToken = account.token;
-      hosterProvider = account.provider;
+      platformToken = resolved.token;
+      hosterProvider = resolved.provider;
     }
     try {
       if (action === 'create') {
@@ -240,7 +268,8 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
               serverId: intent.provider_server_id,
             });
         if (!server.ipv4) {
-          await intents.setStatus(intent.id, 'queued', { error: 'no_ipv4' });
+          const attempts = Number(intent.attempts || 0) + 1;
+          await intents.setStatus(intent.id, 'queued', { error: 'no_ipv4', attempts, next_attempt_at: retryAt(attempts) });
           return;
         }
         intent.host = server.ipv4;
@@ -261,9 +290,15 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
       await intents.appendLog(intent.id, `SSH probe ${user}@${intent.host}:${intent.port}`);
       const probe = await runner.probe(intent.host, { port: intent.port, user });
       if (!probe.ok || !probe.stdout.includes('MSB_SSH_OK')) {
-        await intents.setStatus(intent.id, 'awaiting_ssh', { error: 'ssh_probe_failed' });
+        await deferIntent(intent, 'ssh_probe_failed');
         await intents.appendLog(intent.id, 'ssh probe failed');
         return;
+      }
+      if (intent.attempts || intent.next_attempt_at) {
+        await intents.setStatus(intent.id, 'probing', { attempts: 0, next_attempt_at: null, error: null });
+        intent.attempts = 0;
+        intent.next_attempt_at = null;
+        if (intent.installation_id && clients) await clients.updateInstallation(intent.installation_id, { error: null });
       }
 
       if (hosterProvider === 'netangels') {
@@ -329,7 +364,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         const wrote = await writeBotToken(intent, botToken);
         if (!wrote) {
           await intents.appendLog(intent.id, 'bot token write failed');
-          await intents.setStatus(intent.id, 'awaiting_ssh', { error: 'bot_token_write_failed' });
+          await deferIntent(intent, 'bot_token_write_failed');
           return;
         }
         secretBox.drop(intent.installation_id);
@@ -459,6 +494,9 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
       }
       await intents.setStatus(intent.id, 'done', { error: null, host: intent.host });
       await intents.appendLog(intent.id, `msb-admin ready @ ${intent.host}`);
+      if (onSystemReady && intent.installation_id) {
+        try { await onSystemReady(intent.installation_id); } catch { /* карточка останется creating, повтор придёт со sync */ }
+      }
     } catch (err) {
       await failSetup(intent, err.message || 'setup_failed', platformToken);
     }
@@ -484,13 +522,18 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
 
   async function installBot(intent) {
     const mode = intent.reinstall === 'keep' || intent.reinstall === 'wipe' ? intent.reinstall : 'install';
-    const botToken = secretBox?.peek(intent.installation_id) || null;
+    let botToken = secretBox?.peek(intent.installation_id) || null;
+    const saved = intent.installation_id ? await readInstallSecret(config.dataDir, intent.installation_id) : null;
+    if (!botToken) botToken = saved?.bot_token || null;
     const owner = Number(intent.admin_tg_user_id);
+    const ownerKnown = Number.isSafeInteger(owner) && owner > 0;
+    // Без ID владельца бот ставится с одноразовым токеном привязки: админом станет тот, кто запустит его по ссылке.
+    const claimToken = ownerKnown ? null : (saved?.admin_claim || null);
     if (mode !== 'keep' && !botToken) {
       await intents.setStatus(intent.id, 'failed', { error: 'bot_token_missing' });
       return;
     }
-    if (mode !== 'keep' && (!Number.isSafeInteger(owner) || owner <= 0)) {
+    if (mode !== 'keep' && !ownerKnown && !claimToken) {
       await intents.setStatus(intent.id, 'failed', { error: 'admin_id_missing' });
       return;
     }
@@ -541,7 +584,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
       port: intent.port,
       user,
       command: 'sudo -n bash -s',
-      stdin: buildBotInstallScript(owner, { mode, seatUser: installed?.seat_user }),
+      stdin: buildBotInstallScript(ownerKnown ? owner : null, { mode, seatUser: installed?.seat_user, claimToken }),
       timeoutMs: 900000,
     });
     const out = run.stdout || '';
@@ -553,7 +596,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
           : out.includes('MSB_BIND_BUSY')
             ? 'bind_busy'
             : 'bot_install_failed';
-      await intents.appendLog(intent.id, redact(String(run.stderr || out || reason), [botToken]).slice(0, 500));
+      await intents.appendLog(intent.id, redact(String(run.stderr || out || reason), [botToken, claimToken].filter(Boolean)).slice(0, 500));
       await intents.setStatus(intent.id, 'failed', { error: reason });
       if (intent.installation_id && clients) {
         await clients.updateInstallation(intent.installation_id, { bot_installed: false, error: reason });
@@ -565,6 +608,8 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
         bot_installed: true,
         bot_unit: installed?.seat_user ? `msb-seat@${installed.seat_user}` : 'msb-bot@default',
         ...(Number.isSafeInteger(owner) && owner > 0 ? { admin_tg_user_id: owner } : {}),
+        ...(installed?.status === 'awaiting_bot_token' ? { status: 'ready' } : {}),
+        ...(claimToken ? { admin_claim_pending: true } : {}),
         error: null,
       });
     }
@@ -573,6 +618,34 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     if (onBotReady && intent.installation_id) {
       try { await onBotReady(intent.installation_id); } catch { /* срок включит следующий проход */ }
     }
+  }
+
+  // Доступ к модели «Максимума»: ключ из секрета установки пишется в .env бота (0600) и бот перезапускается.
+  // Значение идёт только во входной поток SSH и в журнал не попадает.
+  async function deliverModel(installationId) {
+    if (!clients || !runner) return { ok: false, error: 'not_ready' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec?.host) return { ok: false, error: 'no_host' };
+    const secret = await readInstallSecret(config.dataDir, installationId);
+    const value = String(secret?.model_token || '').trim();
+    if (!value) return { ok: false, error: 'model_missing' };
+    const key = modelEnvKey(secret?.model_provider, secret?.model_env);
+    if (!key) return { ok: false, error: 'model_provider_unknown' };
+    let script;
+    try {
+      script = buildModelEnvScript(key, value, rec.seat_user);
+    } catch {
+      return { ok: false, error: 'model_value_rejected' };
+    }
+    const run = await runner.run(rec.host, {
+      port: rec.port || 22,
+      user: hubLogin(rec),
+      command: 'sudo -n bash -s',
+      stdin: script,
+      timeoutMs: 60000,
+    });
+    if (!run.ok || !(run.stdout || '').includes('MSB_MODEL_SET')) return { ok: false, error: 'model_delivery_failed' };
+    return { ok: true, key };
   }
 
   async function setBotToken(installationId, botToken) {
@@ -642,10 +715,12 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     const rec = await clients.getInstallation(installationId);
     if (!rec) return { ok: false, error: 'unknown_installation' };
     if (!rec.provider_server_id) return { ok: false, error: 'no_server' };
-    const account = rec.platform_account_id
-      ? await clients.getPlatformAccount(rec.owner_tg_user_id, rec.platform_account_id)
-        || await clients.findPlatformAccount(rec.platform_account_id)
-      : null;
+    const account = rec.platform_account_id === POOL_PLATFORM_ACCOUNT
+      ? (poolPlatform ? await poolPlatform() : null)
+      : rec.platform_account_id
+        ? await clients.getPlatformAccount(rec.owner_tg_user_id, rec.platform_account_id)
+          || await clients.findPlatformAccount(rec.platform_account_id)
+        : null;
     if (!account?.token) return { ok: false, error: 'no_platform_token' };
     const provider = account.provider || rec.provider;
     try {
@@ -812,6 +887,7 @@ export function createSshWorker({ config, intents, clients = null, secretBox = n
     dropAdminKey,
     setBotToken,
     setAdminId,
+    deliverModel,
     removeBot,
     deleteServer,
     runAdmin,
