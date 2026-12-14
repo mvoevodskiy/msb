@@ -22,7 +22,7 @@ for (const provider of ['claude', 'codex']) test(`${provider}: final plan card �
   assert.equal(r.state.permissionMode, 'plan');
   for (const call of r.calls) {
     const prompt = flag(call, '--append-system-prompt');
-    assert.equal(prompt.includes('[КНОПКИ: plan]'), provider === 'claude');
+    assert.ok(prompt.includes('[КНОПКИ: plan]')); // agent-neutral protocol
   }
   assert.deepEqual(r.markupEdits, [{ chatId: 42, messageId: 77, options: {} }]);
   assert.equal(r.diary.length, 2);

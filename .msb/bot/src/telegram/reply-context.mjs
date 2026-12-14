@@ -27,6 +27,10 @@ const SECRET_PATTERNS = [
   [/(?<![A-Za-z0-9_-])(?=[A-Z0-9]{0,35}[A-Z])(?=[A-Z0-9]{0,35}[0-9])[A-Z0-9]{36}(?![A-Za-z0-9_-])/g, '[REDACTED:vultr_key]'],
 ];
 
+// A reply to the bot's own report must keep enough of it for a short follow-up
+// ("fix this") to be understood without the native session history.
+export const BOT_QUOTE_CAP = 1500;
+
 const OWNER_CARD_MARKER = 'Править: ответь на эту карточку своим текстом.';
 
 function scrubSecrets(text) {
@@ -99,7 +103,7 @@ export function buildReplyContext(message, botId) {
     const fromBot = botId !== undefined && reply.from?.id === botId;
     const whose = escapeMarkers(escapeQuotes(whoseMessage(message, reply, botId)).replace(/[\r\n\u2028\u2029]+/g, ' '));
     const ownerCard = fromBot && !!(reply.text ?? reply.caption)?.includes(OWNER_CARD_MARKER);
-    return wrapQuote(whose, quote, fromBot ? 160 : 700, ownerCard);
+    return wrapQuote(whose, quote, fromBot ? BOT_QUOTE_CAP : 700, ownerCard);
   }
   if (message.external_reply && message.quote?.text) {
     return wrapQuote('сообщение из другого чата', message.quote.text, 700);

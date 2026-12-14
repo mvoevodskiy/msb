@@ -37,14 +37,21 @@ for (const mode of ['control', 'plan']) test(`Claude ${mode} uses old conversati
   assert.equal(call.prompt, 'synthetic options task');
 });
 
-test('auto/smart retain ordinary prompt; Codex saved mode never activates a Claude conversational gate', () => {
-  for (const [provider, mode] of [['claude', 'auto'], ['claude', 'smart'], ['codex', 'control'], ['codex', 'plan']]) {
+test('auto/smart retain ordinary prompt; control/plan apply to every agent alike', () => {
+  for (const [provider, mode] of [['claude', 'auto'], ['claude', 'smart'], ['codex', 'auto']]) {
     const call = options(provider, mode);
     assert.doesNotMatch(flag(call, '--append-system-prompt'), /\[КНОПКИ: (control|plan)\]/);
     assert.equal(flag(call, '--permission-mode'), mode === 'smart' ? 'auto' : 'acceptEdits');
     assert.equal(call.provider, provider);
   }
 });
+
+for (const provider of ['codex', 'cursor', 'grok']) for (const mode of ['control', 'plan']) {
+  test(provider + ' ' + mode + ' receives the same agent-neutral conversational protocol', () => {
+    const call = options(provider, mode);
+    assert.ok(flag(call, '--append-system-prompt').includes('[КНОПКИ: ' + mode + ']'));
+  });
+}
 
 test('current and saved mode callbacks preserve the active Codex conversation and effort', async t => {
   const f = await fixture(t);

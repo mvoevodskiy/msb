@@ -61,8 +61,8 @@ test('forward origin labels retain channel/chat/user/hidden metadata and UTC dat
   }
 });
 
-test('quote caps are 160 for this bot and 700 otherwise, without splitting an emoji', () => {
-  for (const [fromId, cap] of [[botId, 160], [2, 700]]) {
+test('quote caps are 1500 for this bot and 700 otherwise, without splitting an emoji', () => {
+  for (const [fromId, cap] of [[botId, 1500], [2, 700]]) {
     const exact = 'я'.repeat(cap);
     assert.equal(quoteOf(buildReplyContext(reply(exact, fromId), botId)), exact);
     assert.equal(quoteOf(buildReplyContext(reply(exact + '!', fromId), botId)), 'я'.repeat(cap - 1) + '…');

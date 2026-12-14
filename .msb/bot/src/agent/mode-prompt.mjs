@@ -1,8 +1,9 @@
 /**
  * Old Claude conversational control/plan instructions; not a hard tool gate.
  * [turn](./turn.mjs) binds mode/provider snapshot → [system prompt](./system-prompt.mjs).
- * Final marker/buttons belong to Telegram, never tool events. Codex keeps its
- * owner-approved native permissions and is excluded here. Check: agent-modes.
+ * Final marker/buttons belong to Telegram, never tool events. The protocol is
+ * plain text, so it applies to every agent and model alike (native permission
+ * flags stay in the adapters). Check: agent-modes.
  * Provenance: [contract](../../tests/reference/parity-agent-settings-contract.txt).
  */
 const prompts = {
@@ -24,7 +25,7 @@ const prompts = {
 5. ✖ или комментарий → скорректируй план и снова спроси`,
 };
 export function conversationalModePrompt(state = {}) {
-  if (state.extAuthBypass || state.engine === 'oc') return '';
+  if (state.engine === 'oc') return '';
   const mode = state.permissionMode || state.permMode;
   return Object.hasOwn(prompts, mode) ? prompts[mode] : '';
 }
