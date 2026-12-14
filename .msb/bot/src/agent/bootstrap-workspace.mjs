@@ -12,9 +12,13 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 
 const marker = '.iia-bootstrapped';
-// bootstrap/workspace-seed/SOUL.md at this source revision. Update alongside
-// the shipped seed and its real-seed test; never identify user files by name alone.
-const seedSoul = { size: 9976, sha256: '752a3a710a7fd15fc72ef3ad2aa5546b7e049ba69efc42e5cc4bbb4f9e023b28' };
+// bootstrap/workspace-seed/SOUL.md revisions that were ever shipped. Append the
+// current one alongside the shipped seed and its real-seed test (older installs
+// still hold an earlier untouched seed); never identify user files by name alone.
+const seedSouls = [
+  { size: 9976, sha256: '752a3a710a7fd15fc72ef3ad2aa5546b7e049ba69efc42e5cc4bbb4f9e023b28' },
+  { size: 10877, sha256: '91664c81451d41836cde19cb2e1a0ca8edfde3ee0ece8b750fa10e9b9e0a12d4' },
+];
 const ownerFiles = ['USER.md', 'MEMORY.md', 'MISSION.md', 'GOALS.md', 'PROJECTS.md', 'PREFERENCES.md', 'LEARNED.md', 'IDENTITY.md'];
 
 async function exists(file) {
@@ -50,9 +54,9 @@ async function identityKind(workspace) {
   try {
     const info = await fs.lstat(file);
     // A user file, symlink or directory must retain the old ready behaviour.
-    if (!info.isFile() || info.size !== seedSoul.size) return 'owner';
-    const value = await fs.readFile(file);
-    return createHash('sha256').update(value).digest('hex') === seedSoul.sha256 ? 'seed' : 'owner';
+    if (!info.isFile() || !seedSouls.some(seed => seed.size === info.size)) return 'owner';
+    const digest = createHash('sha256').update(await fs.readFile(file)).digest('hex');
+    return seedSouls.some(seed => seed.size === info.size && seed.sha256 === digest) ? 'seed' : 'owner';
   } catch (error) {
     if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return 'missing';
     if (error.code === 'EACCES' || error.code === 'EPERM') return 'owner';

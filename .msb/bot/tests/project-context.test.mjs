@@ -58,3 +58,21 @@ test('project context: an invalid saved timezone falls back to the UTC day',asyn
  assert.equal(workingDay(now,'Invalid/Timezone'),'2026-01-01');
  assert.ok((await workingContext({cwd:f.cwd,now,timezone:'Invalid/Timezone'})).includes('utc-fallback-day'));
 });
+
+test('project context: workspace daily notes are read for a project cwd too, beside project notes',async t=>{
+ const f=await files(t);await fs.mkdir(path.join(f.base,'memory'),{recursive:true});
+ await fs.writeFile(path.join(f.base,'memory','2026-01-01.md'),'shared-workspace-day');
+ await fs.writeFile(path.join(f.cwd,'memory','2026-01-01.md'),'project-day');
+ const text=await workingContext({cwd:f.cwd,workspace:f.base,now});
+ assert.ok(text.includes('shared-workspace-day'));assert.ok(text.includes('project-day'));
+ const atBase=await workingContext({cwd:f.base,workspace:f.base,now});
+ assert.equal(atBase.split('shared-workspace-day').length,2,'workspace cwd reads its notes once');
+});
+test('project context: decisions log keeps its newest tail within the budget',async t=>{
+ const f=await files(t);
+ const lines=Array.from({length:2000},(_,i)=>'- decision-'+i);
+ await fs.writeFile(path.join(f.cwd,'knowledge','decisions.md'),lines.join('\n'));
+ const text=await workingContext({cwd:f.cwd,workspace:f.base,now});
+ assert.ok(text.includes('Журнал решений'));assert.ok(text.includes('decision-1999'));
+ assert.equal(text.includes('decision-0\n'),false);assert.ok(text.includes('начало журнала опущено'));
+});

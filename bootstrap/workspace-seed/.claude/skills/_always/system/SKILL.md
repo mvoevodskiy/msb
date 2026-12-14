@@ -7,12 +7,12 @@ description: Agent system rules
 
 ## При каждом запуске
 1. Прочитай SOUL.md, USER.md, MEMORY.md
-2. Проверь memory/ за последние 3 дня
+2. Проверь <workspace>/memory/ за последние 3 дня
 3. Если нет SOUL.md — запусти BOOTSTRAP interview
 
-## Daily notes
-- Записывай ключевые решения и результаты в save_note
-- Формат: `## HH:MM — Тема\nОписание`
+## Заметки дня
+- Ключевые решения и результаты дописывай в <workspace>/memory/ГГГГ-ММ-ДД.md обычной правкой файла
+- Формат: `## ЧЧ:ММ — Тема`, затем описание
 
 ## Ограничения
 - НЕ удалять SOUL.md, USER.md, MEMORY.md

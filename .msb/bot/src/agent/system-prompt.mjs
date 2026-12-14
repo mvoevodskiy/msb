@@ -44,7 +44,7 @@ export async function buildSystemPrompt({ env = process.env, workspace = workspa
       'Не выдумывай секреты и чужие продукты. На необратимом — спроси.',
     ].join('\n'),
   );
-  const local = await workingContext({cwd,timezone,now});
+  const local = await workingContext({cwd,workspace,timezone,now});
   if (local) chunks.push(local);
   const capabilities = await envCapabilityPrompt(env);
   if (capabilities) chunks.push(capabilities);
