@@ -1,9 +1,11 @@
+import {createTurnText} from '../providers/adapters/turn-text.mjs';
 /**
  * Strict ACP stream -> result, progress and named-session identity.
  * [Runner](openclaw-turn.mjs), [old protocol](../../tests/reference/parity-openclaw-turn-contract.txt).
  */
 export function openClawFrames(onStatus) {
   const result={text:'',toolsUsed:[],toolCount:0,context:null};
+  const turnText=createTurnText();
   function line(raw){
     let frame;
     try{frame=JSON.parse(raw);}catch{return;}
@@ -21,7 +23,8 @@ export function openClawFrames(onStatus) {
     switch(update?.sessionUpdate){
       case 'agent_message_chunk':
         if(update.content?.type==='text' && typeof update.content.text==='string'){
-          result.text+=update.content.text;
+          turnText.text(update.content.text);
+          result.text=turnText.final();
           onStatus?.({kind:'text',preview:update.content.text.slice(0,80)});
         }
         break;
@@ -32,6 +35,7 @@ export function openClawFrames(onStatus) {
         const name=String(update.kind ?? update.title ?? 'tool');
         if(!result.toolsUsed.includes(name))result.toolsUsed.push(name);
         result.toolCount++;
+        turnText.tool();
         onStatus?.({kind:'tool',name});
         break;
       }

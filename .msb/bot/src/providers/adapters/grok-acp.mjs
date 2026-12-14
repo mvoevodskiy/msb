@@ -12,6 +12,7 @@
 import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { isGrokSessionId } from './grok.mjs';
+import { createTurnText, isAcpToolUpdate } from './turn-text.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runGrokAcpTurn({
@@ -30,13 +31,13 @@ export async function runGrokAcpTurn({
   let finishTimer;
   let terminalResolve;
   const done = new Promise((resolve) => { terminalResolve = resolve; });
-  const chunks = [];
+  const turnText = createTurnText();
   // Same as Cursor: ignore transcript replay from session/load.
   let collectText = false;
   let stderrTail = '';
 
   const beginTurnText = () => {
-    chunks.length = 0;
+    turnText.reset();
     collectText = true;
   };
 
@@ -65,7 +66,8 @@ export async function runGrokAcpTurn({
     terminal = true;
     collectText = false;
     invalidate();
-    parsedOut.text = chunks.join('').trim();
+    // Interim narration between tool calls is not the answer.
+    parsedOut.text = turnText.final();
     if (failed) parsedOut.turnFailed = cliDetail(failed);
     else parsedOut.turnCompleted = true;
     terminalResolve();
@@ -88,8 +90,8 @@ export async function runGrokAcpTurn({
         const update = msg.params?.update;
         if (!collectText) return;
         if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.text) {
-          chunks.push(String(update.content.text));
-        }
+          turnText.text(update.content.text);
+        } else if (isAcpToolUpdate(update)) turnText.tool();
       },
       onServerRequest(msg, respond) {
         if (msg.method === 'session/request_permission') allowOncePermission(respond);

@@ -10,6 +10,7 @@
 import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { isCursorSessionId } from './cursor.mjs';
+import { createTurnText, isAcpToolUpdate } from './turn-text.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runCursorAcpTurn({
@@ -28,13 +29,13 @@ export async function runCursorAcpTurn({
   let finishTimer;
   let terminalResolve;
   const done = new Promise((resolve) => { terminalResolve = resolve; });
-  const chunks = [];
+  const turnText = createTurnText();
   // session/load replays the whole transcript as session/update; only the
   // chunks after the active session/prompt belong in the Telegram reply.
   let collectText = false;
 
   const beginTurnText = () => {
-    chunks.length = 0;
+    turnText.reset();
     collectText = true;
   };
 
@@ -49,7 +50,8 @@ export async function runCursorAcpTurn({
     terminal = true;
     collectText = false;
     invalidate();
-    parsedOut.text = chunks.join('').trim();
+    // Interim narration between tool calls is not the answer.
+    parsedOut.text = turnText.final();
     if (failed) parsedOut.turnFailed = failed;
     else parsedOut.turnCompleted = true;
     terminalResolve();
@@ -72,8 +74,8 @@ export async function runCursorAcpTurn({
         const update = msg.params?.update;
         if (!collectText) return;
         if (update?.sessionUpdate === 'agent_message_chunk' && update.content?.text) {
-          chunks.push(String(update.content.text));
-        }
+          turnText.text(update.content.text);
+        } else if (isAcpToolUpdate(update)) turnText.tool();
       },
       onServerRequest(msg, respond) {
         if (msg.method === 'session/request_permission') allowOncePermission(respond);
