@@ -102,10 +102,16 @@ export function createContext({ env, dryRun, now, root }) {
 /**
  * Apply pending migrations. Returns { locked, applied, failed, skipped, plan, notices }.
  */
-export async function runMigrations({ migrations, env = process.env, dryRun = false, now = Date.now(), log = console.error, context = {} } = {}) {
+export async function runMigrations({ migrations, env = process.env, dryRun = false, now = Date.now(), log = console.error, context = {}, waitMs = 60_000, pollMs = 250 } = {}) {
   const root = msbRoot(env);
   const result = { locked: false, applied: [], failed: [], skipped: [], plan: [], notices: [] };
-  const release = await acquireLock(root, { now });
+  // Bots of one install start together: wait for the others' run, so each bot's own migrations still apply now.
+  const started = Date.now();
+  let release = await acquireLock(root, { now });
+  while (!release && Date.now() - started < waitMs) {
+    await new Promise(resolve => setTimeout(resolve, pollMs));
+    release = await acquireLock(root, { now: now + (Date.now() - started) });
+  }
   if (!release) { result.locked = true; return result; }
   try {
     const files = { root: path.join(root, STATE_FILE), bot: path.join(botRoot(env), STATE_FILE) };

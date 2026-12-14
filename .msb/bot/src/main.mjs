@@ -44,7 +44,7 @@ export async function main() {
   // Versioned data migrations after any code update ([runner](./migrations/runner.mjs)); never blocks the start.
   try {
     const migrated = await runMigrations({ migrations: MIGRATIONS, dryRun: process.env.MSB_MIGRATIONS_DRY_RUN === '1' });
-    if (migrated.applied.length || migrated.failed.length) {
+    if (migrated.applied.length || migrated.failed.length || migrated.locked) {
       console.error('[msb/migrations] applied=' + migrated.applied.join(',') + ' failed=' + migrated.failed.map(f => f.id).join(',') +
         (migrated.locked ? ' (locked)' : ''));
     }
