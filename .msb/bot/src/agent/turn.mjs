@@ -21,6 +21,7 @@ import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
 import { isLocalReminderEngine } from '../autonomy/reminder-policy.mjs';
 import { openClawTaskMaintenancePrompt, reminderPrompt } from '../autonomy/reminder-protocol.mjs';
 import { buildSystemPrompt, buildSystemPromptSections } from './system-prompt.mjs';
+import { resolveCommitPolicy } from './work-settings.mjs';
 import { buildContextDelta, forgetLedger, ledgerEntry, recordLedger, sectionHashes } from './context-ledger.mjs';
 import { getProvider } from '../providers/providers.mjs';
 import { botDir } from '../providers/paths.mjs';
@@ -177,7 +178,7 @@ export async function runAgentTurn({
     const maintenance = reminderRail ? await openClawTaskMaintenancePrompt(state, env, reminderOwner) : '';
     const extra = [skillInstallPrompt(skillInstall), maintenance].filter(Boolean).join('\n\n');
     const systemPrompt=await buildSystemPrompt({env,workspace:baseWorkspace,cwd,timezone:state.timezone || 'UTC',
-      now:contextNow,extra,userText:prompt});
+      now:contextNow,extra,userText:prompt,commitPolicy:resolveCommitPolicy(state)});
     const result=await runOpenClawTurn({state,prompt,systemPrompt,cwd,env,signal,onStatus});
     return {...result,cwd,skillInstall,...(reminderRail ? {reminderRail} : {})};
   }
@@ -235,7 +236,7 @@ export async function runAgentTurn({
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
   if (reminderRail) extra.push(await reminderPrompt(state, reminderOwner, env, checkSavedCodex, checkSavedCursor));
   const built = await buildSystemPromptSections({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
-    now: contextNow, extra: extra.filter(Boolean).join('\n\n'), userText: prompt });
+    now: contextNow, extra: extra.filter(Boolean).join('\n\n'), userText: prompt, commitPolicy: resolveCommitPolicy(state) });
   // A session that keeps each prompt in its history needs the full context once;
   // a resumed turn receives only what changed ([ledger](./context-ledger.mjs)).
   const keepsContext = getProvider(providerId)?.sessionKeepsContext === true;

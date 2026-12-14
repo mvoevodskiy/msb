@@ -18,6 +18,7 @@ export function settingsScreen(state, { showEngines = true } = {}) {
   kb.text('🔌 Подключения', 'settings:auth').row();
   if (showEngines) kb.text('⚙️ Движки', 'eng:home').row();
   kb.text('🎛 Маршрутизация задач', 'settings:routing').row();
+  kb.text('🧾 Работа: коммиты', 'settings:work').row();
   kb.text('🤖 Мои боты', 'settings:bots').row();
   kb.text('🕐 Часовой пояс', 'settings:tz').row();
   kb.text('Напоминания и идеи', 'settings:digest').row();

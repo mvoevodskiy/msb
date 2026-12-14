@@ -16,6 +16,8 @@ import { resolveEnvKeyReference } from '../../env/callback-key.mjs';
 import { UNHANDLED } from './shared.mjs';
 import { protectedEnvNotice } from '../env-protection.mjs';
 import { escapeHtml } from '../edit.mjs';
+import { workSettingsScreen } from '../screens/work.mjs';
+import { applyCommitPolicy } from '../../agent/work-settings.mjs';
 
 export async function handleSettingsRoute({ data, state, show, pending, chatId, bot, cfg, ctx, now = Date.now }) {
   if (data === 'settings:digest' || data.startsWith('settings:digest:')) {
@@ -59,6 +61,15 @@ export async function handleSettingsRoute({ data, state, show, pending, chatId, 
     try { await deleteEnvKey(key); }
     catch (err) { await bot.api.sendMessage(chatId, err.message); }
     return show(await envScreen());
+  }
+  if (data === 'settings:work') return show(workSettingsScreen(state));
+  const work = /^settings:work:(cp|pcp):([a-z-]+)$/.exec(data);
+  if (work) {
+    const saved = await updateState(current => {
+      if (work[1] === 'pcp' && !current.activeProject) return current;
+      return applyCommitPolicy(current, work[2] === 'inherit' ? null : work[2], work[1] === 'pcp' ? current.activeProject : undefined);
+    });
+    return show(workSettingsScreen(saved));
   }
   if (data === 'settings:tz') {
     pending.set(chatId, 'timezone');

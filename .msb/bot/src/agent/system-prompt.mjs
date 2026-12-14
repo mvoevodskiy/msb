@@ -31,7 +31,7 @@ export async function buildSystemPrompt(options = {}) {
  * resumed native session only the parts whose content changed. files lists the
  * absolute paths an agent can re-read when its session lost the opening context.
  */
-export async function buildSystemPromptSections({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '', userText } = {}) {
+export async function buildSystemPromptSections({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '', userText, commitPolicy } = {}) {
   const sections = [];
   const files = [];
   const add = (key, text, file) => { if (text) sections.push({ key, text }); if (text && file) files.push(file); };
@@ -63,7 +63,7 @@ export async function buildSystemPromptSections({ env = process.env, workspace =
     ].join('\n'));
   add('protocol', workProtocolPrompt());
   const gitRoot = await findGitRoot(cwd, { stop: path.dirname(path.resolve(workspace)) });
-  if (gitRoot) add('git', gitProtocolPrompt(gitRoot));
+  if (gitRoot) add('git', gitProtocolPrompt(gitRoot, { commitPolicy }));
   if (workTurn) add('knowledge', await projectKnowledgePrompt(cwd));
   for (const block of await workingContextBlocks({cwd,workspace,timezone,now})) {
     add('note:' + block.file, '## ' + block.title + '\n' + block.text, block.file);

@@ -23,7 +23,7 @@ test('work protocol is agent- and model-neutral and covers verify and report', (
   assert.doesNotMatch(text, /git/i, 'git steps are not part of the general protocol');
 });
 
-test('git block appears only inside a repository and leaves commit policy to the owner', async t => {
+test('git block appears only inside a repository and carries exactly one commit-policy line', async t => {
   const f = await tree(t);
   const plain = await buildSystemPrompt({ env: f.env, workspace: f.workspace, cwd: f.project, userText: 'x' });
   assert.ok(plain.includes('## Порядок работы'));
@@ -31,7 +31,11 @@ test('git block appears only inside a repository and leaves commit policy to the
   await fs.mkdir(path.join(f.project, '.git'));
   const repo = await buildSystemPrompt({ env: f.env, workspace: f.workspace, cwd: f.project, userText: 'x' });
   assert.ok(repo.includes('## Git-репозиторий'));
-  assert.match(repo, /по предпочтению владельца/);
+  assert.match(repo, /Не коммить без просьбы\./, 'default policy');
+  const perStep = await buildSystemPrompt({ env: f.env, workspace: f.workspace, cwd: f.project, userText: 'x', commitPolicy: 'per-step' });
+  assert.match(perStep, /Коммить после каждого значимого шага/);
+  assert.doesNotMatch(perStep, /Не коммить без просьбы|Один коммит/);
+  assert.match(perStep, /Push, переписывание истории/);
   assert.equal(await findGitRoot(path.join(f.project, 'sub', 'dir'), { stop: f.home }), f.project);
 });
 

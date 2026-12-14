@@ -423,6 +423,8 @@ test('all baseline menu button routes remain reachable', async (t) => {
     }
     if (name === 'settingsScreen') {
       restored = expected.toSpliced(expected.indexOf('eng:home') + 1, 0, 'settings:routing');
+      // The commit-policy control sits next to task routing.
+      restored = restored.toSpliced(restored.indexOf('settings:routing') + 1, 0, 'settings:work');
       restored = restored.toSpliced(restored.indexOf('settings:tz') + 1, 0, 'settings:digest');
     }
     const actual = callbacks(await screens[name](screenInput[name] ?? state));

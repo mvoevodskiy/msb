@@ -1,11 +1,12 @@
 /**
  * Agent- and model-neutral work protocol for every turn, plus project knowledge files.
  * Plain text only: no tool names, no provider wording. Git steps appear only for a
- * git repository; commit policy comes from the owner's preferences, not from here.
+ * git repository; the commit line follows the owner's structured setting ([work settings](./work-settings.mjs)).
  * Used by [system prompt](./system-prompt.mjs). Checks: tests/work-protocol.test.mjs.
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { commitPolicyLine } from './work-settings.mjs';
 
 /** Agent-neutral names of per-project knowledge files, in reading order. */
 export const PROJECT_KNOWLEDGE_FILES = Object.freeze(['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'PROJECT.md']);
@@ -23,12 +24,12 @@ export function workProtocolPrompt() {
   ].join('\n');
 }
 
-export function gitProtocolPrompt(root) {
+export function gitProtocolPrompt(root, { commitPolicy } = {}) {
   return [
     '## Git-репозиторий',
     'Рабочий каталог входит в git-репозиторий ' + JSON.stringify(root) + '.',
     '- Перед правками посмотри состояние рабочей копии. Чужие незакоммиченные изменения не трогай и не включай в свои коммиты.',
-    '- Коммиты делай по предпочтению владельца из его файлов выше. Если предпочтение не указано, не коммить без просьбы.',
+    '- ' + commitPolicyLine(commitPolicy),
     '- Push, переписывание истории и сброс чужих изменений — только по прямому поручению.',
     '- Перед отчётом просмотри свой diff.',
   ].join('\n');
