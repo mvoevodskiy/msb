@@ -50,7 +50,12 @@ async function sameDir(a, b) {
   try { return (await fs.realpath(a)) === (await fs.realpath(b)); } catch { return path.resolve(a) === path.resolve(b); }
 }
 
-export async function workingContext({cwd, workspace, timezone = 'UTC', now = Date.now()}) {
+export async function workingContext(options) {
+  return (await workingContextBlocks(options)).map(block => '## ' + block.title + '\n' + block.text).join('\n\n');
+}
+
+/** Same context as separate titled blocks, so a resumed session can receive only changed ones. */
+export async function workingContextBlocks({cwd, workspace, timezone = 'UTC', now = Date.now()}) {
   const day = workingDay(now, timezone);
   const shared = workspace && !await sameDir(workspace, cwd) ? workspace : null;
   const sources = [
@@ -61,7 +66,7 @@ export async function workingContext({cwd, workspace, timezone = 'UTC', now = Da
   ];
   const contents = await Promise.all(sources.map(([, root, file]) => localText(root, file)));
   const decisions = await localText(cwd, DECISIONS_FILE, text => tailText(text, DECISIONS_TAIL));
-  const blocks = contents.flatMap((text,i) => text ? ['## ' + sources[i][0] + '\n' + text] : []);
-  if (decisions) blocks.push('## Журнал решений (' + DECISIONS_FILE + ')\n' + decisions);
-  return blocks.join('\n\n');
+  const blocks = contents.flatMap((text,i) => text ? [{ title: sources[i][0], text, file: path.join(sources[i][1], sources[i][2]) }] : []);
+  if (decisions) blocks.push({ title: 'Журнал решений (' + DECISIONS_FILE + ')', text: decisions, file: path.join(cwd, DECISIONS_FILE) });
+  return blocks;
 }

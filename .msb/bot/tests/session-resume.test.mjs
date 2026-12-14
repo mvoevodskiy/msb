@@ -15,7 +15,11 @@ for(const provider of ['claude','codex'])for(const scenario of ['resume','prepar
  const r=run(provider,scenario),same=['same-id','same-first'].includes(scenario),last=r.calls.at(-1),project=same?'alpha':'beta';
  assert.equal(r.afterSelect.ccSessionId,r.target.id);assert.equal(r.afterSelect.activeProject,project);assert.equal(r.afterSelect.sessionEpoch,1);assert.equal(r.afterSelect.lastCcUsage,undefined);
  assert.equal(parseClaudeArgv(last.args).resume,r.target.id);assert.equal(last.cwd,same?r.alpha:r.beta);assert.equal(last.actualCwd,same?r.realAlpha:r.realBeta);assert.equal(last.provider,provider);
- assert.ok(last.systemPrompt.includes('fixture-owner-soul'));assert.ok(last.systemPrompt.includes('fixture-task-'+project));assert.equal(last.systemPrompt.includes('fixture-task-'+(same?'beta':'alpha')),false);
+ if(last.systemPrompt.startsWith('# Обновление контекста')){
+  // The same native session already holds the opening context: only a delta, naming the files to re-read.
+  assert.equal(provider,'codex');assert.equal(scenario,'same-id');
+  assert.ok(last.systemPrompt.includes(path.join('alpha','.current-task.md')));assert.equal(last.systemPrompt.includes('fixture-task-beta'),false);
+ }else{assert.ok(last.systemPrompt.includes('fixture-owner-soul'));assert.ok(last.systemPrompt.includes('fixture-task-'+project));assert.equal(last.systemPrompt.includes('fixture-task-'+(same?'beta':'alpha')),false);}
  assert.equal(r.state.ccSessionId,r.target.id);const chosen=r.state.sessionHistory.find(row=>row.id===r.target.id);assert.ok(chosen);assert.equal(chosen.messageCount,r.target.messageCount+(scenario==='same-id'?2:1));assert.equal(chosen.firstPrompt,r.target.firstPrompt);
  if(scenario!=='resume'){
   assert.equal(r.calls[0].cwd,r.alpha);assert.equal(r.calls[0].actualCwd,r.realAlpha);assert.ok(r.calls[0].systemPrompt.includes('fixture-task-alpha'));

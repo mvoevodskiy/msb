@@ -20,7 +20,10 @@ import { capturedCodexIsSleeping } from '../engines/codex-sleep.mjs';
 import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
 import { isLocalReminderEngine } from '../autonomy/reminder-policy.mjs';
 import { openClawTaskMaintenancePrompt, reminderPrompt } from '../autonomy/reminder-protocol.mjs';
-import { buildSystemPrompt } from './system-prompt.mjs';
+import { buildSystemPrompt, buildSystemPromptSections } from './system-prompt.mjs';
+import { buildContextDelta, forgetLedger, ledgerEntry, recordLedger, sectionHashes } from './context-ledger.mjs';
+import { getProvider } from '../providers/providers.mjs';
+import { botDir } from '../providers/paths.mjs';
 import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
@@ -219,8 +222,17 @@ export async function runAgentTurn({
   const extra = [conversationalModePrompt(state), skillInstallPrompt(skillInstall), mcpInstallPrompt(mcpInstall)];
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
   if (reminderRail) extra.push(await reminderPrompt(state, reminderOwner, env, checkSavedCodex, checkSavedCursor));
-  const systemPrompt = await buildSystemPrompt({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
+  const built = await buildSystemPromptSections({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
     now: contextNow, extra: extra.filter(Boolean).join('\n\n'), userText: prompt });
+  // A session that keeps each prompt in its history needs the full context once;
+  // a resumed turn receives only what changed ([ledger](./context-ledger.mjs)).
+  const keepsContext = getProvider(providerId)?.sessionKeepsContext === true;
+  const ledgerDir = botDir(env, env.HOME);
+  const delivered = keepsContext && resumeId ? await ledgerEntry(ledgerDir, resumeId).catch(() => null) : null;
+  const delta = delivered ? buildContextDelta({ sections: built.sections, files: built.files, previous: delivered.hashes,
+    now: contextNow, timezone: state.timezone || 'UTC' }) : null;
+  const contextHashes = sectionHashes(built.sections);
+  const systemPrompt = delta ? delta.text : built.sections.map(section => section.text).join('\n\n');
 
   if (signal?.aborted) return aborted();
   mcp=await prepareMcpLaunch(state,providerId,env,cwd);
@@ -339,6 +351,15 @@ export async function runAgentTurn({
       ...(telegramTopic ? {topic:{...telegramTopic,generation:topicGeneration,sessionId:resumeId,
         providerId:state.extAuthBypass || 'claude',project:state.activeProject}} : {}),
     }),env);
+  }
+
+  if (keepsContext && result.sessionId && !result.isError) {
+    // A delta that landed in a different (new) native session left it without the
+    // opening context: forget it so the next turn sends the full context.
+    const ledgerWrite = delta && result.sessionId !== resumeId
+      ? forgetLedger(ledgerDir, result.sessionId)
+      : recordLedger(ledgerDir, result.sessionId, contextHashes);
+    await ledgerWrite.catch(error => console.error('[msb/agent-cc] context ledger:', error?.code || error?.message));
   }
 
   if (signal?.aborted || result.aborted) {

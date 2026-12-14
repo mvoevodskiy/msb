@@ -20,10 +20,10 @@ for (const provider of ['claude', 'codex']) test(`${provider}: final plan card �
   assert.ok(r.calls.every(c => flag(c, '--resume') === r.state.ccSessionId));
   assert.equal(r.state.sessionEpoch, 3);
   assert.equal(r.state.permissionMode, 'plan');
-  for (const call of r.calls) {
-    const prompt = flag(call, '--append-system-prompt');
-    assert.ok(prompt.includes('[КНОПКИ: plan]')); // agent-neutral protocol
-  }
+  assert.ok(flag(r.calls[0], '--append-system-prompt').includes('[КНОПКИ: plan]')); // agent-neutral protocol
+  // A resumed session that keeps its prompts gets only a delta; the protocol is already in its history.
+  const second = flag(r.calls[1], '--append-system-prompt');
+  assert.ok(second.includes('[КНОПКИ: plan]') || (provider === 'codex' && second.startsWith('# Обновление контекста')));
   assert.deepEqual(r.markupEdits, [{ chatId: 42, messageId: 77, options: {} }]);
   assert.equal(r.diary.length, 2);
   assert.ok(r.diary.every(row => row.providerId === provider && row.status === 'ok'));

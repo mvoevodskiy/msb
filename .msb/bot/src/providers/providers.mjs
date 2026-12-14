@@ -12,6 +12,8 @@ export const PROVIDERS = Object.freeze([
   },
   {
     id: 'cursor',
+    /** The prompt of each turn stays in the native session history. */
+    sessionKeepsContext: true,
     title: 'Cursor',
     envKey: 'CURSOR_API_KEY',
     authViaStock: false,
@@ -24,6 +26,8 @@ export const PROVIDERS = Object.freeze([
   },
   {
     id: 'grok',
+    /** The prompt of each turn stays in the native session history. */
+    sessionKeepsContext: true,
     title: 'Grok Build',
     envKey: 'XAI_API_KEY',
     authViaStock: false,
@@ -36,6 +40,8 @@ export const PROVIDERS = Object.freeze([
   },
   {
     id: 'codex',
+    /** The prompt of each turn stays in the native session history. */
+    sessionKeepsContext: true,
     title: 'Codex',
     envKey: 'CODEX_ACCESS_TOKEN',
     altEnvKeys: ['OPENAI_API_KEY'],
@@ -49,6 +55,8 @@ export const PROVIDERS = Object.freeze([
   },
   {
     id: 'qwen',
+    /** The prompt of each turn stays in the native session history. */
+    sessionKeepsContext: true,
     title: 'Qwen',
     envKey: 'QWEN_API_KEY',
     altEnvKeys: ['DASHSCOPE_API_KEY'],
