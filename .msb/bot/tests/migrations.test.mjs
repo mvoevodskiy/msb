@@ -116,3 +116,33 @@ test('stock SOUL fingerprints: the shipped seed is the current stock version', a
   await runMigrations({ migrations: MIGRATIONS, env: f.env, context: { listModels: cursorList } });
   assert.equal(await fs.readFile(path.join(f.ws, 'SOUL.md'), 'utf8'), seed);
 });
+
+test('bots of one install starting together each apply their own migrations', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-mig-par-'));
+  const seen = [];
+  const migrations = [
+    { id: '0001-root', scope: 'root', async run() { seen.push('root'); await new Promise(r => setTimeout(r, 200)); return 'ok'; } },
+    { id: '0002-bot', scope: 'bot', async run(ctx) { seen.push(ctx.botId); return 'ok'; } },
+  ];
+  const run = id => runMigrations({ migrations, env: { HOME: home, MSB_BOT_ID: id }, log: () => {}, pollMs: 20, waitMs: 5000 });
+  const [a, b] = await Promise.all([run('one'), run('two')]);
+  assert.equal(a.locked, false);
+  assert.equal(b.locked, false);
+  assert.deepEqual(seen.filter(x => x === 'root').length, 1);
+  assert.ok(seen.includes('one') && seen.includes('two'));
+  const late = await runMigrations({ migrations, env: { HOME: home, MSB_BOT_ID: 'one' }, log: () => {} });
+  assert.deepEqual(late.applied, []);
+});
+
+test('0004 keeps a saved Claude-named id the agent lists', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'msb-mig-keep-'));
+  const env = { HOME: home, MSB_BOT_ID: 'default' };
+  const bot = path.join(home, '.msb/bots/default');
+  await fs.mkdir(bot, { recursive: true });
+  await fs.writeFile(path.join(bot, 'ext-providers.json'), JSON.stringify({ version: 1, active: 'cursor', models: { cursor: 'claude-opus-5-5-xhigh' } }));
+  const m = MIGRATIONS.find(x => x.id === '0004-explicit-model');
+  const out = await runMigrations({ migrations: [m], env, log: () => {}, context: { listModels: async () => ['claude-opus-5-5-high', 'claude-opus-5-5-xhigh'] } });
+  assert.deepEqual(out.notices, []);
+  const store = JSON.parse(await fs.readFile(path.join(bot, 'ext-providers.json'), 'utf8'));
+  assert.equal(store.models.cursor, 'claude-opus-5-5-xhigh');
+});

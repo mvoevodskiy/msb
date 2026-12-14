@@ -84,7 +84,7 @@ export const MIGRATIONS = [
       const saved = typeof store.models?.[providerId] === 'string' ? store.models[providerId].trim() : '';
       const available = await list(providerId, { env: ctx.env }).catch(() => null);
       const listed = id => !available || available.includes(id) || available.some(a => modelBase(a) === modelBase(id));
-      if (saved && !isClaudeModelAlias(saved) && listed(saved)) return 'kept ' + saved;
+      if (saved && (available?.includes(saved) || !isClaudeModelAlias(saved)) && listed(saved)) return 'kept ' + saved;
       const title = providerTitle(providerId);
       if (!available) {
         ctx.notify('ℹ️ Для ' + title + ' не задана модель, а список моделей агента сейчас недоступен. Выбери модель: /settings → «🧠 Модель».');

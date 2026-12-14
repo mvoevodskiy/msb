@@ -169,7 +169,8 @@ export function mapEffort(providerId, model, effort, available) {
 export function resolveTurnModel({ preferred, fallbacks = [], available = null, unavailable = [] }) {
   const blocked = new Set(unavailable);
   const listed = id => available == null || available.includes(id) || available.some(a => modelBase(a) === modelBase(id));
-  const usable = id => Boolean(id) && !isClaudeModelAlias(id) && listed(id) && !blocked.has(id);
+  // An id the agent lists itself is its own model, even when it looks like a Claude name.
+  const usable = id => Boolean(id) && (available?.includes(id) || !isClaudeModelAlias(id)) && listed(id) && !blocked.has(id);
   const why = () => (preferred && blocked.has(preferred) ? 'unavailable' : 'not-listed');
   for (const id of [preferred, ...fallbacks].filter(Boolean)) {
     if (usable(id)) return { model: id, requested: preferred || null, fellBack: id !== preferred, reason: id !== preferred ? why() : null };

@@ -115,3 +115,12 @@ test('fallback order: stored, normalised, toggled', async () => {
   assert.deepEqual(toggleFallback(['b'], 'c'), ['b', 'c']);
   assert.equal(modelNotice({ fellBack: false }, 'X'), '');
 });
+
+test('a Claude-named id the agent lists is used as is, without a fallback notice', () => {
+  const choice = resolveTurnModel({ preferred: 'claude-opus-5-5-xhigh', available: ['claude-opus-5-5-low', 'claude-opus-5-5-xhigh'] });
+  assert.equal(choice.model, 'claude-opus-5-5-xhigh');
+  assert.equal(choice.fellBack, false);
+  assert.equal(modelNotice(choice, 'Cursor'), '');
+  // A bare alias the agent does not list still gets replaced.
+  assert.notEqual(resolveTurnModel({ preferred: 'opus', available: ['claude-opus-5-5-xhigh'] }).model, 'opus');
+});
