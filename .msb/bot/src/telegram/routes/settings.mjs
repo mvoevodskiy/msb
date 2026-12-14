@@ -18,6 +18,7 @@ import { protectedEnvNotice } from '../env-protection.mjs';
 import { escapeHtml } from '../edit.mjs';
 import { workSettingsScreen } from '../screens/work.mjs';
 import { applyCommitPolicy } from '../../agent/work-settings.mjs';
+import { readApprovalSettings, setApprovalMode } from '../../bots/delegation.mjs';
 
 export async function handleSettingsRoute({ data, state, show, pending, chatId, bot, cfg, ctx, now = Date.now }) {
   if (data === 'settings:digest' || data.startsWith('settings:digest:')) {
@@ -62,14 +63,20 @@ export async function handleSettingsRoute({ data, state, show, pending, chatId, 
     catch (err) { await bot.api.sendMessage(chatId, err.message); }
     return show(await envScreen());
   }
-  if (data === 'settings:work') return show(workSettingsScreen(state));
+  const workView = async current => workSettingsScreen(current, { delegation: await readApprovalSettings().catch(() => null), botId: cfg?.botId });
+  if (data === 'settings:work') return show(await workView(state));
+  const dlg = /^settings:work:(dlg|dlgb):(ask|auto|inherit)$/.exec(data);
+  if (dlg) {
+    await setApprovalMode(dlg[2] === 'inherit' ? null : dlg[2], dlg[1] === 'dlgb' ? { bot: cfg?.botId } : {});
+    return show(await workView(state));
+  }
   const work = /^settings:work:(cp|pcp):([a-z-]+)$/.exec(data);
   if (work) {
     const saved = await updateState(current => {
       if (work[1] === 'pcp' && !current.activeProject) return current;
       return applyCommitPolicy(current, work[2] === 'inherit' ? null : work[2], work[1] === 'pcp' ? current.activeProject : undefined);
     });
-    return show(workSettingsScreen(saved));
+    return show(await workView(saved));
   }
   if (data === 'settings:tz') {
     pending.set(chatId, 'timezone');

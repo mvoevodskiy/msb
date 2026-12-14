@@ -6,12 +6,14 @@ import { projectLocations } from '../projects/paths.mjs';
 import { workingContextBlocks } from '../projects/context.mjs';
 import { routingCapabilityPrompt } from '../projects/routing-prompt.mjs';
 import { workspaceDir } from '../paths.mjs';
+import { filterMemory } from './memory-filter.mjs';
+import { rolePrompt, rosterPrompt } from '../bots/team.mjs';
 import { findGitRoot, gitProtocolPrompt, projectKnowledgePrompt, stripChatOnly, workProtocolPrompt } from './work-protocol.mjs';
 
 /** The routing manual is noise for ordinary turns: include it only when the request is about it. */
 export const ROUTING_RELEVANT = /маршрутиз|routing|settings\.yaml|(?:^|\s)\/type\b|режим\p{L}* задач/iu;
 
-const FILES = ['SOUL.md', 'CLAUDE.md', 'USER.md', 'MEMORY.md', 'TELEGRAM-TOOLS.md'];
+const FILES = ['SOUL.md', 'CLAUDE.md', 'USER.md', 'PREFERENCES.md', 'MEMORY.md', 'TELEGRAM-TOOLS.md'];
 
 /**
  * Собирает append-system-prompt из workspace (как context-loader закрытого ядра, упрощённо).
@@ -31,7 +33,7 @@ export async function buildSystemPrompt(options = {}) {
  * resumed native session only the parts whose content changed. files lists the
  * absolute paths an agent can re-read when its session lost the opening context.
  */
-export async function buildSystemPromptSections({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '', userText, commitPolicy } = {}) {
+export async function buildSystemPromptSections({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '', userText, commitPolicy, projects = [] } = {}) {
   const sections = [];
   const files = [];
   const add = (key, text, file) => { if (text) sections.push({ key, text }); if (text && file) files.push(file); };
@@ -40,7 +42,9 @@ export async function buildSystemPromptSections({ env = process.env, workspace =
     const file = path.join(workspace, name);
     try {
       const text = await fs.readFile(file, 'utf8');
-      const body = (name === 'SOUL.md' && workTurn ? stripChatOnly(text) : text).trim();
+      const body = name === 'MEMORY.md'
+        ? filterMemory(text, { botId: profile.botId(env), projects, file }).text
+        : (name === 'SOUL.md' && workTurn ? stripChatOnly(text) : text).trim();
       if (body) add('file:' + name, '# ' + name + '\n\n' + body, file);
     } catch {
       /* optional */
@@ -61,6 +65,8 @@ export async function buildSystemPromptSections({ env = process.env, workspace =
       'Остальные файлы: [ФАЙЛ: путь], [СТИКЕР: путь], [ВИДЕО: путь], [АУДИО: путь], [ГОЛОС: путь], [GIF: путь]. Они уходят отдельными сообщениями после ответа.',
       'Не выдумывай секреты и чужие продукты. На необратимом — спроси.',
     ].join('\n'));
+  add('role', await rolePrompt(env).catch(() => ''));
+  add('team', await rosterPrompt(env).catch(() => ''));
   add('protocol', workProtocolPrompt());
   const gitRoot = await findGitRoot(cwd, { stop: path.dirname(path.resolve(workspace)) });
   if (gitRoot) add('git', gitProtocolPrompt(gitRoot, { commitPolicy }));

@@ -39,6 +39,7 @@ import { randomUUID } from 'node:crypto';
 import { Bot } from 'grammy';
 import { contextUsagePercent } from '../agent/context.mjs';
 import { applyTopicAttachment, topicProjects } from '../sessions/topic.mjs';
+import { decideDelegation, processDelegationMarkers } from '../bots/delegation.mjs';
 import { resolveProjectDirectory } from '../projects/paths.mjs';
 import { compactDecision, messageThread, privateDialogueAddress, sessionTopicName,
   sharedSessionBelongsToTopic, topicRowForAddress, withTopicSession } from '../sessions/topic.mjs';
@@ -611,6 +612,14 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   });
 
   bot.on('callback_query:data', async (ctx) => {
+    const decision = /^dlg:(ok|no):([0-9a-f-]{36})$/.exec(ctx.callbackQuery?.data || '');
+    if (decision) {
+      if (cfg.adminId && ctx.from?.id !== cfg.adminId) { await ctx.answerCallbackQuery().catch(() => {}); return; }
+      const row = await decideDelegation(decision[2], decision[1] === 'ok').catch(() => null);
+      await ctx.answerCallbackQuery({ text: row ? (decision[1] === 'ok' ? 'Запускаю' : 'Отклонено') : 'Уже решено' }).catch(() => {});
+      if (row) await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      return;
+    }
     await handleCallback({ bot, cfg, pending, ctx, plan, now, steerAction });
   });
 
@@ -1062,7 +1071,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       const cancelled = await processTaskCancelMarkers(editedTasks, autonomy, ctx);
       const controlled = await processTaskControlMarkers(cancelled, autonomy);
       const timers = await processLegacyTimerMarkers(controlled, autonomy, ctx, legacyTimers);
-      const actionText = await processLimitMarkers(timers, autonomy, ctx);
+      const limitedText = await processLimitMarkers(timers, autonomy, ctx);
+      // [ЗАДАЧА ДЛЯ: бот]…[/ЗАДАЧА] → a delegation to another of the owner's bots ([delegation](../bots/delegation.mjs)).
+      const actionText = (await processDelegationMarkers(limitedText, {
+        origin: { chatId: ctx.chat.id, threadId: telegramTopic?.threadId ?? null },
+      }).catch(() => ({ text: limitedText }))).text;
       const installedText = await processInstallMarkers({ ...out, text: actionText }, { signal, readProvider: bot[Symbol.for('msb.mcpProvider')] });
       const planned = parsePlanResponse(installedText);
       const lifted = planned ? { text: installedText, photos: [], overflow: 0 } : liftInlinePhotos(installedText);

@@ -20,6 +20,8 @@ import { startBackupScheduler } from './backup/schedule.mjs';
 import { startDigestScheduler } from './digest/scheduler.mjs';
 import { runBackup } from './backup/run.mjs';
 import { createBot, runPolling } from './telegram/bot.mjs';
+import { ensureRoleFile } from './bots/team.mjs';
+import { startDelegationPoller } from './bots/delegation-poller.mjs';
 import { ensureDir, botRoot, sessionDir, autonomyDir } from './paths.mjs';
 import { restoreProjectState } from './projects/restore.mjs';
 import { monitorDir } from './monitor/config.mjs';
@@ -37,6 +39,8 @@ export async function main() {
 
   const heartbeat = startHeartbeat();
   const bot = createBot(cfg);
+  await ensureRoleFile().catch(() => {});
+  const delegations = startDelegationPoller({ api: bot.api, adminId: cfg.adminId });
   const scheduler = startScheduler({
     api: bot.api,
     adminId: cfg.adminId,
@@ -65,6 +69,7 @@ export async function main() {
     monitor.stop();
     backups.stop();
     digests.stop();
+    delegations.stop();
     console.error(`[msb/open] ${sig} — shutting down`);
     try {
       await bot.stop();

@@ -22,6 +22,7 @@ import { isLocalReminderEngine } from '../autonomy/reminder-policy.mjs';
 import { openClawTaskMaintenancePrompt, reminderPrompt } from '../autonomy/reminder-protocol.mjs';
 import { buildSystemPrompt, buildSystemPromptSections } from './system-prompt.mjs';
 import { resolveCommitPolicy } from './work-settings.mjs';
+import { takeTopicResults } from '../bots/delegation.mjs';
 import { buildContextDelta, forgetLedger, ledgerEntry, recordLedger, sectionHashes } from './context-ledger.mjs';
 import { getProvider } from '../providers/providers.mjs';
 import { botDir } from '../providers/paths.mjs';
@@ -256,6 +257,10 @@ export async function runAgentTurn({
     extra.push(['## Проекты этой темы', 'Тема работает с несколькими проектами. Основной — рабочий каталог; остальные доступны по путям:',
       ...topicProjectList.slice(1).map(name => '- ' + name + ': ' + JSON.stringify(projectPath(name, env)))].join('\n'));
   }
+  if (!autonomy) {
+    const results = await takeTopicResults({ threadId: telegramTopic?.threadId ?? null, env }).catch(() => '');
+    if (results) extra.push(results);
+  }
   if (freshTopicSession && telegramTopic) {
     const tail = await readTopicTranscriptTail(telegramTopic.threadId, env).catch(() => '');
     if (tail) extra.push('## Недавняя переписка этой темы\nСессия начата заново (другой агент, проект или каталог). Ниже конец прежней переписки этой темы: продолжай с учётом его.\n\n' + tail);
@@ -263,7 +268,8 @@ export async function runAgentTurn({
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
   if (reminderRail) extra.push(await reminderPrompt(state, reminderOwner, env, checkSavedCodex, checkSavedCursor));
   const built = await buildSystemPromptSections({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
-    now: contextNow, extra: extra.filter(Boolean).join('\n\n'), userText: prompt, commitPolicy: resolveCommitPolicy(state) });
+    now: contextNow, extra: extra.filter(Boolean).join('\n\n'), userText: prompt, commitPolicy: resolveCommitPolicy(state),
+    projects: boundTopic ? topicProjectList : [state.activeProject].filter(Boolean) });
   // A session that keeps each prompt in its history needs the full context once;
   // a resumed turn receives only what changed ([ledger](./context-ledger.mjs)).
   const keepsContext = getProvider(providerId)?.sessionKeepsContext === true;
