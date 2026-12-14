@@ -17,7 +17,7 @@ import { readClaudeQuotaEvent, saveClaudeQuota } from './claude-quota.mjs';
 import { runOpenClawTurn } from './openclaw-turn.mjs';
 import { conversationalModePrompt } from './mode-prompt.mjs';
 import { capturedCodexIsSleeping } from '../engines/codex-sleep.mjs';
-import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
+import { projectLocations, projectPath, resolveProjectCwd } from '../projects/paths.mjs';
 import { isLocalReminderEngine } from '../autonomy/reminder-policy.mjs';
 import { openClawTaskMaintenancePrompt, reminderPrompt } from '../autonomy/reminder-protocol.mjs';
 import { buildSystemPrompt, buildSystemPromptSections } from './system-prompt.mjs';
@@ -29,7 +29,8 @@ import { captureCodexProfile, readSessionContext } from './context.mjs';
 import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
-import {legacyTopicBinding,sharedSessionBelongsToTopic,topicRowForAddress,withTopicSession} from '../sessions/topic.mjs';
+import {legacyTopicBinding,sharedSessionBelongsToTopic,topicNativeSession,topicProjects,topicRowForAddress,topicSessionScope,withTopicSession} from '../sessions/topic.mjs';
+import { readTopicTranscriptTail } from '../telegram/topic-native.mjs';
 import {canResumeTopic,TOPIC_RESUME_ERROR} from '../sessions/topic-scope.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
@@ -119,6 +120,7 @@ export async function runAgentTurn({
   }
   let state, boundTopic, firstSession, baseWorkspace, contextNow, skillInstall, mcpInstall, mcp, pendingClaimed, pendingWait;
   let intervalDeferred = false;
+  const agentSwitchedAt = telegramTopic ? (await loadStore(env).catch(() => null))?.switchedAt || 0 : 0;
   const isInterval = autonomy && typeof intervalShouldDefer === 'function';
   await updateState(async s => {
     boundTopic = topicRowForAddress(s, telegramTopic);
@@ -128,7 +130,7 @@ export async function runAgentTurn({
       if (s.lastCcUsage?.sessionId === s.ccSessionId) delete s.lastCcUsage;
       delete s.ccSessionId;
     }
-    state = withTopicSession({ ...s }, boundTopic);
+    state = withTopicSession({ ...s, ...(agentSwitchedAt ? { agentSwitchedAt } : {}) }, boundTopic);
     if (telegramTopic && !boundTopic) return NO_STATE_WRITE;
     if (isInterval) {
       if (s.costPaused || signal?.aborted || intervalShouldDefer() || await capturedCodexIsSleeping(state, env) ||
@@ -199,9 +201,24 @@ export async function runAgentTurn({
   }
 
   const topicGeneration = boundTopic?.generation || 0;
-  const resumeId = state.ccSessionId || undefined;
+  let resumeId = state.ccSessionId || undefined;
   const cwd = await resolveProjectCwd(state, env, baseWorkspace);
-  if (boundTopic && !await canResumeTopic(state, boundTopic, telegramTopic.threadId, cwd, env)) {
+  // A topic keeps one native session per agent; a session created for another
+  // project set or working directory is not resumed ([topics](../sessions/topic.mjs)).
+  const topicProvider = state.extAuthBypass || 'claude';
+  const topicProjectList = boundTopic ? topicProjects(boundTopic, state.activeProject ?? null) : [];
+  const topicScope = boundTopic ? topicSessionScope({ projects: topicProjectList, cwd }) : undefined;
+  let freshTopicSession = false;
+  if (boundTopic) {
+    const native = topicNativeSession(boundTopic, topicProvider);
+    if (resumeId && native?.scope && native.scope !== topicScope) {
+      resumeId = undefined;
+      state = { ...state, ccSessionId: undefined };
+    }
+    freshTopicSession = !resumeId && Boolean(boundTopic.sessionId || boundTopic.nativeSessions);
+  }
+  const topicView = boundTopic ? { ...boundTopic, providerId: topicProvider, sessionId: resumeId } : null;
+  if (boundTopic && !await canResumeTopic(state, topicView, telegramTopic.threadId, cwd, env)) {
     return { ok: false, error: 'topic_binding', text: TOPIC_RESUME_ERROR };
   }
   if (signal?.aborted) return aborted();
@@ -225,14 +242,24 @@ export async function runAgentTurn({
   const effort = isCodex ? undefined : resolveEffort(model === selectedModel ? state : { ...state, ccModel: model }, cliVersion);
   // Every agent gets an explicit model that is available to it now; a Claude alias
   // never silently turns into another agent's default ([model-select](../providers/model-select.mjs)).
+  // Pilot metadata (pinned model/endpoint) belongs to the topic's own agent only.
+  const topicPilot = boundTopic && (boundTopic.providerId || 'claude') === providerId ? legacyTopicBinding(boundTopic) : null;
   const supervised = supervisesModel(providerId);
   let modelChoice = supervised
-    ? await chooseTurnModel({ providerId, explicit: model, pinned: legacyTopicBinding(boundTopic)?.model, env }).catch(() => null)
+    ? await chooseTurnModel({ providerId, explicit: model, pinned: topicPilot?.model, env }).catch(() => null)
     : null;
   let turnModel = supervised ? (isCodex ? undefined : modelChoice?.pass) : model;
   let fallbackModel = isCodex ? modelChoice?.pass : undefined;
   const permissionMode = resolvePermMode(state, cliVersion);
   const extra = [conversationalModePrompt(state), skillInstallPrompt(skillInstall), mcpInstallPrompt(mcpInstall)];
+  if (topicProjectList.length > 1) {
+    extra.push(['## Проекты этой темы', 'Тема работает с несколькими проектами. Основной — рабочий каталог; остальные доступны по путям:',
+      ...topicProjectList.slice(1).map(name => '- ' + name + ': ' + JSON.stringify(projectPath(name, env)))].join('\n'));
+  }
+  if (freshTopicSession && telegramTopic) {
+    const tail = await readTopicTranscriptTail(telegramTopic.threadId, env).catch(() => '');
+    if (tail) extra.push('## Недавняя переписка этой темы\nСессия начата заново (другой агент, проект или каталог). Ниже конец прежней переписки этой темы: продолжай с учётом его.\n\n' + tail);
+  }
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
   if (reminderRail) extra.push(await reminderPrompt(state, reminderOwner, env, checkSavedCodex, checkSavedCursor));
   const built = await buildSystemPromptSections({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
@@ -274,7 +301,8 @@ export async function runAgentTurn({
             const current = (await loadState(env)).state;
             if (telegramTopic) {
               const row = topicRowForAddress(current, telegramTopic);
-              return Boolean(row) && (row.sessionId || undefined) === resumeId && (row.generation || 0) === topicGeneration
+              return Boolean(row) && (topicNativeSession(row, providerId)?.sessionId || undefined) === resumeId &&
+                (row.generation || 0) === topicGeneration
                 && !signal?.aborted && handle.active;
             }
             return !signal?.aborted && handle.active && !sharedSessionBelongsToTopic(current) && current.engine === state.engine &&
@@ -285,7 +313,7 @@ export async function runAgentTurn({
       });
     } : undefined;
   let usageTracking = Promise.resolve();
-  const pilotBinding = legacyTopicBinding(boundTopic);
+  const pilotBinding = topicPilot;
   const launch = sessionId => runClaudeTurn({
     prompt,
     sessionId,
@@ -383,7 +411,7 @@ export async function runAgentTurn({
   if (result.sessionId && !result.resumeRejected) {
     await updateState(s=>applySessionResult(s,{snapshot:state,reservation:firstSession,result,prompt,signal,
       ...(telegramTopic ? {topic:{...telegramTopic,generation:topicGeneration,sessionId:resumeId,
-        providerId:state.extAuthBypass || 'claude',project:state.activeProject}} : {}),
+        providerId:state.extAuthBypass || 'claude',project:state.activeProject,scope:topicScope,at:Date.now()}} : {}),
     }),env);
   }
 

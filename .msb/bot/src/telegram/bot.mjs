@@ -38,6 +38,8 @@ import { randomUUID } from 'node:crypto';
  */
 import { Bot } from 'grammy';
 import { contextUsagePercent } from '../agent/context.mjs';
+import { applyTopicAttachment, topicProjects } from '../sessions/topic.mjs';
+import { resolveProjectDirectory } from '../projects/paths.mjs';
 import { compactDecision, messageThread, privateDialogueAddress, sessionTopicName,
   sharedSessionBelongsToTopic, topicRowForAddress, withTopicSession } from '../sessions/topic.mjs';
 import { topicMiddleware } from './topic-menu.mjs';
@@ -508,6 +510,31 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     const view = await sessionsScreen(state,process.env,0,{fromMenu:false});
     await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard,
       ...(view.disablePreview?{link_preview_options:{is_disabled:true}}:{}) });
+  });
+
+  // /attach [имя | -имя]: a topic can work with several projects (primary + attached).
+  bot.command('attach', async (ctx) => {
+    const { state } = await loadState();
+    const address = privateDialogueAddress(state, ctx);
+    const options = address ? { message_thread_id: address.threadId } : {};
+    if (!address || !topicRowForAddress(state, address)) {
+      await ctx.reply('Подключать проекты можно в теме беседы.', options);
+      return;
+    }
+    const arg = String(ctx.match || '').trim();
+    if (arg) {
+      const detach = arg.startsWith('-');
+      const name = arg.replace(/^[-+]/, '').trim();
+      if (!detach) {
+        try { await resolveProjectDirectory(name); }
+        catch { await ctx.reply('Проект «' + name + '» не найден.', options); return; }
+      }
+      await updateState(current => applyTopicAttachment(current, address.threadId, name, !detach) ? current : NO_STATE_WRITE);
+    }
+    const row = topicRowForAddress((await loadState()).state, address);
+    const list = topicProjects(row);
+    await ctx.reply(['Проекты темы:', '• ' + (list[0] || 'workspace') + ' (основной)', ...list.slice(1).map(item => '• ' + item),
+      '', 'Добавить: /attach имя · убрать: /attach -имя. После изменения набора агент начнёт новую сессию с концом переписки темы.'].join('\n'), options);
   });
 
   registerProjectCommands(bot,pending);

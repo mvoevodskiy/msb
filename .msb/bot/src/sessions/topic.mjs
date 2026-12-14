@@ -113,11 +113,49 @@ export function legacyTopicBinding(row) {
   return null;
 }
 
+/**
+ * The agent a topic runs on: its own until the owner switches agents after the
+ * topic last ran, then the owner's current choice. Each agent keeps its own
+ * native session per topic ([nativeSessions](#topicNativeSession)).
+ */
+export function topicAgent(state, row) {
+  const selected = selectedSessionProvider(state);
+  const own = row?.providerId;
+  if (!own) return selected || 'claude';
+  const switchedAt = Number(state?.agentSwitchedAt) || 0;
+  const ranAt = Number(row.agentAt) || 0;
+  return selected && selected !== own && switchedAt > ranAt ? selected : own;
+}
+
+/** This topic's native session of one agent: the active pointer or a parked one. */
+export function topicNativeSession(row, providerId) {
+  if (!row || !providerId) return null;
+  if ((row.providerId || null) === providerId) {
+    return row.sessionId ? { sessionId: row.sessionId, scope: row.sessionScope ?? null } : null;
+  }
+  const parked = row.nativeSessions?.[providerId];
+  return parked && typeof parked === 'object' && parked.sessionId ? parked : null;
+}
+
+/** Projects the topic works with: primary first, then attached ones (unique). */
+export function topicProjects(row, primary = row?.project ?? null) {
+  const list = Array.isArray(row?.attachedProjects) ? row.attachedProjects : [];
+  return [...new Set([primary || null, ...list.filter(name => typeof name === 'string' && name && name !== primary)])];
+}
+
+/** Stable key of what a native session was created for: project set and working directory. */
+export function topicSessionScope({ projects = [], cwd = '' } = {}) {
+  const [primary, ...attached] = projects;
+  return JSON.stringify([primary || null, [...attached].sort(), String(cwd || '')]);
+}
+
 export function withTopicSession(state, row) {
   if (!row) return state;
+  const providerId = topicAgent(state, row);
+  const native = topicNativeSession(row, providerId);
   return {
-    ...state, ccSessionId: row.sessionId || undefined,
-    ...(row.providerId ? { extAuthBypass: row.providerId === 'claude' ? undefined : row.providerId } : {}),
+    ...state, ccSessionId: native?.sessionId || undefined,
+    ...(row.providerId || providerId ? { extAuthBypass: providerId === 'claude' ? undefined : providerId } : {}),
     ...(Object.hasOwn(row, 'project') ? { activeProject: row.project ?? undefined } : {}),
   };
 }
@@ -157,9 +195,22 @@ export function compactDecision(offered, percent) {
 export function bindTopicResult(state, topic, result) {
   const row = topicRowForAddress(state, topic);
   if (!row || (row.generation || 0) !== (topic.generation || 0) || !result?.sessionId) return false;
+  const next = result.providerId || topic.providerId || row.providerId;
+  if (next && row.providerId && next !== row.providerId) {
+    // Park the previous agent's session so switching back resumes it.
+    const parked = { ...(row.nativeSessions || {}) };
+    if (row.sessionId) parked[row.providerId] = { sessionId: row.sessionId, scope: row.sessionScope ?? null };
+    else delete parked[row.providerId];
+    row.nativeSessions = parked;
+  }
+  if (row.nativeSessions && next) {
+    delete row.nativeSessions[next];
+    if (!Object.keys(row.nativeSessions).length) delete row.nativeSessions;
+  }
   row.sessionId = result.sessionId;
-  if (result.providerId) row.providerId = result.providerId;
-  else if (topic.providerId) row.providerId = topic.providerId;
+  if (next) row.providerId = next;
+  if (topic.scope) row.sessionScope = topic.scope;
+  row.agentAt = Number.isFinite(topic.at) ? topic.at : Date.now();
   if (topic.project) row.project = topic.project;
   delete row.transcriptPending;
   return true;
@@ -220,6 +271,8 @@ export function bindTopicPending(state, threadId, name) {
     return { ok: sameTopicName(profile.topics[threadId].name, name) };
   }
   const fields = { ...pending.fields };
+  // A topic opened on a saved session keeps that session's agent until the next switch.
+  if (fields.sessionId && fields.providerId) fields.agentAt = Date.now();
   const handoff = fields.handoff || '';
   delete fields.handoff;
   if (setup) {
@@ -279,6 +332,8 @@ export function clearTopicSession(state, threadId) {
   if (!row) return false;
   const previous = row.sessionId;
   delete row.sessionId;
+  delete row.sessionScope;
+  delete row.nativeSessions;
   delete row.compactOffered;
   delete row.transcriptPending;
   row.generation = (row.generation || 0) + 1;
@@ -287,5 +342,15 @@ export function clearTopicSession(state, threadId) {
     delete state.lastCcUsage;
     state.sessionEpoch = (Number.isSafeInteger(state.sessionEpoch) ? state.sessionEpoch : 0) + 1;
   }
+  return true;
+}
+
+/** Attach (or detach) a secondary project to a topic. The project set is part of the session scope. */
+export function applyTopicAttachment(state, threadId, name, attach = true) {
+  const row = topicRow(state, threadId);
+  if (!row || !name || name === row.project) return false;
+  const list = Array.isArray(row.attachedProjects) ? row.attachedProjects.filter(item => item !== name) : [];
+  if (attach) list.push(name);
+  if (list.length) row.attachedProjects = list; else delete row.attachedProjects;
   return true;
 }

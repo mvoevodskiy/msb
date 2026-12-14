@@ -47,6 +47,15 @@ const newTaskCases = [
   { botId: 'mistrjarvis', input: 'command', ready: true, first: true },
   { botId: 'default', input: 'button', ready: false, first: true },
 ];
+function withoutAgentStamps(profile) {
+  const copy = structuredClone(profile);
+  for (const row of Object.values(copy.topics || {})) {
+    assert.ok(row.agentAt === undefined || Number.isFinite(row.agentAt));
+    delete row.agentAt;
+  }
+  return copy;
+}
+
 for (const { botId, input, ready, threadId, first } of newTaskCases) test(`private topic: /newtask naming (${botId}, ${input}, ready=${ready}, first=${Boolean(first)})`, async t => {
   const { home, workspace } = await fixture(t);
   process.env.MSB_BOT_ID = botId;
@@ -125,7 +134,8 @@ for (const { botId, input, ready, threadId, first } of newTaskCases) test(`priva
     text: 'Темы готовы. Открой нужную беседу.', reply_markup: { inline_keyboard: expectedTopics },
   }]);
   let state = (await loadState()).state;
-  assert.deepEqual(state.privateTopics, { ready: true, chatId: 42, username,
+  // agentAt marks when a topic last ran on its agent (see topicAgent); its value is a clock reading.
+  assert.deepEqual(withoutAgentStamps(state.privateTopics), { ready: true, chatId: 42, username,
     ...(first ? { primaryThreadId: 21 } : {}),
     topics: { ...existingTopics,
       ...(first ? { 21: { name: 'Начало', providerId: 'codex', project: null, sessionId: otherCodex } } : {}),

@@ -32,6 +32,7 @@ function emptyStore() {
     models: {},
     efforts: {},
     fallbacks: {},
+    switchedAt: null,
     updatedAt: null,
   };
 }
@@ -55,6 +56,7 @@ export async function loadStore(env = process.env, home = env.HOME || os.homedir
       models: data.models && typeof data.models === 'object' ? data.models : {},
       efforts: data.efforts && typeof data.efforts === 'object' ? data.efforts : {},
       fallbacks: normalizeFallbacks(data.fallbacks),
+      switchedAt: Number.isFinite(data.switchedAt) ? data.switchedAt : null,
       updatedAt: data.updatedAt ?? null,
     };
   } catch (err) {
@@ -74,6 +76,7 @@ async function writeStore(store, env, home, commit = publish => publish()) {
     models: store.models && typeof store.models === 'object' ? store.models : {},
     efforts: store.efforts && typeof store.efforts === 'object' ? store.efforts : {},
     fallbacks: normalizeFallbacks(store.fallbacks),
+    ...(Number.isFinite(store.switchedAt) ? { switchedAt: store.switchedAt } : {}),
     updatedAt: new Date().toISOString(),
   };
   const tmp = file + '.tmp.' + randomUUID();
@@ -103,7 +106,11 @@ function updateStore(env, home, change, commit) {
 
 export async function setActive(providerId, env = process.env, home = env.HOME || os.homedir()) {
   if (!isProviderId(providerId)) throw new Error(`unknown provider: ${providerId}`);
-  return updateStore(env, home, store => { store.active = providerId; });
+  return updateStore(env, home, store => {
+    // Topics follow an agent switch made after they last ran ([topics](../sessions/topic.mjs)).
+    if (store.active !== providerId) store.switchedAt = Date.now();
+    store.active = providerId;
+  });
 }
 
 export function providerDisabled(store, id) {
@@ -143,6 +150,7 @@ export async function setActiveIf(providerId, expected, env = process.env, home 
   return withStoreLock(storePath(env, home), async () => {
     const store = await loadStore(env, home);
     if (store.active !== expected) return false;
+    if (providerId !== expected) store.switchedAt = Date.now();
     store.active = providerId;
     await writeStore(store, env, home);
     return true;
