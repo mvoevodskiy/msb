@@ -77,6 +77,12 @@ else finish();`);
     sent.push({ chat, text: message });
     return originalSend(chat, message, ...options);
   };
+  // A digest with a list is a structured answer and may go out as one rich message.
+  const originalRich = f.bot.api.sendRichMessage;
+  f.bot.api.sendRichMessage = async (chat, rich, ...options) => {
+    sent.push({ chat, text: rich.html, rich: true });
+    return originalRich ? originalRich(chat, rich, ...options) : { message_id: 900 + sent.length };
+  };
   const scheduler = startScheduler({ api: f.bot.api, adminId: 42, timezone: 'Europe/Moscow', now: () => now,
     runTurn: async () => assert.fail('Compatibility interval runner must not execute saved actions'), log() {} });
   t.after(() => scheduler.stop());

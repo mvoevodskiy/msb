@@ -159,10 +159,10 @@ test('literal backticks inside Telegram HTML code do not close the outer fence',
   }
 });
 
-test('old list, mention and filename presentation matches the vendor golden forms', () => {
+test('list markers render as bullets; a line-leading em dash stays literal', () => {
   assert.equal(
     renderResponseHtml('- @alice проверь report.md\n— **Обзор** и config.yaml\n• `@raw main.py`'),
-    '[x] <code>@alice</code> проверь <code>report.md</code>\n[x] <b>Обзор</b> и <code>config.yaml</code>\n[x] <code>@raw main.py</code>',
+    '• <code>@alice</code> проверь <code>report.md</code>\n— <b>Обзор</b> и <code>config.yaml</code>\n• <code>@raw main.py</code>',
   );
   assert.equal(
     renderResponseHtml('```text\n- @literal index.js\n```\n<pre>• @other settings.json</pre>\n<code>@raw main.py</code>'),

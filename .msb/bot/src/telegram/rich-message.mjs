@@ -7,6 +7,7 @@
  * Local bytes: [loadOutboundPhoto](./send-media.mjs).
  * Checks: [rich-message](../../tests/rich-message.test.mjs).
  */
+import { convertInlineMarkdown, convertMarkdownBlocks, hasMarkdownBlocks } from './markdown-blocks.mjs';
 import { PHOTO_MARKER } from './media-markers.mjs';
 import { loadOutboundPhoto } from './send-media.mjs';
 const RICH_LIMIT = 32768;
@@ -111,7 +112,7 @@ function hasGfmTable(text) {
 
 function isRichCandidate(text) {
   const visible = walk(text, { plain: (value) => value, fence: () => ' ', tagcode: () => ' ', inline: () => ' ' });
-  return RICH_OPEN.test(visible) || hasGfmTable(visible);
+  return RICH_OPEN.test(visible) || hasGfmTable(visible) || hasMarkdownBlocks(visible);
 }
 
 function splitRow(line) {
@@ -197,6 +198,10 @@ function sanitizeTag(raw) {
     const fmt = /^[A-Za-z]{1,8}$/.test(format) ? ` format="${format}"` : '';
     return { name, close: false, raw: `<tg-time unix="${unix}"${fmt}>` };
   }
+  if (name === 'ol') {
+    const start = Number(attr(match[3], 'start'));
+    return { name, close: false, raw: Number.isInteger(start) && start > 1 && start < 1e6 ? '<ol start="' + start + '">' : '<ol>' };
+  }
   if (name === 'th' || name === 'td') {
     const span = ['colspan', 'rowspan'].map((key) => {
       const value = Number(attr(match[3], key));
@@ -217,7 +222,7 @@ function stripDangerous(text) {
 function balance(body) {
   const stack = [];
   let html = '';
-  for (const part of body.split(/(<[^>]*>)/g)) {
+  for (const part of body.split(/(<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>)/g)) {
     if (!part) continue;
     if (!part.startsWith('<')) {
       html += stack.includes('code') || stack.includes('pre') ? part : inlineNames(part);
@@ -258,7 +263,8 @@ function renderRich(input) {
     inline: (code) => hold(`<code>${escape(code)}</code>`),
   });
   body = convertGfmTables(stripDangerous(body));
-  body = body.replace(/<[^>]*>/g, (raw) => {
+  body = convertMarkdownBlocks(body, 'rich');
+  body = body.replace(/<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>/g, (raw) => {
     const tag = sanitizeTag(raw);
     return tag ? hold(tag.raw) : raw;
   });
@@ -270,6 +276,7 @@ function renderRich(input) {
       const tag = sanitizeTag(`<a href="${unescape(url).replace(/"/g, '&quot;')}">`);
       return tag ? `${tag.raw}${label}</a>` : raw;
     });
+  body = convertInlineMarkdown(body);
   body = body.replace(/\0(\d+)\0/g, (_all, index) => saved[Number(index)]);
   return balance(body);
 }
@@ -340,6 +347,6 @@ export function prepareRichHtml(value) {
 
 /** Footer stays a trailing paragraph, outside the table or list. */
 export function appendRichFooter(html, footer) {
-  const plain = String(footer || '').replace(/<[^>]*>/g, '').trim();
+  const plain = String(footer || '').replace(/<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>/g, '').trim();
   return plain ? `${html}\n<p>${escape(plain)}</p>` : html;
 }

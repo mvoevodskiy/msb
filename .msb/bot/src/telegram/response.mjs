@@ -11,6 +11,7 @@
 import { isProviderSession } from '../../shared/session-starts.mjs';
 import { parsePlanResponse, planKeyboard } from './plan.mjs';
 import { presentationSignal } from './presentation-api.mjs';
+import { convertInlineMarkdown, convertMarkdownBlocks, tableToPre } from './markdown-blocks.mjs';
 import { appendRichFooter, dropInlinePhotos, loadInlinePhotos, prepareRichHtml } from './rich-message.mjs';
 
 // Compact final delivery from the old u4/$u/editFinal contract, without its
@@ -108,7 +109,10 @@ export function renderResponseHtml(value) {
     return protectedText + text.slice(consumed);
   };
   let body = protectCode(input.replace(/\0/g, '�'));
-  body = body.replace(/<[^>]*>/g, (raw) => {
+  // Before escaping and tag protection, so '>' quotes are seen and generated tags are kept.
+  // Markdown blocks (headings, lists, quotes, rules, tables) → classic Telegram HTML.
+  body = convertMarkdownBlocks(body, 'classic', { table: tableToPre });
+  body = body.replace(/<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>/g, (raw) => {
     const tag = safeTag(raw);
     return tag ? hold(tag.raw) : raw;
   });
@@ -119,15 +123,15 @@ export function renderResponseHtml(value) {
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (raw, label, url) => {
       const tag = safeTag(`<a href="${unescape(url).replace(/"/g, '&quot;')}">`);
       return tag ? `${tag.raw}${label}</a>` : raw;
-    })
-    .replace(/^(\s*)[-—•]\s/gm, '$1[x] ');
+    });
+  body = convertInlineMarkdown(body);
   body = body.replace(/\0(\d+)\0/g, (_all, index) => saved[Number(index)]);
 
   // Balance accepted markup before splitting. Bound wrapper size/depth so a long
   // link or pathological nesting cannot prevent the chunker from making progress.
   const stack = [];
   let html = '';
-  for (const part of body.split(/(<[^>]*>)/g)) {
+  for (const part of body.split(/(<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>)/g)) {
     if (!part) continue;
     if (!part.startsWith('<')) {
       html += stack.includes('code') || stack.includes('pre') ? part : inlineNames(part);
@@ -162,7 +166,7 @@ export function formatTurnFooter({ elapsedMs, costUsd, context } = {}) {
 }
 
 /** Encoded HTML -> visible UTF16 units for Telegram's after-entities text budget. */
-export const visibleHtmlLength = html => unescape(String(html).replace(/<[^>]*>/g, '')).length;
+export const visibleHtmlLength = html => unescape(String(html).replace(/<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>/g, '')).length;
 
 /** Balanced pure splitter shared by final responses and readonly [views](./view-delivery.mjs). */
 export function splitHtml(html, limit, {keepInlineCode = false} = {}) {
@@ -176,7 +180,7 @@ export function splitHtml(html, limit, {keepInlineCode = false} = {}) {
     chunk = stack.map((tag) => tag.raw).join('');
     content = false;
   };
-  const parts = html.split(/(<[^>]*>)/g);
+  const parts = html.split(/(<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>)/g);
   for (const [index, part] of parts.entries()) {
     if (!part) continue;
     const tag = part.startsWith('<') ? safeTag(part) : null;
@@ -228,7 +232,7 @@ async function send(ctx, html, keyboard) {
   try { return await ctx.reply(html, { ...options(ctx), ...markup }); }
   catch (err) {
     if (!/parse|unsupported.*tag|entit/i.test(String(err?.description || err?.message || err))) throw err;
-    return ctx.reply(unescape(html.replace(/<[^>]*>/g, '')), { ...options(ctx, false), ...markup });
+    return ctx.reply(unescape(html.replace(/<\/?[a-zA-Z][\w-]*(?:\s[^<>\n]*)?\/?>/g, '')), { ...options(ctx, false), ...markup });
   }
 }
 
