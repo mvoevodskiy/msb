@@ -38,7 +38,7 @@ test('roster lists the other bots from the bots directory with their areas', asy
   assert.match(text, /main.*разработка и сайты/);
   assert.match(text, /smm.*соцсети/);
   assert.doesNotMatch(text, /- personal/, 'not itself');
-  assert.match(text, /\[ЗАДАЧА ДЛЯ: id-бота\]/);
+  assert.match(text, /\[ЗАДАЧА ДЛЯ: id-бота; проект: имя-проекта\]/);
   assert.doesNotMatch(text, PROVIDER_WORDS);
 });
 

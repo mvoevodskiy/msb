@@ -15,7 +15,7 @@ import { listTeamBots } from './team.mjs';
 
 export const MAX_DEPTH = 2;
 export const APPROVAL_MODES = Object.freeze(['ask', 'auto']);
-const MARKER = /\[ЗАДАЧА ДЛЯ:\s*([A-Za-z0-9_-]{1,32})\s*\]\s*([\s\S]*?)\s*\[\/ЗАДАЧА\]/g;
+const MARKER = /\[ЗАДАЧА ДЛЯ:\s*([A-Za-z0-9_-]{1,32})\s*(?:[;,]\s*проект:\s*([^\]\n]{1,64}?))?\s*\]\s*([\s\S]*?)\s*\[\/ЗАДАЧА\]/g;
 
 export function delegationDir(env = process.env) {
   return path.join(msbRoot(env), 'delegations');
@@ -82,8 +82,8 @@ export function approvalFor(settings, bot) {
 /** Split a reply into text for the owner and delegated tasks. */
 export function parseDelegationMarkers(text) {
   const tasks = [];
-  const clean = String(text || '').replace(MARKER, (_, to, body) => {
-    if (body.trim()) tasks.push({ to, task: body.trim() });
+  const clean = String(text || '').replace(MARKER, (_, to, project, body) => {
+    if (body.trim()) tasks.push({ to, task: body.trim(), ...(project?.trim() ? { project: project.trim() } : {}) });
     return '';
   }).replace(/\n{3,}/g, '\n\n').trim();
   return { text: clean, tasks };
@@ -93,7 +93,7 @@ export function parseDelegationMarkers(text) {
  * Create one delegation with loop guards. parent: the delegation the current turn
  * executes (null for an owner turn). Returns { ok, record } or { ok: false, reason }.
  */
-export async function createDelegation({ from = null, to, task, origin = null, parent = null, team } = {}, env = process.env) {
+export async function createDelegation({ from = null, to, task, project = null, origin = null, parent = null, team } = {}, env = process.env) {
   const sender = from || currentBotId(env);
   const bots = team || await listTeamBots(env);
   if (!bots.some(bot => bot.id === to)) return { ok: false, reason: 'unknown-bot' };
@@ -104,7 +104,8 @@ export async function createDelegation({ from = null, to, task, origin = null, p
   if (depth > MAX_DEPTH) return { ok: false, reason: 'depth' };
   const now = Date.now();
   const record = { id: randomUUID(), from: sender, to, task: String(task).slice(0, 20000), chain, depth,
-    rootId: parent?.rootId || null, parentId: parent?.id || null, origin, status: 'pending', createdAt: now, updatedAt: now };
+    rootId: parent?.rootId || null, parentId: parent?.id || null, origin, status: 'pending', createdAt: now, updatedAt: now,
+    ...(project ? { project: String(project).slice(0, 64) } : {}) };
   if (!record.rootId) record.rootId = record.id;
   await writeJson(recordFile(record.id, env), record);
   return { ok: true, record };
@@ -119,11 +120,18 @@ export async function processDelegationMarkers(text, { origin, parent = null, en
   const created = [];
   const lines = [];
   for (const item of tasks) {
-    const out = await createDelegation({ to: item.to, task: item.task, origin, parent }, env).catch(() => ({ ok: false, reason: 'error' }));
+    const out = await createDelegation({ to: item.to, task: item.task, project: item.project, origin, parent }, env).catch(() => ({ ok: false, reason: 'error' }));
     if (out.ok) { created.push(out.record); lines.push('📨 Задача передана боту ' + item.to + '. Результат придёт сюда.'); }
     else lines.push('⚠️ Не передал задачу боту ' + item.to + ': ' + (REASONS[out.reason] || 'ошибка записи') + '.');
   }
   return { text: [clean, ...lines].filter(Boolean).join('\n\n'), created };
+}
+
+/** Topic name for a delegated task: its first meaningful line. */
+export function delegationTopicName(record) {
+  const line = String(record.task || '').split('\n').map(s => s.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) || 'Задача';
+  const name = 'От ' + record.from + ': ' + line;
+  return name.length > 80 ? name.slice(0, 79) + '…' : name;
 }
 
 export function delegationPrompt(record) {
@@ -171,8 +179,10 @@ export async function pollDelegations({ send, runTurn, env = process.env, now = 
     let out;
     try { out = await runTurn(delegationPrompt(claimed), claimed); } catch (error) { out = { ok: false, text: String(error?.message || error) }; }
     const nested = await processDelegationMarkers(out?.text || '', { origin: claimed.origin, parent: claimed, env });
-    await updateDelegation(row.id, r => ({ ...r, status: out?.ok ? 'done' : 'failed', result: nested.text.slice(0, 12000), finishedAt: Date.now() }), env);
-    await send?.({ text: (out?.ok ? '✅ Выполнил задачу от бота ' : '⚠️ Не выполнил задачу от бота ') + claimed.from + '.\n\n' + escape(nested.text.slice(0, 3500)) });
+    await updateDelegation(row.id, r => ({ ...r, status: out?.ok ? 'done' : 'failed', result: nested.text.slice(0, 12000), finishedAt: Date.now(),
+      ...(out?.topic ? { receiverTopic: out.topic } : {}) }), env);
+    await send?.({ text: (out?.ok ? '✅ Выполнил задачу от бота ' : '⚠️ Не выполнил задачу от бота ') + claimed.from + '.' +
+      (out?.note ? '\n' + out.note : '') + '\n\n' + escape(nested.text.slice(0, 3500)), ...(out?.topic ? { origin: out.topic } : {}) });
   }
   for (const row of await listDelegations(env, r => r.from === me && ['done', 'failed', 'rejected'].includes(r.status) && !r.deliveredAt)) {
     const head = row.status === 'done' ? '✅ Бот ' + row.to + ' выполнил задачу.' : row.status === 'rejected'
