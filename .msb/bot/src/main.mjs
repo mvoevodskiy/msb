@@ -21,6 +21,8 @@ import { startDigestScheduler } from './digest/scheduler.mjs';
 import { runBackup } from './backup/run.mjs';
 import { createBot, runPolling } from './telegram/bot.mjs';
 import { ensureRoleFile } from './bots/team.mjs';
+import { runMigrations } from './migrations/runner.mjs';
+import { MIGRATIONS } from './migrations/list.mjs';
 import { startDelegationPoller } from './bots/delegation-poller.mjs';
 import { ensureDir, botRoot, sessionDir, autonomyDir } from './paths.mjs';
 import { restoreProjectState } from './projects/restore.mjs';
@@ -39,6 +41,20 @@ export async function main() {
 
   const heartbeat = startHeartbeat();
   const bot = createBot(cfg);
+  // Versioned data migrations after any code update ([runner](./migrations/runner.mjs)); never blocks the start.
+  try {
+    const migrated = await runMigrations({ migrations: MIGRATIONS, dryRun: process.env.MSB_MIGRATIONS_DRY_RUN === '1' });
+    if (migrated.applied.length || migrated.failed.length) {
+      console.error('[msb/migrations] applied=' + migrated.applied.join(',') + ' failed=' + migrated.failed.map(f => f.id).join(',') +
+        (migrated.locked ? ' (locked)' : ''));
+    }
+    if (cfg.adminId && migrated.notices.length && process.env.MSB_MIGRATIONS_DRY_RUN !== '1') {
+      await bot.api.sendMessage(cfg.adminId, ['<b>Обновление бота</b>', ...migrated.notices].join('\n\n'), { parse_mode: 'HTML' })
+        .catch(error => console.error('[msb/migrations] notice:', error?.message || error));
+    }
+  } catch (error) {
+    console.error('[msb/migrations] runner:', error?.message || error);
+  }
   await ensureRoleFile().catch(() => {});
   const delegations = startDelegationPoller({ api: bot.api, adminId: cfg.adminId });
   const scheduler = startScheduler({

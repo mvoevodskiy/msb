@@ -242,3 +242,26 @@ export async function recordLastTurnModel(providerId, model, { env = process.env
 export async function readLastTurnModel({ env = process.env, home = env.HOME || os.homedir() } = {}) {
   return (await readStore(env, home)).last || null;
 }
+
+/**
+ * The listed model closest to a wanted one: same family word (for a Claude alias such as
+ * "opus" the newest listed Opus), newest version, not a "-fast" variant, then the wanted
+ * effort as a listed variant. Null when the list has nothing of that family.
+ */
+export function equivalentModel(available, wanted, effort) {
+  if (!Array.isArray(available) || !wanted) return null;
+  const family = /opus|sonnet|haiku|fable/i.exec(String(wanted))?.[0]?.toLowerCase() || modelBase(wanted).toLowerCase();
+  const bases = [...new Set(available.filter(id => id.toLowerCase().includes(family) && !/-fast$/.test(id)).map(modelBase))];
+  if (!bases.length) return null;
+  const version = id => (id.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+  bases.sort((a, b) => {
+    const x = version(a), y = version(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+    return a.length - b.length;
+  });
+  const base = bases[0];
+  for (const e of [effort, 'high'].filter(Boolean)) {
+    for (const candidate of [base + '-' + e, base + '-thinking-' + e]) if (available.includes(candidate)) return candidate;
+  }
+  return available.includes(base) ? base : available.find(id => modelBase(id) === base) || null;
+}

@@ -12,12 +12,10 @@ import {applyProjectSelection} from './selection.mjs';
 
 export async function prepareProjectSupport(env=process.env) {
   const {root,workspace}=projectLocations(env);
+  // The workspace CLAUDE.md is part of every turn's context; a projects/CLAUDE.md link
+  // would deliver it twice to agents that read parent folders ([migration 0008](../migrations/list.mjs)).
+  void workspace;
   await fs.mkdir(root,{recursive:true});
-  const link=path.join(root,'CLAUDE.md');
-  try { await fs.lstat(link);return; }
-  catch(error) { if(error?.code!=='ENOENT')throw error; }
-  try { await fs.symlink(path.join(workspace,'CLAUDE.md'),link); }
-  catch(error) { if(error?.code!=='EEXIST')throw error; }
 }
 export async function restoreProjectState(env=process.env,{log=console.error}={}) {
   try { await prepareProjectSupport(env); }

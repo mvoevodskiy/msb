@@ -13,7 +13,7 @@ const root=f=>path.join(path.dirname(f.workspace),'projects');
 test('project boot: no selected project creates support but leaves the profile byte-exact',async t=>{
  const f=await fixture(t,undefined,{overlay:false}),env=envFor(f),before=await fs.readFile(statePath(env),'utf8');
  assert.deepEqual(await restoreProjectState(env),{restored:false,cleared:false});
- assert.equal(await fs.readlink(path.join(root(f),'CLAUDE.md')),path.join(f.workspace,'CLAUDE.md'));
+ await assert.rejects(fs.lstat(path.join(root(f),'CLAUDE.md')),{code:'ENOENT'},'no duplicate CLAUDE.md link');
  assert.equal(await fs.readFile(statePath(env),'utf8'),before);
 });
 test('project boot: a valid saved project keeps its session/model/auth and stored bytes',async t=>{
