@@ -38,6 +38,10 @@ import {mcpInstallPrompt} from '../mcp/install-protocol.mjs';
 import {nativeMcpScope} from '../../shared/mcp-native-scope.mjs';
 import { supportsSteer } from './steer-support.mjs';
 import { loadStore } from '../providers/store.mjs';
+import { chooseTurnModel, isModelUnavailableError, markModelUnavailable, recordLastTurnModel, supervisesModel } from '../providers/model-select.mjs';
+
+/** Retries on another model after a "model unavailable" error, per turn. */
+export const MODEL_RETRIES = 2;
 
 export function supportsCodexAttachments(state, env = process.env) {
   // The existing provider switch and shim allow an explicitly selected Codex
@@ -218,6 +222,14 @@ export async function runAgentTurn({
     ? claudeAutoTurnModel(selectedModel, state.ccModel || state.model, env)
     : selectedModel;
   const effort = isCodex ? undefined : resolveEffort(model === selectedModel ? state : { ...state, ccModel: model }, cliVersion);
+  // Every agent gets an explicit model that is available to it now; a Claude alias
+  // never silently turns into another agent's default ([model-select](../providers/model-select.mjs)).
+  const supervised = supervisesModel(providerId);
+  let modelChoice = supervised
+    ? await chooseTurnModel({ providerId, explicit: model, pinned: legacyTopicBinding(boundTopic)?.model, env }).catch(() => null)
+    : null;
+  let turnModel = supervised ? (isCodex ? undefined : modelChoice?.pass) : model;
+  let fallbackModel = isCodex ? modelChoice?.pass : undefined;
   const permissionMode = resolvePermMode(state, cliVersion);
   const extra = [conversationalModePrompt(state), skillInstallPrompt(skillInstall), mcpInstallPrompt(mcpInstall)];
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
@@ -284,7 +296,8 @@ export async function runAgentTurn({
     topicEndpoint: pilotBinding?.endpoint,
     codexProfile,
     mcp,
-    model,
+    model: turnModel,
+    fallbackModel,
     effort,
     permissionMode,
     systemPrompt,
@@ -333,6 +346,26 @@ export async function runAgentTurn({
     }
   }
 
+  const triedModels = [];
+  for (let attempt = 0; attempt < MODEL_RETRIES && modelChoice?.model && !modelChoice.pinned && result.isError &&
+      !result.aborted && !signal?.aborted && isModelUnavailableError([result.text, result.stderr].filter(Boolean).join('\n')); attempt++) {
+    triedModels.push(modelChoice.model);
+    await markModelUnavailable(providerId, modelChoice.model, String(result.text || result.stderr || '').slice(0, 200), { env })
+      .catch(() => {});
+    const next = await chooseTurnModel({ providerId, explicit: model, env, exclude: triedModels }).catch(() => null);
+    if (!next?.model || triedModels.includes(next.model)) break;
+    modelChoice = next;
+    if (isCodex) fallbackModel = next.model; else turnModel = next.model;
+    console.error('[msb/agent-cc] model unavailable → retry on ' + next.model);
+    result = await launch(resumeId);
+    await usageTracking;
+  }
+  const modelNoticeText = modelChoice?.notice || '';
+  if (!result.isError && !result.aborted && !signal?.aborted) {
+    await recordLastTurnModel(providerId, modelChoice?.model || result.model || (supervised ? null : model), { env })
+      .catch(() => {});
+  }
+
   const codexPartial = providerId === 'codex' && result.providerId === 'codex' &&
     result.isError && result.subtype === 'error_partial' && Boolean(result.text);
   const claudeFailure = providerId === 'claude' && result.isError;
@@ -378,7 +411,9 @@ export async function runAgentTurn({
   // only when the CLI returned actual assistant text.
   const canInstallMcp=result.text && (!result.isError || claudePartial);
   const display = result.errorDisplay;
-  return { ok: !result.isError, text: display ? display.before + text + display.after : text, result, cwd, skillInstall,
+  const shown = display ? display.before + text + display.after : text;
+  return { ok: !result.isError, text: modelNoticeText ? modelNoticeText + '\n\n' + shown : shown, result, cwd, skillInstall,
+    ...(modelChoice?.model ? { turnModel: modelChoice.model } : {}),
     ...(bootstrapComplete ? { bootstrapComplete: true } : {}),
     ...(display ? { modelText: text } : {}),
     ...(partialReply ? { partialReply } : {}),

@@ -296,6 +296,11 @@ export async function buildModelMenu(env = process.env, home) {
     const mark = m.id === current ? ' ✓' : '';
     rows.push([btn(`${m.label}${mark}`, `ext:model:set:${m.id}`)]);
   }
+  const fallbacks = store.fallbacks?.[providerId] || [];
+  lines.push('', fallbacks.length
+    ? 'Запасные, если модель недоступна: <b>' + esc(fallbacks.join(' → ')) + '</b>.'
+    : 'Запасные модели не заданы: при недоступности выберу доступную из списка агента.');
+  rows.push([btn('↪️ Запасные модели', 'ext:model:fb')]);
   if (providerId === 'openai') {
     rows.push([btn('✏️ Своя модель', 'ext:model:custom:openai')]);
   } else if (!models.length) {
@@ -310,6 +315,43 @@ export async function buildModelMenu(env = process.env, home) {
     current,
     models,
   };
+}
+
+/** «↪️ Запасные модели»: порядок замены, если выбранная модель сейчас недоступна. */
+export async function buildFallbackMenu(env = process.env, home) {
+  const store = await loadStore(env, home);
+  const providerId = store.active || 'claude';
+  const p = getProvider(providerId);
+  if (!p || p.id === 'claude') return null;
+  const { profileDir } = await currentPreferences(providerId, store, env, home);
+  const models = await listModelsForProvider(providerId, env, home, profileDir);
+  const order = store.fallbacks?.[providerId] || [];
+  const lines = [
+    '<b>↪️ Запасные модели</b> · ' + esc(providerTitle(providerId)),
+    '',
+    'Если выбранная модель сейчас недоступна (лимит, тариф, сбой), ход пойдёт на первую доступную из этого списка, и я напишу об этом одной строкой.',
+    '',
+    order.length ? 'Порядок: <b>' + esc(order.join(' → ')) + '</b>' : 'Порядок пуст.',
+    '',
+    'Нажми модель, чтобы добавить её в конец списка или убрать.',
+  ];
+  const rows = [];
+  models.forEach((m, i) => {
+    const pos = order.indexOf(m.id);
+    if (('ext:model:fb:t:' + i).length > 64) return;
+    rows.push([btn((pos >= 0 ? (pos + 1) + '. ' : '') + m.label, 'ext:model:fb:t:' + i)]);
+  });
+  if (order.length) rows.push([btn('🧹 Очистить', 'ext:model:fb:clear')]);
+  rows.push([btn('« Назад', 'settings:model')]);
+  return { text: lines.join('\n'), keyboard: keyboard(rows), providerId, models, order };
+}
+
+/** Add a model to the end of the order, or remove it. */
+export function toggleFallback(order, id) {
+  const list = Array.isArray(order) ? [...order] : [];
+  const at = list.indexOf(id);
+  if (at >= 0) list.splice(at, 1); else list.push(id);
+  return list;
 }
 
 export function modelSwitchedText(providerId, modelId) {

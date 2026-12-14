@@ -83,7 +83,8 @@ export async function runGrokTurn({ prompt, parsed, cwd, env, onSteerReady, sign
   const preferred = await getSelectedModel('grok', env);
   const fromParsed =
     parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
-  const model = preferred || fromParsed || null;
+  // The core resolves an available model per turn and passes it explicitly.
+  const model = fromParsed || preferred || null;
   const decoded = parsed.resume ? decodeExtSession(parsed.resume) : null;
   const resumeId =
     decoded?.providerId === 'grok' && isGrokSessionId(decoded.nativeId)

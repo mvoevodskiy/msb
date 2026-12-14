@@ -37,7 +37,8 @@ export async function runQwenTurn({ prompt, parsed, cwd, env }) {
   const preferred = await getSelectedModel('qwen', env);
   const fromParsed =
     parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
-  const model = preferred || fromParsed || null;
+  // The core resolves the model per turn and passes it explicitly.
+  const model = fromParsed || preferred || null;
 
   const childEnv = {
     ...envPath,

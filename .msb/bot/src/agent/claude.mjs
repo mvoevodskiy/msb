@@ -63,6 +63,7 @@ function isolatedEnvironment(source) {
  * @property {string} [providerId]
  * @property {boolean} [pinnedTopicResume] A retry must stay in this native topic session.
  * @property {string} [topicModel] Model retained from a legacy topic binding.
+ * @property {string} [fallbackModel] Model an agent with its own preference must use this turn (the preferred one is unavailable).
  * @property {string} [topicEndpoint] Endpoint fingerprint retained from a legacy binding.
  * @property {{ HOME: string, CODEX_HOME?: string }} [codexProfile] The profile used by [context](./context.mjs).
  * @property {boolean} [codexBootstrap] Keep the Codex ID outside the ordinary provider store.
@@ -226,6 +227,7 @@ export async function runClaudeTurn(opts) {
           MSB_TURN_PROVIDER: opts.providerId || undefined,
           MSB_PINNED_TOPIC_RESUME: opts.pinnedTopicResume ? '1' : undefined,
           MSB_TOPIC_MODEL: opts.topicModel || undefined,
+          MSB_FALLBACK_MODEL: opts.fallbackModel || undefined,
           MSB_TOPIC_ENDPOINT: opts.topicEndpoint || undefined,
           MSB_CODEX_STEER_FD: steerViaFd ? '3' : undefined,
           MSB_CODEX_BOOTSTRAP: opts.codexBootstrap ? '1' : undefined,

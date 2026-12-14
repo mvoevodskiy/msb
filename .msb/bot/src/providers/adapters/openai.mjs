@@ -1,3 +1,4 @@
+import { isClaudeModelAlias } from '../codex-native.mjs';
 /**
  * Ход через произвольный OpenAI-compatible Chat Completions API.
  * Навигация: [openai-compat](../openai-compat.mjs) → [shim](../shim/run-turn.mjs).
@@ -91,8 +92,9 @@ export async function runOpenaiTurn({
     return { ok: false, text: 'Адрес подключения для этой темы изменился. Проверь настройки провайдера.' };
   }
   const preferred = env.MSB_TOPIC_MODEL?.trim() || await getSelectedModel('openai', env, home);
-  const fromParsed = parsed?.model && String(parsed.model).trim() ? String(parsed.model).trim() : '';
-  const model = preferred || fromParsed || cfg.model;
+  const fromParsed = parsed?.model && String(parsed.model).trim() && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
+  // A pinned topic model wins; otherwise the model passed explicitly by the core.
+  const model = env.MSB_TOPIC_MODEL?.trim() || fromParsed || preferred || cfg.model;
   if (!model) {
     return { ok: false, text: 'Не задано имя модели. Укажи его в «🔌 Подключение» или «🧠 Модель».' };
   }

@@ -8,6 +8,8 @@ import { connectionNavigation } from '../../../shared/connection-navigation.mjs'
 import { isProviderId, getProvider } from '../providers.mjs';
 import { setActive, loadStore, providerDisabled, setProviderEnabled } from '../store.mjs';
 import { providerConfigured } from '../env.mjs';
+import { buildFallbackMenu, toggleFallback } from '../menu.mjs';
+import { setModelFallbacks } from '../store.mjs';
 import { buildConnMenu, buildModelMenu, buildAgentMenu, buildEffortMenu, buildPermModeMenu, authPrompt, openaiCompatPrompt, switchedText, modelSwitchedText } from '../menu.mjs';
 import { setPendingAuth } from '../auth.mjs';
 import { openaiCompatConfigured } from '../openai-compat.mjs';
@@ -389,6 +391,23 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
         '🌐 <b>Своя модель</b>\n\nПришли имя модели одним сообщением — как его ждёт endpoint.\n\nОтмена: « Назад.',
         { inline_keyboard: [[{ text: '« Назад', callback_data: 'settings:model' }]] },
       );
+      return true;
+    }
+
+    if (data === 'ext:model:fb' || data.startsWith('ext:model:fb:')) {
+      let menu = await buildFallbackMenu();
+      if (!menu) return false;
+      if (data === 'ext:model:fb:clear') {
+        await setModelFallbacks(menu.providerId, []);
+        menu = await buildFallbackMenu();
+      } else if (data.startsWith('ext:model:fb:t:')) {
+        const picked = menu.models[Number(data.slice('ext:model:fb:t:'.length))];
+        if (picked) {
+          await setModelFallbacks(menu.providerId, toggleFallback(menu.order, picked.id));
+          menu = await buildFallbackMenu();
+        }
+      }
+      await editOrReply(bot, chatId, messageId, menu.text, menu.keyboard);
       return true;
     }
 

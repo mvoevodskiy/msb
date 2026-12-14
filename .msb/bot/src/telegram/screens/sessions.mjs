@@ -1,4 +1,5 @@
 import {projectPath} from '../../projects/paths.mjs';
+import { readLastTurnModel } from '../../providers/model-select.mjs';
 import {cliSessionEntries} from '../../sessions/scope.mjs';
 import {sessionListScreen} from './session-list.mjs';
 /**
@@ -32,6 +33,7 @@ ${BLANK}`,
 export async function statusScreen(state, cfg, env = process.env) {
   const agent = await agentDisplay(state, env);
   const context = formatContextUsage(await readStatusSessionContext(state, env));
+  const last = await readLastTurnModel({ env }).catch(() => null);
   return {
     text: [
       '<b>Статус</b>',
@@ -39,6 +41,7 @@ export async function statusScreen(state, cfg, env = process.env) {
       `Движок: ${escapeHtml(agent.engine)}`,
       `Модель: <code>${escapeHtml(agent.model)}</code>`,
       ...(agent.effort ? [`Глубина: <code>${escapeHtml(agent.effort)}</code>`] : []),
+      ...(last?.model ? [`Последний ход: <code>${escapeHtml(last.providerId + ' · ' + last.model)}</code>`] : []),
       context || 'Контекст: нет данных текущей сессии.',
       `Workspace: <code>${escapeHtml(state.activeProject ? projectPath(state.activeProject,env) : cfg.workspace)}</code>`,
       `Сессия: <code>${escapeHtml((state.ccSessionId || '—').slice(0, 24))}</code>`,

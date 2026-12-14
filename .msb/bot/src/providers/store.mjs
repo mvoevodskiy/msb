@@ -31,6 +31,7 @@ function emptyStore() {
     sessions: {},
     models: {},
     efforts: {},
+    fallbacks: {},
     updatedAt: null,
   };
 }
@@ -53,6 +54,7 @@ export async function loadStore(env = process.env, home = env.HOME || os.homedir
       sessions: data.sessions && typeof data.sessions === 'object' ? data.sessions : {},
       models: data.models && typeof data.models === 'object' ? data.models : {},
       efforts: data.efforts && typeof data.efforts === 'object' ? data.efforts : {},
+      fallbacks: normalizeFallbacks(data.fallbacks),
       updatedAt: data.updatedAt ?? null,
     };
   } catch (err) {
@@ -71,6 +73,7 @@ async function writeStore(store, env, home, commit = publish => publish()) {
     sessions: store.sessions && typeof store.sessions === 'object' ? store.sessions : {},
     models: store.models && typeof store.models === 'object' ? store.models : {},
     efforts: store.efforts && typeof store.efforts === 'object' ? store.efforts : {},
+    fallbacks: normalizeFallbacks(store.fallbacks),
     updatedAt: new Date().toISOString(),
   };
   const tmp = file + '.tmp.' + randomUUID();
@@ -167,6 +170,32 @@ export async function setSelectedModel(providerId, modelId, env = process.env, h
     if (!modelId) delete store.models[providerId];
     else store.models[providerId] = String(modelId).trim();
   }, commit);
+}
+
+/** Fallback order per agent: model ids tried in turn when the chosen one is unavailable. */
+export function normalizeFallbacks(value) {
+  const out = {};
+  if (!value || typeof value !== 'object') return out;
+  for (const [id, list] of Object.entries(value)) {
+    if (!isProviderId(id) || !Array.isArray(list)) continue;
+    const ids = [...new Set(list.map(m => String(m || '').trim()).filter(m => m && m.length < 96))].slice(0, 8);
+    if (ids.length) out[id] = ids;
+  }
+  return out;
+}
+
+export async function getModelFallbacks(providerId, env = process.env, home = env.HOME || os.homedir()) {
+  return (await loadStore(env, home)).fallbacks?.[providerId] || [];
+}
+
+export async function setModelFallbacks(providerId, list, env = process.env, home = env.HOME || os.homedir()) {
+  if (!isProviderId(providerId)) throw new Error('unknown provider: ' + providerId);
+  return updateStore(env, home, store => {
+    const next = { ...(store.fallbacks || {}) };
+    if (Array.isArray(list) && list.length) next[providerId] = list;
+    else delete next[providerId];
+    store.fallbacks = next;
+  });
 }
 
 export async function getSelectedEffort(providerId, env = process.env, home = env.HOME || os.homedir()) {

@@ -75,7 +75,8 @@ export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, si
   const preferred = env.MSB_TOPIC_MODEL?.trim() || await getSelectedModel('cursor', env);
   const fromParsed =
     parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
-  const model = preferred || fromParsed || null;
+  // The core resolves an available model per turn and passes it explicitly; a pinned topic model wins.
+  const model = env.MSB_TOPIC_MODEL?.trim() || fromParsed || preferred || null;
   const decoded = parsed.resume ? decodeExtSession(parsed.resume) : null;
   const resumeId =
     decoded?.providerId === 'cursor' && isCursorSessionId(decoded.nativeId)

@@ -333,7 +333,8 @@ export async function runCodexTurn({ prompt, parsed, cwd, env = process.env, hom
   if (introSummary) forceHttp = false;
 
   const nativeConfig = await readCodexNativeConfig(home, auth.profileDir);
-  const preferred = await getSelectedModel('codex', env, home);
+  // The core sends a fallback only when the preferred model is unavailable now.
+  const preferred = env.MSB_FALLBACK_MODEL?.trim() || await getSelectedModel('codex', env, home);
   const preferredEffort = await getSelectedEffort('codex', env, home);
   const model = resolveCodexModel(parsed?.model, nativeConfig, preferred);
   const effort = preferredEffort || resolveCodexEffort(nativeConfig);
