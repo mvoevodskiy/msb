@@ -7,12 +7,13 @@
  * A pinned topic must resolve its own ID before session/prompt.
  * RPC framing → [acp-rpc](./acp-rpc.mjs).
  */
+import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { isCursorSessionId } from './cursor.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runCursorAcpTurn({
-  bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, requireSameSession = false, timeoutMs = 1_800_000,
+  bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, requireSameSession = false, timeoutMs = turnTimeoutMs(),
 }) {
   const parsedOut = {
     text: '', sessionId: requireSameSession ? null : resumeId || null,

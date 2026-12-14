@@ -40,6 +40,8 @@ import { Bot } from 'grammy';
 import { contextUsagePercent } from '../agent/context.mjs';
 import { applyTopicAttachment, topicProjects } from '../sessions/topic.mjs';
 import { decideDelegation, processDelegationMarkers } from '../bots/delegation.mjs';
+import { autoContinueSettings, continueAfterTurn, gitSnapshot } from '../agent/post-turn.mjs';
+import { projectPath } from '../projects/paths.mjs';
 import { resolveProjectDirectory } from '../projects/paths.mjs';
 import { compactDecision, messageThread, privateDialogueAddress, sessionTopicName,
   sharedSessionBelongsToTopic, topicRowForAddress, withTopicSession } from '../sessions/topic.mjs';
@@ -511,6 +513,31 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     const view = await sessionsScreen(state,process.env,0,{fromMenu:false});
     await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard,
       ...(view.disablePreview?{link_preview_options:{is_disabled:true}}:{}) });
+  });
+
+  // /verify [команда | off]: per-project check after each turn (auto-continue on failure).
+  bot.command('verify', async (ctx) => {
+    const { state } = await loadState();
+    const address = privateDialogueAddress(state, ctx);
+    const options = address ? { message_thread_id: address.threadId } : {};
+    const row = address ? topicRowForAddress(state, address) : null;
+    const project = row ? row.project ?? undefined : state.activeProject;
+    if (!project) { await ctx.reply('Сначала выбери проект: проверка задаётся для проекта.', options); return; }
+    const arg = String(ctx.match || '').trim();
+    if (arg) {
+      await updateState(current => {
+        const all = { ...(current.projectSettings || {}) };
+        const own = { ...(all[project] || {}) };
+        if (/^(off|выкл|нет)$/i.test(arg)) delete own.verify; else own.verify = arg.slice(0, 500);
+        if (Object.keys(own).length) all[project] = own; else delete all[project];
+        current.projectSettings = all;
+        return current;
+      });
+    }
+    const now = autoContinueSettings((await loadState()).state, project);
+    await ctx.reply(['Проект ' + project + ': проверка после хода — ' + (now.verify || 'не задана') + '.',
+      'Автопродолжение при провале или обрыве: до ' + now.max + ' раз, с остановкой при отсутствии прогресса.',
+      'Задать: /verify команда · выключить: /verify off.'].join('\n'), options);
   });
 
   // /attach [имя | -имя]: a topic can work with several projects (primary + attached).
@@ -1015,6 +1042,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (introPending) { turn.pendingId = introPending.id; introOwned.add(introPending.id); }
       if (!paused) providerStarted = true;
       turn.history = history;
+      // Post-turn checks and bounded auto-continue ([post-turn](../agent/post-turn.mjs)): owner messages only.
+      const checkProject = row ? row.project ?? undefined : state.activeProject;
+      const checkCwd = checkProject ? projectPath(checkProject) : null;
+      const checks = !paused && !entry.scheduled && !entry.isAutoTurn && !introPending && !bootstrapScope
+        ? autoContinueSettings(state, checkProject) : null;
+      const gitBefore = checks && checkCwd ? await gitSnapshot(checkCwd).catch(() => null) : null;
       let out = paused ? { ok: false, text: SPEND_PAUSED } : await runTurn({ prompt: turnPrompt, signal,
         ...(telegramTopic ? { telegramTopic } : {}),
         ...(!entry.isAutoTurn && !entry.scheduled ? { onSteerReady: handle => {
@@ -1033,6 +1066,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         if (ev.kind === 'provider') history?.provider(ev.providerId);
         progress.onStatus(ev);
       } });
+      if (checks && !signal.aborted) {
+        out = await continueAfterTurn({ out, cwd: checkCwd, settings: checks, before: gitBefore, signal,
+          rerun: prompt => runTurn({ prompt, signal, ...(telegramTopic ? { telegramTopic } : {}),
+            onStatus: ev => progress.onStatus(ev) }) }).catch(() => out);
+      }
       if (out.error === 'intro_pending_changed' && turn.pendingId) {
         await introJournal.cancelId(turn.pendingId);
         out = { ...out, text: 'Контекст предыдущего запроса изменился. Проверь выбранную беседу и отправь сообщение заново.' };

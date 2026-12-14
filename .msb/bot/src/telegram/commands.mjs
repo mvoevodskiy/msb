@@ -13,6 +13,7 @@ export const BOT_COMMANDS = [
   { command: 'projects', description: 'Проекты' },
   { command: 'sessions', description: 'Сессии' },
   { command: 'attach', description: 'Проекты темы: добавить или убрать' },
+  { command: 'verify', description: 'Проверка проекта после хода' },
   { command: 'connect', description: 'VS Code туннель' },
   { command: 'recovery', description: 'Аварийный доступ к серверу' },
   { command: 'settings', description: 'Настройки' },

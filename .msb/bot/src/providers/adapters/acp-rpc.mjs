@@ -2,9 +2,10 @@
  * Minimal newline JSON-RPC over a child stdio pair (Cursor/Grok ACP).
  * Caller owns spawn/lifecycle; this only frames requests and notifications.
  */
+import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { createInterface } from 'node:readline';
 
-export function createAcpRpc(child, { onNotification, onServerRequest, timeoutMs = 1_800_000 } = {}) {
+export function createAcpRpc(child, { onNotification, onServerRequest, timeoutMs = turnTimeoutMs() } = {}) {
   let nextId = 1;
   let closed = false;
   const pending = new Map();

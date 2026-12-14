@@ -5,6 +5,7 @@
  * A native goal can span several turns in one request. The idle timer follows
  * progress from the acknowledged thread and its current turn.
  */
+import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { codexHttpProviderOverrides } from '../codex-transport.mjs';
@@ -30,7 +31,7 @@ const normalizeUsage = value => {
 };
 
 export async function runCodexAppServerTurn({ bin, cwd, childEnv, model, effort, resumeId, prompt,
-  mcpArgs = [], forceHttp, httpProviderId, onThreadStarted, onSteerReady, signal, timeoutMs = 1_800_000 }) {
+  mcpArgs = [], forceHttp, httpProviderId, onThreadStarted, onSteerReady, signal, timeoutMs = turnTimeoutMs() }) {
   const parsedOut = { text: '', assistantText: '', lastAssistantText: '', threadId: null,
     usage: null, turnCompleted: false, turnFailed: null, streamCut: false };
   let child, closed = false, terminal = false, threadId, turnId, steerHandle, serverFailure = false, stderrTail = '';

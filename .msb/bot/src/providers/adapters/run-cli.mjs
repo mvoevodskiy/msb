@@ -1,3 +1,4 @@
+import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -9,7 +10,7 @@ import { createInterface } from 'node:readline';
  * forwardStderr:false, чтобы сырой stderr не попадал в журнал бота.
  * @returns {Promise<{code:number|null, stdout:string, stderr:string}>}
  */
-export function runCli(command, args, { cwd, env, input, timeoutMs = 1_800_000, forwardStderr = true, onStdoutLine } = {}) {
+export function runCli(command, args, { cwd, env, input, timeoutMs = turnTimeoutMs(), forwardStderr = true, onStdoutLine } = {}) {
   return new Promise((resolve, reject) => {
     let stdout = '';
     let stderr = '';

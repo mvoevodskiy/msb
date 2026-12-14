@@ -9,12 +9,13 @@
  * (second `session/prompt`). Ordinary non-steer turns keep [grok.mjs](./grok.mjs) `--single`.
  * RPC → [acp-rpc](./acp-rpc.mjs). Check: [grok-acp](../tests/grok-acp.test.mjs).
  */
+import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { isGrokSessionId } from './grok.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runGrokAcpTurn({
-  bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, timeoutMs = 1_800_000,
+  bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, timeoutMs = turnTimeoutMs(),
 }) {
   const parsedOut = {
     text: '', sessionId: resumeId || null, usage: null, turnCompleted: false, turnFailed: null,

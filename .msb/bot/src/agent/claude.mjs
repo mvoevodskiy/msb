@@ -228,6 +228,7 @@ export async function runClaudeTurn(opts) {
           MSB_PINNED_TOPIC_RESUME: opts.pinnedTopicResume ? '1' : undefined,
           MSB_TOPIC_MODEL: opts.topicModel || undefined,
           MSB_FALLBACK_MODEL: opts.fallbackModel || undefined,
+          MSB_TURN_TIMEOUT_MIN: process.env.MSB_TURN_TIMEOUT_MIN || undefined,
           MSB_TOPIC_ENDPOINT: opts.topicEndpoint || undefined,
           MSB_CODEX_STEER_FD: steerViaFd ? '3' : undefined,
           MSB_CODEX_BOOTSTRAP: opts.codexBootstrap ? '1' : undefined,
