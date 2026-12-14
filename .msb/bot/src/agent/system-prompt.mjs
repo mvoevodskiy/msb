@@ -6,6 +6,10 @@ import { projectLocations } from '../projects/paths.mjs';
 import { workingContext } from '../projects/context.mjs';
 import { routingCapabilityPrompt } from '../projects/routing-prompt.mjs';
 import { workspaceDir } from '../paths.mjs';
+import { findGitRoot, gitProtocolPrompt, projectKnowledgePrompt, stripChatOnly, workProtocolPrompt } from './work-protocol.mjs';
+
+/** The routing manual is noise for ordinary turns: include it only when the request is about it. */
+export const ROUTING_RELEVANT = /маршрутиз|routing|settings\.yaml|(?:^|\s)\/type\b|режим\p{L}* задач/iu;
 
 const FILES = ['SOUL.md', 'CLAUDE.md', 'USER.md', 'MEMORY.md', 'TELEGRAM-TOOLS.md'];
 
@@ -17,12 +21,14 @@ const FILES = ['SOUL.md', 'CLAUDE.md', 'USER.md', 'MEMORY.md', 'TELEGRAM-TOOLS.m
  * Rich vs classic answer shape is in this runtime block, not a per-bot switch.
  * [Service checks](../../tests/env-services.test.mjs), [custom checks](../../tests/env-description.test.mjs).
  */
-export async function buildSystemPrompt({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '' } = {}) {
+export async function buildSystemPrompt({ env = process.env, workspace = workspaceDir(env), cwd = workspace, timezone = 'UTC', now = Date.now(), extra = '', userText } = {}) {
   const chunks = [];
+  const workTurn = path.resolve(cwd) !== path.resolve(workspace);
   for (const name of FILES) {
     try {
       const text = await fs.readFile(path.join(workspace, name), 'utf8');
-      if (text.trim()) chunks.push(`# ${name}\n\n${text.trim()}`);
+      const body = (name === 'SOUL.md' && workTurn ? stripChatOnly(text) : text).trim();
+      if (body) chunks.push(`# ${name}\n\n${body}`);
     } catch {
       /* optional */
     }
@@ -44,12 +50,21 @@ export async function buildSystemPrompt({ env = process.env, workspace = workspa
       'Не выдумывай секреты и чужие продукты. На необратимом — спроси.',
     ].join('\n'),
   );
+  chunks.push(workProtocolPrompt());
+  const gitRoot = await findGitRoot(cwd, { stop: path.dirname(path.resolve(workspace)) });
+  if (gitRoot) chunks.push(gitProtocolPrompt(gitRoot));
+  if (workTurn) {
+    const knowledge = await projectKnowledgePrompt(cwd);
+    if (knowledge) chunks.push(knowledge);
+  }
   const local = await workingContext({cwd,workspace,timezone,now});
   if (local) chunks.push(local);
   const capabilities = await envCapabilityPrompt(env);
   if (capabilities) chunks.push(capabilities);
-  const routing = await routingCapabilityPrompt({ cwd, env });
-  if (routing) chunks.push(routing);
+  if (userText === undefined || ROUTING_RELEVANT.test(String(userText))) {
+    const routing = await routingCapabilityPrompt({ cwd, env });
+    if (routing) chunks.push(routing);
+  }
   if (extra) chunks.push(extra);
   return chunks.join('\n\n');
 }

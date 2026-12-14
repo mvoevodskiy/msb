@@ -170,7 +170,7 @@ export async function runAgentTurn({
     const maintenance = reminderRail ? await openClawTaskMaintenancePrompt(state, env, reminderOwner) : '';
     const extra = [skillInstallPrompt(skillInstall), maintenance].filter(Boolean).join('\n\n');
     const systemPrompt=await buildSystemPrompt({env,workspace:baseWorkspace,cwd,timezone:state.timezone || 'UTC',
-      now:contextNow,extra});
+      now:contextNow,extra,userText:prompt});
     const result=await runOpenClawTurn({state,prompt,systemPrompt,cwd,env,signal,onStatus});
     return {...result,cwd,skillInstall,...(reminderRail ? {reminderRail} : {})};
   }
@@ -220,7 +220,7 @@ export async function runAgentTurn({
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
   if (reminderRail) extra.push(await reminderPrompt(state, reminderOwner, env, checkSavedCodex, checkSavedCursor));
   const systemPrompt = await buildSystemPrompt({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
-    now: contextNow, extra: extra.filter(Boolean).join('\n\n') });
+    now: contextNow, extra: extra.filter(Boolean).join('\n\n'), userText: prompt });
 
   if (signal?.aborted) return aborted();
   mcp=await prepareMcpLaunch(state,providerId,env,cwd);
