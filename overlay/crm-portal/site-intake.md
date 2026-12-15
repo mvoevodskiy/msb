@@ -28,3 +28,11 @@
 
 Ссылка-приглашение для оплаты вне сайта (MSB-12). Создаёт сотрудник: `POST /api/portal/invites` (сессия CRM) с `tariffId`, необязательными `note`, `ref` (код сервера r-…) и `days` (1–90, по умолчанию PORTAL_INVITE_DAYS или 14). В CRM появляется пустая персона «Приглашение: <заметка>» и установка `invited`. Токен — 32 случайных байта, в базе только sha256; ответ содержит ссылку `SITE_PUBLIC_URL/invite/<токен>` один раз. `GET /api/portal/invites` — состояния (open, filling, completed, expired, form_expired, revoked), `POST /api/portal/invites/:id/revoke` — отзыв. Сайт открывает ссылку через `POST /api/site/invites/open` с `{token}`: токен гасится атомарно, любая причина отказа даёт один и тот же ответ 404. После открытия на анкету 48 часов: `sync` отдаёт `awaiting_contact` (потом `invite_expired`), анкета — `POST /api/site/orders/:id/contact` с `name`, `email`, `telegram`, `offerAccepted`, `privacyAccepted`. Она заполняет персону, переименовывает её, пишет заявку и вызывает `external-confirm` Портала (с `reserve_ref` и почтой): дальше те же шаги host-token, host-address, bot-token. CLI: `bin/invite.mjs`. Проверка: tests/invite.test.mjs, invite-http.test.mjs, invite-cli.test.mjs.
 
+
+## Экран CRM «Клиенты и ссылки»
+
+В CRM (telegram-bot-crm, `web/src/PortalClientsPage.tsx`) пункт меню со значком ссылки, адрес `/?page=invites`. Три вкладки:
+- «Клиенты» — все установки Портала с тарифом, статусом, сервером, историей; действия: обновить состояние, проверить оплату, подтвердить оплату вне банка (`external-paid`), отозвать ссылку, удалить тестовые данные (`purge-test`, только TEST/e2e). Сервер, бот и оплата — в разделе «Установки».
+- «Ссылки» — создание приглашения (тариф, заметка, срок, для «Максимума» бронь сервера пула или код r-…), ссылка показывается один раз с кнопками «Копировать»/«Поделиться», список со статусами и отзыв.
+- «Брони» — серверы пула: забронировать свободный и получить ссылку сайта с `?ref=` (`POST /api/portal/refs`), заменить или снять бронь (`POST /api/portal/refs/drop`). Это замена `bin/ref-link.mjs`.
+CLI `bin/invite.mjs` остаётся для скриптов, но для работы не нужен.
