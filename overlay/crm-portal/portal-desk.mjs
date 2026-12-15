@@ -15,7 +15,7 @@ export function bindPortal(deps = {}) {
 }
 
 const TARIFFS = new Set(['start', 'full', 'max']);
-const TEST_EMAIL = /^e2e\+[a-z0-9-]{1,40}@example\.com$/i;
+const TEST_EMAIL = /^(?:e2e\+[a-z0-9-]{1,40}@example\.com|mvoevodskiy\+e2e-[a-z0-9-]{1,40}@mail\.grokbot\.com)$/i;
 // Код брони сервера (bin/ref-link.mjs в Портале): сайт кладёт его в заказ из HttpOnly-cookie, браузер сам его не присылает.
 const REF_CODE = /^r-[a-z2-7]{26}$/;
 export function cleanRef(value) {

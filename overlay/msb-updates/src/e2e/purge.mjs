@@ -7,7 +7,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { readJson, writeJsonAtomic } from '../util.mjs';
 
-export const E2E_EMAIL = /^e2e\+[a-z0-9-]{1,40}@example\.com$/i;
+export const E2E_EMAIL = /^(?:e2e\+[a-z0-9-]{1,40}@example\.com|mvoevodskiy\+e2e-[a-z0-9-]{1,40}@mail\.grokbot\.com)$/i;
 
 function coded(status, code) {
   return Object.assign(new Error(code), { code, status });
