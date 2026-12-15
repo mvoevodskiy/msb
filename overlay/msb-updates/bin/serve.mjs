@@ -72,7 +72,7 @@ const bus = createBus({
 });
 function paymentCtx() {
   return {
-    jobs, grants, charges, ledger, bank, clients, config, pools, secrets: installSecrets, intents,
+    jobs, grants, charges, ledger, bank, clients, config, pools, secrets: installSecrets, intents, contacts,
     bus, siteHost: config.siteHost,
     deliverModel: (installationId) => worker.deliverModel(installationId),
   };

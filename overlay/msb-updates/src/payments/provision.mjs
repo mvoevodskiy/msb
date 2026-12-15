@@ -228,12 +228,27 @@ async function poolPlatform(ctx) {
   return platform?.enabled ? platform : null;
 }
 
-// Сервер «Максимума»: запись пула или новая машина по токену площадки пула.
+/** Ключи брони заказа: установка, e-mail и чат Telegram из контактов, метка reserve_tag установки. */
+export async function reserveKeys(ctx, installationId) {
+  const keys = ['installation:' + installationId];
+  const contact = ctx.contacts?.get ? await ctx.contacts.get(installationId).catch(() => null) : null;
+  if (contact?.email) keys.push('email:' + String(contact.email).trim().toLowerCase());
+  if (contact?.telegram_chat_id) keys.push('tg:' + String(contact.telegram_chat_id));
+  const rec = await ctx.clients?.getInstallation(installationId);
+  if (rec?.reserve_tag) keys.push('tag:' + String(rec.reserve_tag).trim().toLowerCase());
+  return keys;
+}
+
+// Сервер «Максимума»: забронированный под этот заказ сервер пула (в любом режиме),
+// затем общий сервер пула (без площадки или в fallback), затем новая машина по токену площадки.
 async function placeMaxServer(ctx, installationId, tariffId) {
   const platform = await poolPlatform(ctx);
   let server = null;
-  if (!platform || platform.mode === 'fallback') {
-    server = ctx.pools ? await ctx.pools.claimServer(installationId) : null;
+  if (ctx.pools) {
+    server = await ctx.pools.claimServer(installationId, {
+      keys: await reserveKeys(ctx, installationId),
+      general: !platform || platform.mode === 'fallback',
+    });
   }
   if (!server && platform) {
     await ctx.clients.updateInstallation(installationId, {

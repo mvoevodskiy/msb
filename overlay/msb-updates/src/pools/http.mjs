@@ -59,6 +59,26 @@ export async function handlePools(req, res, url, ctx) {
         return true;
       }
     }
+    if (req.method === 'POST' && pathname === '/v1/pools/servers/reserve') {
+      const body = await readJsonBody(req);
+      const row = await ctx.pools.reserveServer(body.id, body.reserved_for ?? null);
+      await refill(ctx);
+      sendJson(res, 200, row);
+      return true;
+    }
+    if (req.method === 'POST' && pathname === '/v1/pools/tag') {
+      const body = await readJsonBody(req);
+      const installationId = String(body.installation_id || '');
+      const tag = body.tag == null || body.tag === '' ? null : String(body.tag).trim().toLowerCase();
+      if (!installationId || !ctx.clients) throw Object.assign(new Error('no_installation'), { code: 'no_installation', status: 400 });
+      if (tag && !/^[^\s:]{1,100}$/.test(tag)) throw Object.assign(new Error('bad_tag'), { code: 'bad_tag', status: 400 });
+      const rec = await ctx.clients.getInstallation(installationId);
+      if (!rec) throw Object.assign(new Error('not_found'), { code: 'not_found', status: 404 });
+      await ctx.clients.updateInstallation(installationId, { reserve_tag: tag });
+      await refill(ctx);
+      sendJson(res, 200, { installation_id: installationId, reserve_tag: tag });
+      return true;
+    }
     if (req.method === 'GET' && /^\/v1\/pools\/(servers|models|bots)$/.test(pathname)) {
       const kind = pathname.slice('/v1/pools/'.length);
       sendJson(res, 200, { records: await ctx.pools.list(kind) });

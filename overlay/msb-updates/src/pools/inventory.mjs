@@ -5,7 +5,9 @@
 // бронь снимает release. Секреты (модель, бот, токен площадки) наружу из list/summary не выходят.
 // Площадка: провайдер и токен хостера, на котором под заказ «Максимума» создаётся машина.
 // mode replace — пул серверов не используется; fallback — сначала пул, потом площадка.
-// Проверка: tests/provision.test.mjs, tests/pools.test.mjs.
+// Бронь сервера: reserved_for (installation:<id>, email:<адрес>, tg:<chat>, tag:<метка>) отдаёт
+// сервер только заказу с тем же ключом, даже в режиме replace. Общий поток брони не видит.
+// Проверка: tests/provision.test.mjs, tests/pools-reserve.test.mjs.
 
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -24,6 +26,16 @@ function safeHost(value) {
   const host = String(value || '').trim();
   if (!host || host.length > 253 || /\s/.test(host) || !/^[A-Za-z0-9_.:-]+$/.test(host)) return '';
   return host;
+}
+
+/** Ключ брони сервера: kind:value в нижнем регистре; голое слово — tag:<слово>. null снимает бронь. */
+export function cleanReserve(value) {
+  if (value == null || value === '') return null;
+  let text = String(value).trim().toLowerCase();
+  if (!text) return null;
+  if (!text.includes(':')) text = 'tag:' + text;
+  if (!/^(installation|email|tg|tag):[^\s:][^\s]{0,199}$/.test(text)) throw coded('bad_reserve');
+  return text;
 }
 
 function fingerprint(secret) {
@@ -73,14 +85,18 @@ export function createPoolStore(dataDir, options = {}) {
     return copy;
   }
 
-  async function claim(kind, installationId) {
+  // keys — ключи брони заказа; general=false — без общих (незабронированных) записей.
+  async function claim(kind, installationId, { keys = [], general = true } = {}) {
     const idText = String(installationId || '');
     if (!idText) throw coded('no_installation');
+    const want = new Set((keys || []).map((key) => { try { return cleanReserve(key); } catch { return null; } }).filter(Boolean));
     return locked(async () => {
       const rows = await read(kind);
       const mine = rows.find((row) => row.status === 'held' && row.installation_id === idText);
       if (mine) return mine;
-      const free = rows.find((row) => row.status === 'free' && !row.installation_id);
+      const open = (row) => row.status === 'free' && !row.installation_id;
+      const free = rows.find((row) => open(row) && row.reserved_for && want.has(row.reserved_for))
+        || (general ? rows.find((row) => open(row) && !row.reserved_for) : null);
       if (!free) return null;
       free.status = 'held';
       free.installation_id = idText;
@@ -121,6 +137,7 @@ export function createPoolStore(dataDir, options = {}) {
         provider: String(input.provider || 'pool'),
         provider_server_id: input.provider_server_id ? String(input.provider_server_id) : null,
         label: String(input.label || '').trim().slice(0, 120) || null,
+        reserved_for: cleanReserve(input?.reserved_for),
         status: 'free',
         installation_id: null,
         held_at: null,
@@ -169,7 +186,21 @@ export function createPoolStore(dataDir, options = {}) {
       return addRow('bots', row, (item) => item.secret === secret || String(item.secret).split(':')[0] === botId);
     },
 
-    claimServer: (installationId) => claim('servers', installationId),
+    claimServer: (installationId, options) => claim('servers', installationId, options),
+
+    /** Бронь сервера под клиента или её снятие (reserved_for: null). Занятый сервер бронь меняет, но не отдаётся. */
+    reserveServer(recordId, reservedFor) {
+      const idText = String(recordId || '');
+      const reserve = cleanReserve(reservedFor);
+      return locked(async () => {
+        const rows = await read('servers');
+        const row = rows.find((item) => item.id === idText);
+        if (!row) throw coded('not_found', 404);
+        row.reserved_for = reserve;
+        await writeJsonAtomic(fileOf('servers'), rows);
+        return publish(row);
+      });
+    },
     claimModel: (installationId) => claim('models', installationId),
     claimBot: (installationId) => claim('bots', installationId),
 
@@ -213,11 +244,13 @@ export function createPoolStore(dataDir, options = {}) {
         const rows = await read(kind);
         out[kind] = {
           total: rows.length,
-          free: rows.filter((row) => row.status === 'free').length,
+          free: rows.filter((row) => row.status === 'free' && !row.reserved_for).length,
+          reserved_free: rows.filter((row) => row.status === 'free' && row.reserved_for).length,
           held: rows.filter((row) => row.status === 'held').length,
           holds: rows.filter((row) => row.status === 'held').map((row) => ({
             id: row.id, installation_id: row.installation_id, held_at: row.held_at || null,
             label: row.label || row.host || row.username || null,
+            ...(row.reserved_for ? { reserved_for: row.reserved_for } : {}),
           })),
         };
       }
