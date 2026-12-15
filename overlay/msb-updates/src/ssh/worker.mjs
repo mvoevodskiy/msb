@@ -22,12 +22,13 @@ import { buildBackupRestoreScript } from './backup-restore.mjs';
 import { buildApplyBotTokenScript, buildBotInstallScript, buildBotRemoveScript, buildDataWipeScript, buildModelEnvScript, buildSetAdminScript, modelEnvKey } from './bot-install.mjs';
 import { ensureHubKey } from './keys.mjs';
 import { createSshRunner } from './remote.mjs';
+import { deliverAuthSlots, pullAuthSlots } from './agent-auth-remote.mjs';
 import { vmSize } from '../jobs/limits.mjs';
 import { driveJobs } from '../jobs/drive.mjs';
 
 export function createSshWorker({
   config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null, onSystemReady = null,
-  poolPlatform = null, now = () => Date.now(),
+  poolPlatform = null, agentAuth = null, now = () => Date.now(),
 }) {
   let runner = null;
   let busy = false;
@@ -734,11 +735,40 @@ export function createSshWorker({
     return { ok: true };
   }
 
-  async function deleteServer(installationId) {
+  function sudoRun(rec) {
+    return (script) => runner.run(rec.host, {
+      port: rec.port || 22,
+      user: hubLogin(rec),
+      command: 'sudo -n bash -s',
+      stdin: script,
+      timeoutMs: 90000,
+    });
+  }
+
+  // Авторизации агентов из хранилища владельца: в HOME пользователя установки (общий для её ботов).
+  async function deliverAgentAuth(installationId, slots) {
+    if (!clients || !runner || !agentAuth) return { ok: false, error: 'not_ready' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec?.host) return { ok: false, error: 'no_host' };
+    return deliverAuthSlots({ store: agentAuth, slots, seatUser: rec.seat_user, run: sudoRun(rec), host: rec.host });
+  }
+
+  // Возврат авторизаций с сервера в хранилище (свежие токены, без сессий) и очистка сервера.
+  async function pullAgentAuth(installationId, { force = false } = {}) {
+    if (!agentAuth) return { ok: true, returned: [], dirty: [] };
+    const rec = clients ? await clients.getInstallation(installationId) : null;
+    const run = rec?.host && runner ? sudoRun(rec) : null;
+    return pullAuthSlots({ store: agentAuth, installationId, seatUser: rec?.seat_user, run, force });
+  }
+
+  async function deleteServer(installationId, { force = false } = {}) {
     if (!clients) return { ok: false, error: 'not_ready' };
     const rec = await clients.getInstallation(installationId);
     if (!rec) return { ok: false, error: 'unknown_installation' };
     if (!rec.provider_server_id) return { ok: false, error: 'no_server' };
+    // Сначала авторизации агентов возвращаются в хранилище, только потом сервер удаляется у хостера.
+    const pulled = await pullAgentAuth(installationId, { force });
+    if (!pulled.ok) return { ok: false, error: pulled.error || 'auth_pull_failed' };
     const account = rec.platform_account_id === POOL_PLATFORM_ACCOUNT
       ? (poolPlatform ? await poolPlatform() : null)
       : rec.platform_account_id
@@ -814,7 +844,7 @@ export function createSshWorker({
       return;
     }
     if (intent.type === 'server_recreate') {
-      const removed = await deleteServer(intent.installation_id);
+      const removed = await deleteServer(intent.installation_id, { force: intent.force === true });
       if (!removed.ok) {
         await intents.setStatus(intent.id, 'failed', { error: removed.error || 'server_delete_failed' });
         return;
@@ -875,7 +905,7 @@ export function createSshWorker({
       return;
     }
     if (intent.type === 'server_delete') {
-      const result = await deleteServer(intent.installation_id);
+      const result = await deleteServer(intent.installation_id, { force: intent.force === true });
       await intents.setStatus(intent.id, result.ok ? 'done' : 'failed', {
         error: result.ok ? null : result.error,
         host: intent.host,
@@ -912,6 +942,8 @@ export function createSshWorker({
     setBotToken,
     setAdminId,
     deliverModel,
+    deliverAgentAuth,
+    pullAgentAuth,
     removeBot,
     deleteServer,
     runAdmin,

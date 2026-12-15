@@ -39,7 +39,39 @@ export async function handlePools(req, res, url, ctx) {
   }
   try {
     if (req.method === 'GET' && pathname === '/v1/pools') {
-      sendJson(res, 200, await ctx.pools.summary());
+      const summary = await ctx.pools.summary();
+      if (ctx.agentAuth) summary.auths = await ctx.agentAuth.summary();
+      sendJson(res, 200, summary);
+      return true;
+    }
+    if (pathname.startsWith('/v1/pools/auths')) {
+      if (!ctx.agentAuth) {
+        sendJson(res, 503, { error: 'auth_store_off' });
+        return true;
+      }
+      if (req.method === 'GET' && pathname === '/v1/pools/auths') {
+        sendJson(res, 200, { records: await ctx.agentAuth.list(), summary: await ctx.agentAuth.summary() });
+        return true;
+      }
+      if (req.method === 'POST' && pathname === '/v1/pools/auths') {
+        const added = await ctx.agentAuth.add(await readJsonBody(req));
+        await refill(ctx);
+        sendJson(res, 201, added);
+        return true;
+      }
+      if (req.method === 'POST' && pathname === '/v1/pools/auths/release') {
+        const body = await readJsonBody(req);
+        const row = await ctx.agentAuth.release(body.id, { force: body.force === true });
+        await refill(ctx);
+        sendJson(res, 200, row);
+        return true;
+      }
+      if (req.method === 'POST' && pathname === '/v1/pools/auths/remove') {
+        const body = await readJsonBody(req);
+        sendJson(res, 200, await ctx.agentAuth.remove(body.id));
+        return true;
+      }
+      sendJson(res, 404, { error: 'not_found' });
       return true;
     }
     if (pathname === '/v1/pools/platform') {

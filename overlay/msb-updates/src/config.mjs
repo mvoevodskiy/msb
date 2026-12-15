@@ -79,6 +79,14 @@ export function loadConfig(envMap = process.env) {
       token: String(envMap.POOL_PLATFORM_TOKEN || '').trim(),
       mode: String(envMap.POOL_PLATFORM_MODE || 'replace').trim(),
     },
+    // Хранилище авторизаций агентов: какие агенты получает каждый новый сервер «Максимума» (cursor,grok,codex,claude).
+    // Пусто — выдача выключена, заказы идут как раньше.
+    agentAuthAgents: String(envMap.AGENT_AUTH_AGENTS || '').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean),
+    // Уведомления владельцу (пустое хранилище авторизаций и т.п.) через TG_CRM_BOT.
+    ownerAlert: {
+      chatId: String(envMap.OWNER_ALERT_CHAT_ID || '').trim(),
+      threadId: String(envMap.OWNER_ALERT_THREAD_ID || '').trim(),
+    },
     botToken: envMap.INSTALLER_BOT_TOKEN || '',
     webhookSecret: envMap.TELEGRAM_WEBHOOK_SECRET || '',
     supportBotToken: envMap.SUPPORT_BOT_TOKEN || '',

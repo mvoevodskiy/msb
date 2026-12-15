@@ -13,6 +13,7 @@ import { buildHostBindScript } from '../bot/access-script.mjs';
 import { INSTALL_SECRET_ACCOUNT, POOL_PLATFORM_ACCOUNT } from '../hoster/credentials.mjs';
 import { exchangeNetangelsToken } from '../hoster/netangels.mjs';
 import { isTelegramBotToken } from '../store/clients.mjs';
+import { AGENT_AUTH } from '../pools/agent-auth.mjs';
 import { settleReady } from './access.mjs';
 
 const locks = new Map();
@@ -584,6 +585,51 @@ export async function bindMaxModel(ctx) {
   });
 }
 
+/**
+ * Авторизации агентов «Максимума» из хранилища владельца: по одному каталогу на агента из
+ * config.agentAuthAgents, доставка в HOME установки (общий для всех её ботов). Пустое хранилище —
+ * no_auth и уведомление владельцу; пополнение через /v1/pools/auths подхватит заказ.
+ */
+export async function bindAgentAuth(ctx) {
+  const installationId = String(ctx.installationId || '');
+  const agents = (ctx.config?.agentAuthAgents || []).filter((agent) => Object.hasOwn(AGENT_AUTH, agent));
+  if (!ctx.clients || !installationId || !ctx.agentAuth || !agents.length) return 'skip';
+  return lockInstall(installationId, async () => {
+    const rec = await ctx.clients.getInstallation(installationId);
+    if (!rec || rec.tariff_id !== 'max' || rec.bot_installed !== true || !rec.host) return 'skip';
+    const pending = [];
+    for (const agent of agents) {
+      const slot = await ctx.agentAuth.claim(agent, installationId, { host: rec.host, provider_server_id: rec.provider_server_id });
+      if (!slot) {
+        await ctx.clients.updateInstallation(installationId, { status: 'no_auth', error: 'agent_auth_empty:' + agent });
+        await ctx.alertOwner?.('auth-empty:' + agent,
+          'Хранилище авторизаций ' + agent + ' пусто: установка ' + installationId + ' ждёт. Добавь вход: node bin/agent-auth.mjs login --agent ' + agent).catch?.(() => {});
+        return 'waiting';
+      }
+      if (!slot.delivered_at) pending.push(slot);
+    }
+    if (pending.length) {
+      const deliver = ctx.deliverAgentAuth || ctx.worker?.deliverAgentAuth;
+      if (typeof deliver !== 'function') return 'bound';
+      const result = await deliver(installationId, pending).catch(() => ({ ok: false, error: 'agent_auth_delivery_failed' }));
+      if (!result?.ok) {
+        await ctx.clients.updateInstallation(installationId, { status: 'no_auth', error: result?.error || 'agent_auth_delivery_failed' });
+        await ctx.alertOwner?.('auth-delivery:' + installationId,
+          'Не удалось доставить авторизацию агента на сервер установки ' + installationId + ' (' + (result?.error || 'ошибка') + ').').catch?.(() => {});
+        return 'waiting';
+      }
+      for (const agent of new Set(pending.map((slot) => slot.agent))) {
+        const left = await ctx.agentAuth.available(agent).catch(() => 1);
+        if (left === 0) {
+          await ctx.alertOwner?.('auth-last:' + agent,
+            'Выдан последний свободный вход ' + agent + ' из хранилища авторизаций. Следующий заказ «Максимума» встанет в no_auth.').catch?.(() => {});
+        }
+      }
+    }
+    return 'bound';
+  });
+}
+
 export async function resumePaidInstall(ctx) {
   const installationId = String(ctx.installationId || '');
   const rec = await ctx.clients?.getInstallation(installationId);
@@ -591,6 +637,8 @@ export async function resumePaidInstall(ctx) {
   if (rec.tariff_id === 'max') {
     const bound = await bindMaxModel({ ...ctx, installationId });
     if (bound === 'waiting') return view(await ctx.clients.getInstallation(installationId));
+    const authed = await bindAgentAuth({ ...ctx, installationId });
+    if (authed === 'waiting') return view(await ctx.clients.getInstallation(installationId));
   }
   await settleReady({ ...ctx, installationId });
   await ctx.clients.updateInstallation(installationId, { status: 'ready', error: null });
@@ -611,6 +659,9 @@ export async function releaseRefunded(ctx, installationId) {
   const id = String(installationId || '');
   if (!id) return { released: [] };
   const released = [];
+  // Авторизации агентов уходят с сервера до того, как он освободится или останется без клиента.
+  const pullAuth = ctx.pullAgentAuth || ctx.pools?.pullAgentAuth;
+  if (typeof pullAuth === 'function') await pullAuth(id, { force: true }).catch(() => null);
   if (ctx.pools?.release) {
     for (const kind of ['servers', 'bots', 'models']) {
       const result = await ctx.pools.release(kind, id).catch(() => null);
@@ -642,7 +693,7 @@ export async function retryWaiting(ctx) {
         const paid = [...await ctx.ledger.forInstallation(rec.id)].reverse()
           .find((item) => item.status === 'confirmed' && item.defer && !item.renewal);
         if (paid) done.push({ id: rec.id, view: await startPaidInstall({ ...ctx, row: paid }) });
-      } else if (rec.status === 'no_model' && rec.bot_installed === true) {
+      } else if ((rec.status === 'no_model' || rec.status === 'no_auth') && rec.bot_installed === true) {
         done.push({ id: rec.id, view: await resumePaidInstall({ ...ctx, installationId: rec.id, at: ctx.at || new Date() }) });
       } else if (rec.status === 'no_bot' && rec.tariff_id === 'max' && ctx.secrets) {
         done.push({ id: rec.id, view: await acceptBotToken({ ...ctx, installationId: rec.id, skip: true }) });

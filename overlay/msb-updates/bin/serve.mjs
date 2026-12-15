@@ -31,6 +31,8 @@ import { settleReady } from '../src/payments/access.mjs';
 import { noteSystemReady, resumePaidInstall, retryWaiting } from '../src/payments/provision.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
 import { createPoolStore } from '../src/pools/inventory.mjs';
+import { createAgentAuthStore } from '../src/pools/agent-auth.mjs';
+import { createOwnerAlert } from '../src/notify/owner.mjs';
 import { createInstallSecrets } from '../src/store/install-secrets.mjs';
 
 const config = loadConfig();
@@ -54,6 +56,10 @@ await directory.backfill(clients);
 const jobs = createJobService(config.dataDir);
 const grants = createGrants(config.dataDir);
 const pools = createPoolStore(config.dataDir, { envPlatform: config.poolPlatform });
+const agentAuth = createAgentAuthStore(config.dataDir);
+const alertOwner = createOwnerAlert({
+  token: process.env.TG_CRM_BOT || '', chatId: config.ownerAlert.chatId, threadId: config.ownerAlert.threadId,
+});
 const installSecrets = createInstallSecrets(config.dataDir);
 const charges = createChargeState(config.dataDir);
 const ledger = createPaymentLedger(config.dataDir);
@@ -73,8 +79,10 @@ const bus = createBus({
 function paymentCtx() {
   return {
     jobs, grants, charges, ledger, bank, clients, config, pools, secrets: installSecrets, intents, contacts,
-    bus, siteHost: config.siteHost,
+    bus, siteHost: config.siteHost, agentAuth, alertOwner,
     deliverModel: (installationId) => worker.deliverModel(installationId),
+    deliverAgentAuth: (installationId, slots) => worker.deliverAgentAuth(installationId, slots),
+    pullAgentAuth: (installationId, options) => worker.pullAgentAuth(installationId, options),
   };
 }
 const worker = createSshWorker({
@@ -91,7 +99,10 @@ const worker = createSshWorker({
     ...paymentCtx(), secretBox, installationId,
   }),
   poolPlatform: () => pools.platformSecret(),
+  agentAuth,
 });
+// Возврат денег идёт через applyBankStatus с узким контекстом: снятие авторизаций берётся из пула.
+pools.pullAgentAuth = (installationId, options) => worker.pullAgentAuth(installationId, options);
 await worker.start();
 const access = createAccess({
   policy: config.accessPolicy,
@@ -125,8 +136,10 @@ waitingTimer.unref();
 const ctx = {
   config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops,
   jobs, grants, charges, ledger, contacts, pools, secrets: installSecrets,
-  bus, siteHost: config.siteHost,
+  bus, siteHost: config.siteHost, agentAuth, alertOwner,
   deliverModel: (installationId) => worker.deliverModel(installationId),
+  deliverAgentAuth: (installationId, slots) => worker.deliverAgentAuth(installationId, slots),
+  pullAgentAuth: (installationId, options) => worker.pullAgentAuth(installationId, options),
   publicKey: () => worker.getPublicKey(),
 };
 const botApp = createInstallerBot(ctx);
