@@ -21,23 +21,74 @@ function vmIsBusy(err) {
   return err?.status === 400 && /блокир|busy|locked/i.test(String(err.message || ''));
 }
 
-async function callApi(fetchImpl, bearer, method, urlPath, body, secrets, sleepImpl = sleep) {
+const NET_CODES = /ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE|EHOSTUNREACH|ENETUNREACH|UND_ERR/;
+
+// Сбой сети (fetch failed, сброс соединения, таймаут) или 502/503/504 шлюза — запрос можно повторить, если он безопасен.
+export function isNetworkError(err) {
+  if (!err) return false;
+  if (err.status) return [502, 503, 504].includes(err.status);
+  if (err.name === 'AbortError' || err.name === 'TimeoutError') return true;
+  const code = String(err.code || err.cause?.code || '');
+  return NET_CODES.test(code) || /fetch failed|network|socket hang up|timed? ?out/i.test(String(err.message || ''));
+}
+
+export const NETWORK_RETRIES = 5;
+export function networkBackoffMs(n) {
+  return Math.min(2000 * 2 ** n, 30000);
+}
+
+// retryNetwork: повторять при сбое сети. По умолчанию — для GET/DELETE (безопасны и идемпотентны);
+// POST повторяется только там, где повтор не создаёт ничего лишнего (вызывающий передаёт true).
+async function callApi(fetchImpl, bearer, method, urlPath, body, secrets, sleepImpl = sleep, { retryNetwork = method !== 'POST' } = {}) {
   let last = null;
-  for (let attempt = 0; attempt < 18; attempt += 1) {
+  let netFails = 0;
+  for (let attempt = 0; attempt < 18 + NETWORK_RETRIES; attempt += 1) {
     try {
       return await callApiOnce(fetchImpl, bearer, method, urlPath, body, secrets);
     } catch (err) {
       last = err;
-      if (!vmIsBusy(err) || attempt === 17) throw err;
-      await sleepImpl(10000);
+      if (vmIsBusy(err) && attempt < 17) { await sleepImpl(10000); continue; }
+      if (retryNetwork && isNetworkError(err) && netFails < NETWORK_RETRIES) {
+        await sleepImpl(networkBackoffMs(netFails));
+        netFails += 1;
+        continue;
+      }
+      throw err;
     }
   }
   throw last;
 }
 
+function vmList(body) {
+  for (const key of ['entities', 'results', 'items', 'vms']) if (Array.isArray(body?.[key])) return body[key];
+  return Array.isArray(body) ? body : [];
+}
+
+// Создание VM без дублей: при сбое сети ответ мог потеряться, а VM — создаться. Прежде чем повторить POST,
+// ищем VM с тем же именем (имя уникально: msb-<intent>); нашлась — берём её. Список недоступен — не повторяем.
+async function createVmNoDuplicate(fetchImpl, bearer, name, payload, secrets, sleepImpl) {
+  for (let n = 0; ; n += 1) {
+    try {
+      return await callApi(fetchImpl, bearer, 'POST', '/api/v1/cloud/vms/', payload, secrets, sleepImpl, { retryNetwork: false });
+    } catch (err) {
+      if (!isNetworkError(err) || n >= NETWORK_RETRIES - 1) throw err;
+      await sleepImpl(networkBackoffMs(n));
+      let existing;
+      try {
+        const list = await callApi(fetchImpl, bearer, 'GET', '/api/v1/cloud/vms/', null, secrets, sleepImpl);
+        existing = vmList(list).find((vm) => vm?.name === name);
+      } catch {
+        throw err;
+      }
+      if (existing) return existing;
+    }
+  }
+}
+
 async function callApiOnce(fetchImpl, bearer, method, urlPath, body, secrets) {
   const res = await fetchImpl(`${API}${urlPath}`, {
     method,
+    signal: AbortSignal.timeout(60000),
     headers: {
       Authorization: `Bearer ${bearer}`,
       Accept: 'application/json',
@@ -60,7 +111,19 @@ async function callApiOnce(fetchImpl, bearer, method, urlPath, body, secrets) {
   return json || {};
 }
 
-export async function exchangeNetangelsToken(apiKey, fetchImpl = globalThis.fetch) {
+export async function exchangeNetangelsToken(apiKey, fetchImpl = globalThis.fetch, sleepImpl = sleep) {
+  // Обмен ключа на токен ничего не создаёт — при сбое сети повторяем.
+  for (let n = 0; ; n += 1) {
+    try {
+      return await exchangeOnce(apiKey, fetchImpl);
+    } catch (err) {
+      if (!isNetworkError(err) || n >= NETWORK_RETRIES) throw err;
+      await sleepImpl(networkBackoffMs(n));
+    }
+  }
+}
+
+async function exchangeOnce(apiKey, fetchImpl) {
   const res = await fetchImpl(`${API}/api/v1/account/token/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -68,7 +131,9 @@ export async function exchangeNetangelsToken(apiKey, fetchImpl = globalThis.fetc
   });
   const text = await res.text();
   if (!res.ok) {
-    throw new Error(redact(`netangels token ${res.status}: ${text.slice(0, 200)}`, [apiKey]));
+    const err = new Error(redact(`netangels token ${res.status}: ${text.slice(0, 200)}`, [apiKey]));
+    err.status = res.status;
+    throw err;
   }
   const json = JSON.parse(text);
   const token = json.token || json.access_token || json.key || '';
@@ -106,9 +171,9 @@ export async function createNetangelsServer({
   pollMs = 5000,
 }) {
   const secrets = [token];
-  const bearer = await exchangeNetangelsToken(token, fetchImpl);
+  const bearer = await exchangeNetangelsToken(token, fetchImpl, sleepImpl);
   secrets.push(bearer);
-  const created = await callApi(fetchImpl, bearer, 'POST', '/api/v1/cloud/vms/', {
+  const created = await createVmNoDuplicate(fetchImpl, bearer, name, {
     name,
     tariff,
     disk_size: diskSize,
@@ -121,7 +186,7 @@ export async function createNetangelsServer({
     enable_lan: false,
     key_name: 'msb-installer',
     key_value: publicKey,
-  }, secrets);
+  }, secrets, sleepImpl);
   let server = parseVm(created);
   if (onServer) await onServer(server);
   const deadline = Date.now() + timeoutMs;
@@ -130,7 +195,7 @@ export async function createNetangelsServer({
       throw new Error(`netangels state ${server.status}`);
     }
     await sleepImpl(pollMs);
-    const body = await callApi(fetchImpl, bearer, 'GET', `/api/v1/cloud/vms/${server.serverId}/`, null, secrets);
+    const body = await callApi(fetchImpl, bearer, 'GET', `/api/v1/cloud/vms/${server.serverId}/`, null, secrets, sleepImpl);
     server = parseVm(body);
     if (onServer) await onServer(server);
   }
@@ -141,7 +206,7 @@ export async function createNetangelsServer({
     await callApi(fetchImpl, bearer, 'POST', `/api/v1/cloud/vms/${server.serverId}/ssh/create/`, {
       key: publicKey,
       name: 'msb-installer',
-    }, secrets);
+    }, secrets, sleepImpl, { retryNetwork: true });
   } catch (err) {
     if (err.status !== 400 && err.status !== 409) throw err;
   }
@@ -194,6 +259,8 @@ export async function changeNetangelsTariff({ token, serverId, tariff, fetchImpl
     `/api/v1/cloud/vms/${serverId}/change-tariff/`,
     { tariff },
     [token, bearer],
+    sleep,
+    { retryNetwork: true },
   );
 }
 
