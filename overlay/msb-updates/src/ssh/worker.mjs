@@ -27,10 +27,12 @@ import { createSshRunner } from './remote.mjs';
 import { deliverAuthSlots, pullAuthSlots } from './agent-auth-remote.mjs';
 import { vmSize } from '../jobs/limits.mjs';
 import { driveJobs } from '../jobs/drive.mjs';
+import { telegramUnreachableIsWarning } from './telegram-gate.mjs';
 
 export function createSshWorker({
   config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null, onSystemReady = null,
   poolPlatform = null, agentAuth = null, now = () => Date.now(), installPollMs = 15000,
+  isTestInstallation = null,
 }) {
   let runner = null;
   let busy = false;
@@ -406,10 +408,13 @@ export function createSshWorker({
               config.hoster.telegram?.privateKey,
             ]).slice(0, 300),
           );
-          await failSetup(intent, 'telegram_unreachable', platformToken);
-          return;
+          if (!(await telegramUnreachableIsWarning({ intent, isTestInstallation, intents, clients }))) {
+            await failSetup(intent, 'telegram_unreachable', platformToken);
+            return;
+          }
+        } else {
+          await intents.appendLog(intent.id, 'telegram reachable');
         }
-        await intents.appendLog(intent.id, 'telegram reachable');
       } else {
         // Свой сервер клиента или пул: без доступа к api.telegram.org бот стоял бы молча.
         const tgCheck = await runner.run(intent.host, {
@@ -420,8 +425,10 @@ export function createSshWorker({
         });
         if ((tgCheck.stdout || '').includes('MSB_TG_FAIL')) {
           await intents.appendLog(intent.id, 'telegram unreachable');
-          await failSetup(intent, 'telegram_unreachable', platformToken);
-          return;
+          if (!(await telegramUnreachableIsWarning({ intent, isTestInstallation, intents, clients }))) {
+            await failSetup(intent, 'telegram_unreachable', platformToken);
+            return;
+          }
         }
         await intents.appendLog(intent.id, (tgCheck.stdout || '').includes('MSB_TG_OK') ? 'telegram reachable' : 'telegram check skipped');
       }

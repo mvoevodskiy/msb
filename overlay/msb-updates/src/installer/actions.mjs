@@ -26,6 +26,7 @@ function cardOf(rec) {
     adminTgUserId: rec.admin_tg_user_id || null,
     adminKeyInstalled: rec.admin_key_installed === true,
     botInstalled: rec.bot_installed === true,
+    warnings: Array.isArray(rec.warnings) ? rec.warnings.map(String) : [],
     seatUser: rec.seat_user || null,
     origin: rec.origin || '',
     channels: channelsFor('client'),

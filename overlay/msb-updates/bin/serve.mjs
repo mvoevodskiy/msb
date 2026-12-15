@@ -20,6 +20,7 @@ import { ensureDir } from '../src/util.mjs';
 import { createJobService } from '../src/jobs/service.mjs';
 import { createGrants } from '../src/jobs/grants.mjs';
 import { createContacts } from '../src/notify/contacts.mjs';
+import { testInstallationCheck } from '../src/ssh/telegram-gate.mjs';
 import { createBus } from '../src/notify/bus.mjs';
 import { createTelegramTransport } from '../src/notify/telegram.mjs';
 import { createEmailTransport } from '../src/notify/email.mjs';
@@ -87,6 +88,7 @@ function paymentCtx() {
 }
 const worker = createSshWorker({
   config, auth, releases, intents, clients, secretBox, jobs,
+  isTestInstallation: testInstallationCheck(contacts),
   onBotReady: async (installationId) => {
     const rec = await clients.getInstallation(installationId);
     if (rec?.origin === 'site') {

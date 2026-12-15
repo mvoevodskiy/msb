@@ -195,6 +195,11 @@ async function main() {
     }
   }
   const must = (cond, text) => { if (!cond) throw new Error(text); };
+  const warnings = [];
+  const warn = (code, text) => {
+    if (code === 'telegram_unreachable') state.tgWarning = true;
+    if (!warnings.some((x) => x.code === code)) { warnings.push({ code, text }); log('⚠ ' + text); }
+  };
 
   async function card() {
     const r = remote.crm('POST', '/api/portal/installations/' + state.installationId + '/actions', { type: 'status' });
@@ -306,7 +311,9 @@ async function main() {
       }
       await step('Система и бот установлены на сервере', async () => {
         const c = await waitFor('установка бота', (x) => (x.botInstalled ? true : (/failed|error/.test(x.status) ? x.error || x.status : false)), opts.timeoutMin * 60000);
-        return 'бот установлен, статус ' + c.status;
+        // Недоступность Telegram с VM — не блокирует прогон (решение владельца 16.12.2026): Портал пишет предупреждение.
+        if ((c.warnings || []).includes('telegram_unreachable')) warn('telegram_unreachable', 'VM без связи с api.telegram.org, установка продолжена');
+        return 'бот установлен, статус ' + c.status + (state.tgWarning ? ' (ПРЕДУПРЕЖДЕНИЕ: VM без связи с Telegram)' : '');
       });
       await step('Заказ готов (модель и авторизация агента выданы)', async () => {
         const deadline = Date.now() + 5 * 60000;
@@ -335,6 +342,7 @@ async function main() {
         await sleep(20000);
         const c = await card();
         const out = remote.vm(c, 'systemctl is-active msb-bot@default; journalctl -u msb-bot@default -n 40 --no-pager 2>/dev/null | grep -c -i -E "polling|запущен|started|bot @" || true').trim().split('\n');
+        if (out[0] !== 'active' && state.tgWarning) return 'ПРЕДУПРЕЖДЕНИЕ: msb-bot@default ' + out[0] + ' — VM без связи с Telegram, не блокирует';
         must(out[0] === 'active', 'msb-bot@default: ' + out[0]);
         const me = await (await fetch('https://api.telegram.org/bot' + env.TG_TEST_BOT + '/getMe')).json();
         must(me.ok, 'getMe не прошёл');
@@ -436,11 +444,12 @@ async function main() {
     installation: state.installationId || null,
     vm: state.vmId ? { id: state.vmId, tariff: state.vmTariff, deleted: vmDeleted } : null,
     failed_step: steps.find((x) => !x.ok)?.name || null,
+    warnings,
     steps,
     cleanup,
   };
   fs.appendFileSync(HISTORY, JSON.stringify(record) + '\n');
-  log((ok ? 'ИТОГ: прошёл' : 'ИТОГ: НЕ прошёл') + ' за ' + record.minutes + ' мин' + (record.failed_step ? ', упал шаг «' + record.failed_step + '»' : '') + (vmDeleted === false ? ' — VM НЕ УДАЛЕНА, проверь вручную!' : ''));
+  log((ok ? 'ИТОГ: прошёл' : 'ИТОГ: НЕ прошёл') + ' за ' + record.minutes + ' мин' + (warnings.length ? ' (предупреждения: ' + warnings.map((x) => x.code).join(', ') + ')' : '') + (record.failed_step ? ', упал шаг «' + record.failed_step + '»' : '') + (vmDeleted === false ? ' — VM НЕ УДАЛЕНА, проверь вручную!' : ''));
   if (opts.commit) {
     try {
       execFileSync('git', ['-C', REPO, 'add', path.relative(REPO, HISTORY)]);
