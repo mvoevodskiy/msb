@@ -44,4 +44,4 @@ dev_banner:
 # Ключи песочницы: site/payments.env, имена TBANK_SANDBOX_TERMINAL_ID и TBANK_SANDBOX_PASSWORD.
 # На портале тот же выбор: TBANK_SANDBOX=false только при live: true.
 payments:
-  live: false
+  live: true
