@@ -116,7 +116,7 @@ export function createRemote(host, redact) {
   }
   // Журнал доставок уведомлений Портала по установке (без текстов писем).
   function deliveries(installationId) {
-    const out = bash("python3 - <<'PY'\nimport json\nraw=json.load(open('/home/mvoevodskiy/msb-updates/data/jobs/deliveries.json'))\nid=" + JSON.stringify(installationId)
+    const out = bash("python3 - <<'PY'\nimport json\nimport os\nf='/home/mvoevodskiy/msb-updates/data/jobs/deliveries.json'\nraw=json.load(open(f)) if os.path.exists(f) else []\nid=" + JSON.stringify(installationId)
       + "\nrows=[{'key':s,'transport':s.split(':')[0],'status':'sent'} if isinstance(s,str) else s for s in (raw if isinstance(raw,list) else [])]\n"
       + "print(json.dumps([{'key':str(r.get('key',''))[:120],'transport':r.get('transport'),'status':r.get('status')} for r in rows if id in json.dumps(r)]))\nPY\n");
     try { return JSON.parse(out); } catch { return []; }
