@@ -11,6 +11,8 @@ import { handleJobs } from '../jobs/http.mjs';
 import { handleInstaller } from '../installer/http.mjs';
 import { handlePayments } from '../payments/http.mjs';
 import { handlePools } from '../pools/http.mjs';
+import { serviceActor } from '../jobs/http.mjs';
+import { purgeTestInstallation } from '../e2e/purge.mjs';
 import { acceptCrmUpdate } from '../notify/bind.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -103,6 +105,16 @@ export function createServer(ctx) {
       accessScript: (username) => buildAccessScript({ publicKey: worker.getPublicKey(), username }),
     })) return;
     if (await handlePools(req, res, url, ctx)) return;
+    // Удаление тестовых данных e2e (почта e2e+…@example.com): только с сервисным токеном.
+    if (req.method === 'POST' && pathname === '/v1/e2e/purge') {
+      if (!serviceActor(ctx, req)) return sendJson(res, 401, { error: 'unauthorized' });
+      try {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, await purgeTestInstallation(ctx, body.installation_id));
+      } catch (err) {
+        return sendJson(res, err.status || 400, { error: err.code || 'bad_request' });
+      }
+    }
     if (await handlePayments(req, res, url, ctx)) return;
 
     if (req.method === 'GET' && pathname === '/v1/installer/info') {
