@@ -7,6 +7,7 @@
 // Проверка: tests/agent-auth.test.mjs.
 
 import fsp from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { id, nowIso, readJson, writeJsonAtomic } from '../util.mjs';
 
@@ -189,8 +190,18 @@ export function createAgentAuthStore(dataDir) {
       });
     },
 
+    /** Список без содержимого файлов; fingerprint — первые 12 hex sha256 главного файла (сверка, не секрет). */
     async list() {
-      return (await allMetas()).map(publish);
+      const out = [];
+      for (const meta of await allMetas()) {
+        let fingerprint = null;
+        try {
+          const buf = await fsp.readFile(path.join(slotDir(meta.id), 'home', AGENT_AUTH[meta.agent].required));
+          fingerprint = createHash('sha256').update(buf).digest('hex').slice(0, 12);
+        } catch { /* файла нет — без отпечатка */ }
+        out.push({ ...publish(meta), fingerprint });
+      }
+      return out;
     },
 
     async summary() {
