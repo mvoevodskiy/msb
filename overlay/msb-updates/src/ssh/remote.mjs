@@ -14,6 +14,9 @@ export function createSshRunner({ privateKeyPath, strictHostKey = true }) {
       '-o', 'BatchMode=yes',
       '-o', 'IdentitiesOnly=yes',
       '-o', 'ConnectTimeout=15',
+      // Обрыв пути (NAT/выход) без FIN: без keepalive сессия висит до таймаута задания (30 мин).
+      '-o', 'ServerAliveInterval=15',
+      '-o', 'ServerAliveCountMax=8',
       '-o', strictHostKey ? 'StrictHostKeyChecking=accept-new' : 'StrictHostKeyChecking=no',
       `${user}@${host}`,
     ];
@@ -96,6 +99,8 @@ export function createSshRunner({ privateKeyPath, strictHostKey = true }) {
         '-o', 'BatchMode=yes',
         '-o', 'IdentitiesOnly=yes',
         '-o', 'ConnectTimeout=15',
+        '-o', 'ServerAliveInterval=15',
+        '-o', 'ServerAliveCountMax=8',
         tmp,
         `${opts.user || 'client'}@${host}:${remotePath}`,
       ];
