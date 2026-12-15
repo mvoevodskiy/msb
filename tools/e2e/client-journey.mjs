@@ -251,7 +251,7 @@ async function main() {
         return state.installationId + (r.body.paymentUrl ? ', ссылка банка выдана' : ', без ссылки банка');
       }, { soft: true });
       await step('Платёжная страница банка открывается (не платим)', async () => {
-        must(/^https:\/\/[a-z0-9.-]*tbank\.ru\//.test(state.paymentUrl) || /^https:\/\/[a-z0-9.-]*tinkoff\.ru\//.test(state.paymentUrl), 'ссылка не банка: ' + String(state.paymentUrl).slice(0, 60));
+        must(/^https:\/\/([a-z0-9-]+\.)*(tbank\.ru|tinkoff\.ru|tbank-online\.com)\//.test(state.paymentUrl), 'ссылка не банка: ' + String(state.paymentUrl).slice(0, 60));
         const page = await fetch(state.paymentUrl, { redirect: 'follow' });
         must(page.status === 200, 'страница банка ' + page.status);
         return new URL(state.paymentUrl).host + ' → ' + page.status;
