@@ -208,6 +208,13 @@ export async function readRemoteMemoryMb(runner, host, port) {
   return Number(String(run.stdout).trim()) || 0;
 }
 
+// MemTotal в /proc/meminfo меньше номинала тарифа: ядро и прошивка резервируют часть памяти
+// (у start_3 на 4 ГБ видно 4011 МБ). Порог — 95% от требуемого номинала.
+export function memoryFloorMb(minMb) {
+  const n = Number(minMb);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n * 0.95) : n;
+}
+
 export async function fitNetangelsMemory({
   token,
   serverId,

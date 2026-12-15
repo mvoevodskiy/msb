@@ -100,3 +100,10 @@ test('telegram egress script redirects Telegram when a forwarder is set', () => 
   assert.match(script, /FORWARD='203\.0\.113\.5:8443'/);
   assert.match(script, /DNAT/);
 });
+
+test('the memory floor tolerates the kernel reserve of a 4 GB machine', async () => {
+  const { memoryFloorMb } = await import('../src/hoster/netangels.mjs');
+  assert.equal(memoryFloorMb(4096) <= 4011, true);
+  assert.equal(memoryFloorMb(4096) > 2048, true);
+  assert.equal(memoryFloorMb(1400), 1330);
+});

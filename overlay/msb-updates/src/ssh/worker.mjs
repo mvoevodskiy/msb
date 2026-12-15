@@ -9,6 +9,7 @@ import {
   fitNetangelsMemory,
   getNetangelsServer,
   readRemoteMemoryMb,
+  memoryFloorMb,
 } from '../hoster/netangels.mjs';
 import { readInstallSecret } from '../store/install-secrets.mjs';
 import { redact } from '../util.mjs';
@@ -310,7 +311,7 @@ export function createSshWorker({
           .split(',')
           .map((item) => item.trim())
           .filter(Boolean);
-        const minMb = (await machineSize()).memoryMb;
+        const minMb = memoryFloorMb((await machineSize()).memoryMb);
         const mb = await fitNetangelsMemory({
           token: platformToken,
           serverId: intent.provider_server_id,
