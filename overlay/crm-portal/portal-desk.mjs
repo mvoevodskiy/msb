@@ -3,7 +3,7 @@
  * Заявка с сайта сразу пишет portal_payment_requests и установку awaiting_payment.
  * CONFIRMED в Портале выбирает ветку установки. syncSiteOrder переносит её статус на карточку.
  * Проверка: tests/portal-desk.test.mjs и tests/site-order.test.mjs. */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createPortalClient } from './portal-client.mjs';
 
 let apiError = (status, code, message) => Object.assign(new Error(message || code), { status, code });
@@ -81,7 +81,13 @@ function kopecks(value) {
   return Math.round(Number(text) * 100);
 }
 
-export function createPortalDesk({ db, config, fetchImpl }) {
+const INVITE_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const INVITE_FORM_HOURS = 48;
+const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
+const plusMs = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
+
+export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
+  const inviteTtlDays = Number(inviteDays) > 0 ? Number(inviteDays) : 14;
   const portal = config.portalJobsUrl
     ? createPortalClient({ baseUrl: config.portalJobsUrl, token: config.portalServiceToken, fetchImpl })
     : null;
@@ -569,6 +575,11 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       const row = db.prepare('SELECT id, status, tariff_id FROM portal_installations WHERE id=?').get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
       if (row.status === 'lead') return { installationId: id, status: row.status, automation: false };
+      if (row.status === 'invited') {
+        const invite = db.prepare('SELECT used_at, form_until FROM portal_invites WHERE installation_id=?').get(id);
+        const open = invite?.used_at && invite.form_until > now();
+        return { installationId: id, status: open ? 'awaiting_contact' : 'invite_expired', tariffId: row.tariff_id, automation: false };
+      }
       if (!portal) return { installationId: id, status: row.status, automation: false };
       let result;
       try { result = await portal.syncPayment({ installation_id: id }); }
@@ -645,6 +656,135 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       );
       journal(id, 'host_address', '', 'site');
       return { installationId: id, status: result.status || '', blocker: result.error || '', missing: result.missing || [] };
+    },
+
+    // Ссылка-приглашение для оплаты вне сайта. Создаётся пустая персона с предложенным тарифом, токен виден один раз.
+    createInvite(body) {
+      rejectCard(body);
+      const tariffId = String(body.tariffId || '');
+      if (!TARIFFS.has(tariffId)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
+      const note = String(body.note || '').trim().slice(0, 100);
+      let ref = '';
+      if (body.ref) {
+        ref = cleanRef(body.ref);
+        if (!ref) throw apiError(400, 'BAD_REF', 'Код брони сервера должен быть вида r-… (bin/ref-link.mjs).');
+      }
+      const days = body.days == null || body.days === '' ? inviteTtlDays : Number(body.days);
+      if (!Number.isFinite(days) || days < 1 || days > 90) throw apiError(400, 'BAD_DAYS', 'Срок ссылки: от 1 до 90 суток.');
+      const created = now();
+      const expiresAt = plusMs(created, days * 86400000);
+      const installationId = `site_${randomBytes(8).toString('hex')}`;
+      const token = randomBytes(32).toString('base64url');
+      const customer = db.prepare("INSERT INTO portal_customers(name, email, created_at) VALUES(?, '', ?)").run(
+        note ? `Приглашение: ${note}` : 'Приглашение', created,
+      );
+      db.prepare(`INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, reserve_ref, created_at)
+        VALUES(?, ?, ?, '', 'invited', ?, ?)`).run(installationId, Number(customer.lastInsertRowid), tariffId, ref, created);
+      const invite = db.prepare(`INSERT INTO portal_invites(token_hash, installation_id, tariff_id, reserve_ref, note, created_by, created_at, expires_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?)`).run(tokenHash(token), installationId, tariffId, ref, note, String(body.actor || 'crm'), created, expiresAt);
+      journal(installationId, 'invite_created', String(invite.lastInsertRowid), body.actor || 'crm');
+      const site = config.sitePublicUrl || '';
+      return {
+        inviteId: Number(invite.lastInsertRowid), installationId, tariffId, expiresAt, reserved: Boolean(ref),
+        path: '/invite/' + token, url: site ? site + '/invite/' + token : '',
+      };
+    },
+
+    listInvites() {
+      const at = now();
+      return db.prepare(`SELECT id, installation_id AS installationId, tariff_id AS tariffId, note, reserve_ref <> '' AS reserved,
+        created_by AS createdBy, created_at AS createdAt, expires_at AS expiresAt, used_at AS usedAt, form_until AS formUntil,
+        completed_at AS completedAt, revoked_at AS revokedAt FROM portal_invites ORDER BY id DESC LIMIT 200`).all().map((row) => ({
+        ...row,
+        reserved: row.reserved === 1,
+        state: row.completedAt ? 'completed' : row.revokedAt ? 'revoked'
+          : row.usedAt ? (row.formUntil > at ? 'filling' : 'form_expired')
+            : row.expiresAt > at ? 'open' : 'expired',
+      }));
+    },
+
+    revokeInvite(body) {
+      const id = Number(body.id);
+      const row = Number.isInteger(id) ? db.prepare('SELECT id, installation_id AS installationId, completed_at AS completedAt, revoked_at AS revokedAt FROM portal_invites WHERE id=?').get(id) : null;
+      if (!row) throw apiError(404, 'UNKNOWN_INVITE', 'Приглашение не найдено.');
+      if (row.completedAt) throw apiError(409, 'INVITE_COMPLETED', 'Анкета уже заполнена, ссылку не отозвать.');
+      if (!row.revokedAt) {
+        db.prepare('UPDATE portal_invites SET revoked_at=? WHERE id=?').run(now(), id);
+        db.prepare("UPDATE portal_installations SET status='revoked' WHERE id=? AND status='invited'").run(row.installationId);
+        journal(row.installationId, 'invite_revoked', String(id), body.actor || 'crm');
+      }
+      return { id, revoked: true };
+    },
+
+    // Открытие ссылки гасит токен. Один и тот же ответ на любую причину отказа: по нему нельзя перебирать токены.
+    openInvite(body) {
+      const invalid = () => apiError(404, 'INVITE_INVALID', 'Ссылка недействительна или уже использована.');
+      const token = String(body.token || '');
+      if (!INVITE_TOKEN.test(token)) throw invalid();
+      const row = db.prepare('SELECT id, installation_id AS installationId, tariff_id AS tariffId FROM portal_invites WHERE token_hash=?').get(tokenHash(token));
+      if (!row) throw invalid();
+      const at = now();
+      const used = db.prepare(`UPDATE portal_invites SET used_at=?, form_until=? WHERE id=? AND used_at IS NULL AND revoked_at IS NULL
+        AND completed_at IS NULL AND expires_at>?`).run(at, plusMs(at, INVITE_FORM_HOURS * 3600000), row.id, at);
+      if (!used.changes) throw invalid();
+      journal(row.installationId, 'invite_opened', String(row.id), 'site');
+      return { installationId: row.installationId, tariffId: row.tariffId };
+    },
+
+    // Анкета по приглашению: заполняет пустую персону и подтверждает внешнюю оплату в Портале, дальше обычная установка.
+    async submitInviteContact(body) {
+      requirePortal();
+      rejectCard(body);
+      const id = String(body.installationId || '');
+      const invite = db.prepare(`SELECT id, tariff_id AS tariffId, reserve_ref AS reserveRef, note, used_at AS usedAt, form_until AS formUntil,
+        completed_at AS completedAt, revoked_at AS revokedAt FROM portal_invites WHERE installation_id=?`).get(id);
+      const gone = () => apiError(410, 'INVITE_EXPIRED', 'Ссылка устарела. Попросите новую.');
+      if (!invite || invite.revokedAt || invite.completedAt || !invite.usedAt || invite.formUntil <= now()) throw gone();
+      const name = String(body.name || '').trim();
+      const email = String(body.email || '').trim();
+      const telegram = String(body.telegram || '').trim();
+      if (!name || name.length > 120) throw apiError(400, 'BAD_NAME', 'Нужно имя.');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 200) throw apiError(400, 'BAD_EMAIL', 'Нужна электронная почта.');
+      if (telegram.length > 200 || /[\r\n]/.test(telegram)) throw apiError(400, 'BAD_TELEGRAM', 'Некорректный Telegram.');
+      if (body.offerAccepted !== true || body.privacyAccepted !== true) throw apiError(400, 'CONSENT_REQUIRED', 'Нужны оферта и политика.');
+      const claimed = db.prepare('UPDATE portal_invites SET completed_at=? WHERE id=? AND completed_at IS NULL AND revoked_at IS NULL').run(now(), invite.id);
+      if (!claimed.changes) throw gone();
+      const card = db.prepare('SELECT customer_id AS customerId FROM portal_installations WHERE id=?').get(id);
+      const known = db.prepare('SELECT id, name FROM portal_customers WHERE email=?').get(email);
+      let previous = null;
+      if (known && known.id !== card.customerId) {
+        db.prepare('UPDATE portal_installations SET customer_id=? WHERE id=?').run(known.id, id);
+        previous = card.customerId;
+        if (!String(known.name || '').trim()) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(name, known.id);
+      } else {
+        db.prepare('UPDATE portal_customers SET name=?, email=? WHERE id=?').run(name, email, card.customerId);
+      }
+      if (previous && !db.prepare('SELECT 1 FROM portal_installations WHERE customer_id=?').get(previous)) {
+        db.prepare('DELETE FROM portal_customers WHERE id=?').run(previous);
+      }
+      db.prepare('INSERT INTO portal_payment_requests (name, body, actor, created_at) VALUES (?, ?, ?, ?)').run(name, [
+        `Анкета по ссылке-приглашению (оплата вне сайта), тариф ${invite.tariffId}`,
+        invite.note ? `Заметка: ${invite.note}` : '',
+        `Почта: ${email}`,
+        telegram ? `Telegram: ${telegram}` : '',
+        `Установка: ${id}`,
+        invite.reserveRef ? `Код брони сервера: ${invite.reserveRef.slice(0, 6)}…` : '',
+        'Оферта и политика приняты.',
+      ].filter(Boolean).join('\n'), 'invite', now());
+      let result;
+      try {
+        result = await portal.confirmExternal({
+          installation_id: id, tariff_id: invite.tariffId, contact: email, ...(invite.reserveRef ? { reserve_ref: invite.reserveRef } : {}),
+        });
+      } catch (err) {
+        // Портал недоступен: анкету можно отправить ещё раз.
+        db.prepare('UPDATE portal_invites SET completed_at=NULL WHERE id=?').run(invite.id);
+        fail(err);
+      }
+      const status = result.provision?.status || 'paid';
+      db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(status, result.provision?.error || '', id);
+      journal(id, 'invite_completed', String(invite.id), 'site');
+      return { installationId: id, status, blocker: result.provision?.error || '', missing: result.provision?.missing || [], tariffId: invite.tariffId };
     },
 
     async submitBotToken(body) {

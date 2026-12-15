@@ -12,7 +12,8 @@ export async function register(app, ctx) {
   if (!config.portalJobsUrl) throw new Error('PORTAL_JOBS_URL нужен для расширения portal.');
   bindPortal(ctx);
   migratePortal(db);
-  const portalDesk = createPortalDesk({ db, config });
+  // Срок ссылки-приглашения до первого открытия, сутки (по умолчанию 14).
+  const portalDesk = createPortalDesk({ db, config, inviteDays: Number(process.env.PORTAL_INVITE_DAYS) || undefined });
   app.get('/api/portal', auth, async (_req, res) => res.json(await portalDesk.list()));
   app.get('/api/portal/access-script', auth, async (req, res) => {
     res.json(await portalDesk.accessScript(req.query.user));
@@ -92,6 +93,19 @@ export async function register(app, ctx) {
     }
     next();
   }
+  app.post('/api/portal/invites', auth, (req, res) => {
+    res.status(201).json(portalDesk.createInvite({ ...req.body, actor: req.user.name }));
+  });
+  app.get('/api/portal/invites', auth, (_req, res) => res.json({ invites: portalDesk.listInvites() }));
+  app.post('/api/portal/invites/:id/revoke', auth, (req, res) => {
+    res.json(portalDesk.revokeInvite({ id: req.params.id, actor: req.user.name }));
+  });
+  app.post('/api/site/invites/open', siteIntake, (req, res) => {
+    res.json(portalDesk.openInvite({ token: req.body?.token }));
+  });
+  app.post('/api/site/orders/:id/contact', siteIntake, async (req, res) => {
+    res.json(await portalDesk.submitInviteContact({ ...req.body, installationId: req.params.id }));
+  });
   app.post('/api/site/external-orders', siteIntake, async (req, res) => {
     res.status(201).json(await portalDesk.openSiteOrder({...req.body, kind:'payment', subscriptionAccepted:false}, true));
   });

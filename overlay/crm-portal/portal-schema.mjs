@@ -32,6 +32,22 @@ export function migratePortal(db) {
     actor TEXT NOT NULL,
     created_at TEXT NOT NULL
   );`);
+  // Ссылки-приглашения для оплаты вне сайта. Токен хранится только хешем (sha256), в открытом виде его видит один создатель.
+  db.exec(`CREATE TABLE IF NOT EXISTS portal_invites (
+    id INTEGER PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    installation_id TEXT NOT NULL,
+    tariff_id TEXT NOT NULL,
+    reserve_ref TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    form_until TEXT,
+    completed_at TEXT,
+    revoked_at TEXT
+  );`);
   const columns = db.prepare('PRAGMA table_info(portal_installations)').all();
   if (!columns.some((column) => column.name === 'blocker')) {
     db.exec("ALTER TABLE portal_installations ADD COLUMN blocker TEXT NOT NULL DEFAULT ''");
