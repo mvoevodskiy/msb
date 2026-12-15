@@ -14,7 +14,7 @@ async function world(t, options = {}) {
     for await (const chunk of req) chunks.push(chunk);
     bodies.push({ url: req.url, body: JSON.parse(Buffer.concat(chunks).toString() || '{}') });
     res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
-      installationId: 'site_0123456789abcdef', requestId: 1, status: 'awaiting_payment', paymentUrl: 'https://pay.test/x', bank: 'sandbox',
+      installationId: 'site_0123456789abcdef', requestId: 1, status: 'awaiting_payment', paymentUrl: 'https://pay.test/x', bank: 'off',
     }));
   });
   crm.listen(0, '127.0.0.1');
