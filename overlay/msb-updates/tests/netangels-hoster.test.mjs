@@ -107,3 +107,16 @@ test('the memory floor tolerates the kernel reserve of a 4 GB machine', async ()
   assert.equal(memoryFloorMb(4096) > 2048, true);
   assert.equal(memoryFloorMb(1400), 1330);
 });
+
+test('an unread memory size is retried and never upgrades the tariff', async () => {
+  const { fitNetangelsMemory } = await import('../src/hoster/netangels.mjs');
+  const reads = [0, 0, 4011];
+  let changes = 0;
+  const fetchImpl = async () => { changes += 1; throw new Error('no tariff change expected'); };
+  const mb = await fitNetangelsMemory({ token: 't', serverId: '1', ladder: ['start_4'], minMb: 3891, readMb: async () => reads.shift() ?? 4011, retryMs: 1, fetchImpl });
+  assert.equal(mb, 4011);
+  assert.equal(changes, 0);
+  const none = await fitNetangelsMemory({ token: 't', serverId: '1', ladder: ['start_4'], minMb: 3891, readMb: async () => 0, retries: 2, retryMs: 1, fetchImpl });
+  assert.equal(none, 0);
+  assert.equal(changes, 0);
+});

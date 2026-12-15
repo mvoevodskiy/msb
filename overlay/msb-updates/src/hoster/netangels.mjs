@@ -223,8 +223,16 @@ export async function fitNetangelsMemory({
   readMb,
   waitReady,
   fetchImpl,
+  retries = 4,
+  retryMs = 5000,
 }) {
+  // 0 — память не прочитана (SSH ещё не готов): это не повод менять тариф на дорогой.
   let mb = await readMb();
+  for (let i = 0; mb <= 0 && i < retries; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, retryMs));
+    mb = await readMb();
+  }
+  if (mb <= 0) return mb;
   for (const tariff of ladder) {
     if (mb >= minMb) return mb;
     await changeNetangelsTariff({ token, serverId, tariff, fetchImpl });
