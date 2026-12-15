@@ -46,6 +46,13 @@ export function createPortalClient({ baseUrl, token, fetchImpl = fetch }) {
     poolPlatform: () => call('/v1/pools/platform'),
     setPoolPlatform: (body) => call('/v1/pools/platform', { method: 'POST', body: JSON.stringify(body) }),
     clearPoolPlatform: () => call('/v1/pools/platform', { method: 'DELETE' }),
+    auths: () => call('/v1/pools/auths'),
+    authAdd: (body) => call('/v1/pools/auths', { method: 'POST', body: JSON.stringify(body) }),
+    authRelease: (body) => call('/v1/pools/auths/release', { method: 'POST', body: JSON.stringify(body) }),
+    authRemove: (body) => call('/v1/pools/auths/remove', { method: 'POST', body: JSON.stringify(body) }),
+    tokens: () => call('/v1/admin/tokens'),
+    tokenIssue: (body) => call('/v1/admin/tokens', { method: 'POST', body: JSON.stringify(body) }),
+    tokenRevoke: (body) => call('/v1/admin/tokens/revoke', { method: 'POST', body: JSON.stringify(body) }),
     reserveServer: (body) => call('/v1/pools/servers/reserve', { method: 'POST', body: JSON.stringify(body) }),
   };
 }

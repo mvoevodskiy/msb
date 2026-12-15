@@ -58,6 +58,15 @@ const POOL_KINDS = new Set(['servers', 'models', 'bots']);
 const TEXT = {
   bad_pool: 'Пул должен быть servers, models или bots.',
   dup_server: 'Такой сервер уже есть в пуле.',
+  bad_agent: 'Агент: cursor, grok, codex или claude.',
+  bad_auth_path: 'Этот файл не входит в набор авторизации агента.',
+  bad_auth_file: 'Файл авторизации пустой, слишком большой или не JSON.',
+  auth_missing_main: 'Нет главного файла авторизации агента.',
+  assigned: 'Авторизация занята установкой. Сначала освободите её (с подтверждением).',
+  auth_store_off: 'Хранилище авторизаций на Портале не включено.',
+  bad_tg: 'Нужен числовой Telegram ID владельца токена.',
+  bad_kind: 'Вид токена: install_box, installer_session или admin_publish.',
+  bad_scope: 'Неизвестное право токена.',
   bad_model: 'Нужны название и ключ модели (без пробелов).',
   bad_env_key: 'Переменная окружения: латиница в верхнем регистре, цифры и _, от 3 символов.',
   bad_bot: 'Нужны название и токен Telegram-бота вида 123456:ABC…',
@@ -612,6 +621,61 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       try { await portal.reserveServer({ id: serverId, reserved_for: null }); } catch (err) { fail(err); }
       journal('', 'ref_dropped', serverId, body.actor || 'crm');
       return { serverId, dropped: true };
+    },
+
+    // Авторизации агентов (cursor, grok, codex, claude) в хранилище Портала. Содержимое файлов в CRM не хранится
+    // и в ответах не возвращается: только метаданные и отпечаток.
+    async auths() {
+      requirePortal();
+      try { return await portal.auths(); } catch (err) { fail(err); }
+    },
+
+    async authAdd(body) {
+      requirePortal();
+      const agent = String(body?.agent || '');
+      const files = Array.isArray(body?.files) ? body.files.map((file) => ({ path: String(file?.path || ''), content_b64: String(file?.content_b64 || '') })) : [];
+      const label = String(body?.label || '').trim().slice(0, 120);
+      let added;
+      try { added = await portal.authAdd({ agent, label, files }); } catch (err) { fail(err); }
+      journal('', 'auth_add', agent + ':' + (added?.id || ''), body.actor || 'crm');
+      return added;
+    },
+
+    async authChange(action, body) {
+      requirePortal();
+      const id = String(body?.id || '');
+      if (!/^auth_[A-Za-z0-9_-]{4,64}$/.test(id)) throw apiError(404, 'UNKNOWN_AUTH', 'Авторизация не найдена.');
+      let result;
+      try {
+        result = action === 'remove' ? await portal.authRemove({ id }) : await portal.authRelease({ id, force: body.force === true });
+      } catch (err) { fail(err); }
+      journal(result?.installation_id || '', 'auth_' + action, id, body.actor || 'crm');
+      return result;
+    },
+
+    // Токены Портала (замена bin/tokens.mjs). Открытый токен возвращается только при выпуске.
+    async tokens() {
+      requirePortal();
+      try { return await portal.tokens(); } catch (err) { fail(err); }
+    },
+
+    async tokenIssue(body) {
+      requirePortal();
+      const payload = { tg_user_id: Number(body?.tgUserId), kind: String(body?.kind || 'install_box') };
+      if (Array.isArray(body?.scopes) && body.scopes.length) payload.scopes = body.scopes.map(String);
+      let result;
+      try { result = await portal.tokenIssue(payload); } catch (err) { fail(err); }
+      journal('', 'token_issue', String(result?.meta?.token_id || ''), body.actor || 'crm');
+      return result;
+    },
+
+    async tokenRevoke(body) {
+      requirePortal();
+      const tokenId = String(body?.tokenId || '');
+      let result;
+      try { result = await portal.tokenRevoke({ token_id: tokenId }); } catch (err) { fail(err); }
+      journal('', 'token_revoke', tokenId, body.actor || 'crm');
+      return result;
     },
 
     // Заказ не в рублях оплачен вне банка. Сотрудник подтверждает оплату — Портал запускает ту же установку.

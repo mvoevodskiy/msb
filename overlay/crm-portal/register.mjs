@@ -44,6 +44,26 @@ export async function register(app, ctx) {
   app.post('/api/portal/pools/remove', auth, async (req, res) => {
     res.json(await portalDesk.poolChange('remove', { ...req.body, actor: req.user.name }));
   });
+  // Авторизации агентов в хранилище Портала: список с отпечатками, добавление файлов, освобождение, удаление.
+  app.get('/api/portal/auths', auth, async (_req, res) => res.json(await portalDesk.auths()));
+  app.post('/api/portal/auths', auth, async (req, res) => {
+    res.status(201).json(await portalDesk.authAdd({ ...req.body, actor: req.user.name }));
+  });
+  app.post('/api/portal/auths/release', auth, async (req, res) => {
+    res.json(await portalDesk.authChange('release', { ...req.body, actor: req.user.name }));
+  });
+  app.post('/api/portal/auths/remove', auth, async (req, res) => {
+    res.json(await portalDesk.authChange('remove', { ...req.body, actor: req.user.name }));
+  });
+  // Токены Портала — только администратор CRM.
+  const adminOnly = (req, _res, next) => (req.user?.role === 'admin' ? next() : next(apiError(403, 'FORBIDDEN', 'Доступно только администратору.')));
+  app.get('/api/portal/tokens', auth, adminOnly, async (_req, res) => res.json(await portalDesk.tokens()));
+  app.post('/api/portal/tokens', auth, adminOnly, async (req, res) => {
+    res.status(201).json(await portalDesk.tokenIssue({ ...req.body, actor: req.user.name }));
+  });
+  app.post('/api/portal/tokens/:id/revoke', auth, adminOnly, async (req, res) => {
+    res.json(await portalDesk.tokenRevoke({ tokenId: req.params.id, actor: req.user.name }));
+  });
   // Бронь сервера пула под ссылку клиента (замена bin/ref-link.mjs для экрана CRM).
   app.post('/api/portal/refs', auth, async (req, res) => {
     res.status(201).json(await portalDesk.reserveServer({ ...req.body, actor: req.user.name }));
