@@ -43,7 +43,7 @@ test('netangels create waits for Active, opens ssh, and does not echo the key', 
   assert.equal(server.status, 'Active');
   const create = calls.find((call) => call.method === 'POST' && call.url.endsWith('/cloud/vms/'));
   const body = JSON.parse(create.body);
-  assert.equal(body.tariff, 'start_2');
+  assert.equal(body.tariff, 'start_3');
   assert.equal(body.is_backup_enabled, false);
   assert.equal(body.key_value, 'ssh-ed25519 AAAA installer');
   assert.equal(calls.filter((call) => call.url.endsWith('/ssh/create/')).length, 1);

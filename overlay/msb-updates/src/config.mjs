@@ -104,11 +104,11 @@ export function loadConfig(envMap = process.env) {
       digitaloceanSize: envMap.HOSTER_DO_SIZE || 's-2vcpu-4gb',
       digitaloceanRegion: envMap.HOSTER_DO_REGION || 'fra1',
       digitaloceanImage: envMap.HOSTER_DO_IMAGE || 'ubuntu-24-04-x64',
-      netangelsTariff: envMap.NETANGELS_TARIFF || 'start_2',
+      netangelsTariff: envMap.NETANGELS_TARIFF || 'start_3',
       netangelsImage: envMap.NETANGELS_IMAGE || 'img_debian-bookworm',
       netangelsDisk: Number(envMap.NETANGELS_DISK || 10),
       netangelsMinMemoryMb: Number(envMap.NETANGELS_MIN_MEMORY_MB || 1400),
-      netangelsUpgrade: envMap.NETANGELS_UPGRADE || 'start_3,start_4',
+      netangelsUpgrade: envMap.NETANGELS_UPGRADE || 'start_4',
       telegram: {
         endpoint: envMap.NETANGELS_TG_WG_ENDPOINT || '',
         publicKey: envMap.NETANGELS_TG_WG_PUBKEY || '',

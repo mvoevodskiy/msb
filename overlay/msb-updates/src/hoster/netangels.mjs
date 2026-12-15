@@ -94,7 +94,7 @@ export async function createNetangelsServer({
   token,
   name,
   publicKey,
-  tariff = 'start_2',
+  tariff = 'start_3',
   image = 'img_debian-bookworm',
   diskSize = 10,
   fetchImpl = globalThis.fetch,
