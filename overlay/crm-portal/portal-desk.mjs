@@ -15,6 +15,12 @@ export function bindPortal(deps = {}) {
 }
 
 const TARIFFS = new Set(['start', 'full', 'max']);
+// Код брони сервера (bin/ref-link.mjs в Портале): сайт кладёт его в заказ из HttpOnly-cookie, браузер сам его не присылает.
+const REF_CODE = /^r-[a-z2-7]{26}$/;
+export function cleanRef(value) {
+  const code = String(value || '').trim().toLowerCase();
+  return REF_CODE.test(code) ? code : '';
+}
 const CARD_SEGMENTS = new Set(['card', 'cards', 'pan', 'cvv', 'cvc', 'cvv2', 'cvc2', 'cardnumber', 'cardholder']);
 
 // Поле карты по границам сегментов ключа: card, pan, cvv, cvc, card_number, cardNumber.
@@ -449,9 +455,10 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         : rememberCustomer(name, contact);
       const installationId = `site_${randomBytes(8).toString('hex')}`;
       const status = kind === 'payment' ? 'awaiting_payment' : 'lead';
+      const reserveRef = kind === 'payment' ? cleanRef(body.ref) : '';
       db.prepare(`INSERT INTO portal_installations
-        (id, customer_id, tariff_id, period_end, status, created_at) VALUES (?, ?, ?, '', ?, ?)`).run(
-        installationId, customerId, kind === 'payment' ? tariffId : '', status, now(),
+        (id, customer_id, tariff_id, period_end, status, reserve_ref, created_at) VALUES (?, ?, ?, '', ?, ?, ?)`).run(
+        installationId, customerId, kind === 'payment' ? tariffId : '', status, reserveRef, now(),
       );
       const requestBody = [
         kind === 'business' ? 'Заявка с сайта, для бизнеса' : kind === 'appeal' ? 'Обращение: возврат или отмена подписки' : `Заявка на оплату тарифа ${tariffId}`,
@@ -464,6 +471,7 @@ export function createPortalDesk({ db, config, fetchImpl }) {
         kind === 'business' ? `Контакт: ${contact}` : `Почта: ${contact}`,
         kind === 'payment' && telegram ? `Telegram: ${telegram}` : '',
         `Установка: ${installationId}`,
+        reserveRef ? `Код брони сервера: ${reserveRef.slice(0, 6)}…` : '',
         note ? `Комментарий: ${note}` : '',
       ].filter(Boolean).join('\n');
       const request = db.prepare('INSERT INTO portal_payment_requests (name, body, actor, created_at) VALUES (?, ?, ?, ?)').run(
@@ -481,6 +489,7 @@ export function createPortalDesk({ db, config, fetchImpl }) {
             defer: true,
             days: 30,
             contact: contact,
+            ...(reserveRef ? { reserve_ref: reserveRef } : {}),
             success_url: config.sitePublicUrl ? `${config.sitePublicUrl}/success?id=${installationId}` : '',
             fail_url: config.sitePublicUrl ? `${config.sitePublicUrl}/error?id=${installationId}` : '',
           });
@@ -542,11 +551,12 @@ export function createPortalDesk({ db, config, fetchImpl }) {
       requirePortal();
       rejectCard(body);
       const id = String(body.installationId || '');
-      const row = db.prepare('SELECT id, tariff_id FROM portal_installations WHERE id=?').get(id);
+      const row = db.prepare(`SELECT i.id, i.tariff_id, i.reserve_ref AS reserveRef, COALESCE(c.email, '') AS email
+        FROM portal_installations i LEFT JOIN portal_customers c ON c.id=i.customer_id WHERE i.id=?`).get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
       if (!TARIFFS.has(row.tariff_id)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
       let result;
-      try { result = await portal.confirmExternal({ installation_id: id, tariff_id: row.tariff_id }); }
+      try { result = await portal.confirmExternal({ installation_id: id, tariff_id: row.tariff_id, ...(row.reserveRef ? { reserve_ref: row.reserveRef } : {}), ...(row.email ? { contact: row.email } : {}) }); }
       catch (err) { fail(err); }
       const status = result.provision?.status || 'paid';
       db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(status, result.provision?.error || '', id);

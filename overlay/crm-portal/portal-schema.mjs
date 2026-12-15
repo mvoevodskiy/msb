@@ -36,6 +36,10 @@ export function migratePortal(db) {
   if (!columns.some((column) => column.name === 'blocker')) {
     db.exec("ALTER TABLE portal_installations ADD COLUMN blocker TEXT NOT NULL DEFAULT ''");
   }
+  if (!columns.some((column) => column.name === 'reserve_ref')) {
+    // Код брони сервера из ссылки с сайта (r-…): едет в Портал при оплате и при подтверждении внешней оплаты.
+    db.exec("ALTER TABLE portal_installations ADD COLUMN reserve_ref TEXT NOT NULL DEFAULT ''");
+  }
   const customers = db.prepare('PRAGMA table_info(portal_customers)').all();
   if (!customers.some((column) => column.name === 'email')) {
     db.exec("ALTER TABLE portal_customers ADD COLUMN email TEXT NOT NULL DEFAULT ''");
