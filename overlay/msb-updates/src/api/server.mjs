@@ -12,6 +12,7 @@ import { handleInstaller } from '../installer/http.mjs';
 import { handlePayments } from '../payments/http.mjs';
 import { handlePools } from '../pools/http.mjs';
 import { handleAdminTokens } from './admin-tokens.mjs';
+import { handleOwnerAlert } from './owner-alert-http.mjs';
 import { serviceActor } from '../jobs/http.mjs';
 import { purgeTestInstallation } from '../e2e/purge.mjs';
 import { acceptCrmUpdate } from '../notify/bind.mjs';
@@ -107,6 +108,7 @@ export function createServer(ctx) {
     })) return;
     if (await handlePools(req, res, url, ctx)) return;
     if (await handleAdminTokens(req, res, url, ctx)) return;
+    if (await handleOwnerAlert(req, res, url, ctx)) return;
     // Удаление тестовых данных e2e (почта e2e+…@example.com): только с сервисным токеном.
     if (req.method === 'POST' && pathname === '/v1/e2e/purge') {
       if (!serviceActor(ctx, req)) return sendJson(res, 401, { error: 'unauthorized' });
