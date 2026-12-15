@@ -68,8 +68,28 @@ T=\$(grep '^PORTAL_SERVICE_TOKEN=' ~/msb-updates/env | cut -d= -f2-)
 printf %s '$body' | base64 -d | curl -s -m 30 -w ' %{http_code}' -X POST -H "Authorization: Bearer \$T" -H 'content-type: application/json' --data-binary @- http://127.0.0.1:8788/v1/admin/owner-alert
 EOF
 )"
-  say "уведомление владельцу: $out"
-  [[ "$out" == *'"sent"'*' 200' ]]
+  say "уведомление владельцу (тема владельца через Портал): $out"
+  [[ "$out" == *'"sent"'*' 200' ]] && return 0
+  # Запасной путь (тема владельца не настроена или не ответила): тот же, что шаг «Приветствие Михаилу» —
+  # бот TG_TEST_BOT из .env репозитория пишет на первый INSTALLER_ADMIN_TG_IDS Портала. Токен не печатается.
+  say "запасной путь: бот TG_TEST_BOT → INSTALLER_ADMIN_TG_IDS"
+  TEXT="$text" HERE="$HERE" REPO="$REPO" DEPLOY_HOST="$DEPLOY_HOST" node --input-type=module -e '
+    import path from "node:path";
+    const e = process.env;
+    const { readEnvFile, createRemote, redactor } = await import(path.join(e.HERE, "client-journey.mjs"));
+    const env = readEnvFile(path.join(e.REPO, ".env"));
+    const redact = redactor([env.TG_TEST_BOT, env.NETANGELS_API_KEY]);
+    try {
+      if (!env.TG_TEST_BOT) throw new Error("нет TG_TEST_BOT в .env");
+      const chat = createRemote(e.DEPLOY_HOST, redact).adminTgId();
+      const r = await (await fetch("https://api.telegram.org/bot" + env.TG_TEST_BOT + "/sendMessage", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: e.TEXT }),
+        signal: AbortSignal.timeout(30000) })).json();
+      if (!r.ok) throw new Error("sendMessage: " + (r.description || "ошибка"));
+      console.log("запасной путь: доставлено");
+    } catch (err) { console.log("запасной путь: НЕ доставлено — " + redact(err.message).slice(0, 200)); process.exit(1); }
+  ' 2>&1 | while IFS= read -r line; do say "$line"; done
+  return "${PIPESTATUS[0]}"
 }
 
 HISTORY="$HERE/history.jsonl"

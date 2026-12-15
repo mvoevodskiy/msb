@@ -25,8 +25,12 @@ tar -C "$REPO" -czf "$snap" \
 "${SSH[@]}" "$HOST" "cat > '$REMOTE_ROOT/data/bootstrap-snapshot.tar.gz'" < "$snap"
 rm -f "$snap"
 
+# Ничего не удаляем: прежние app и crm-portal переносятся в резервную копию на сервере.
+DEPLOY_TS="$(date +%Y%m%d-%H%M%S)"
+BK="$REMOTE_ROOT/../backups/pre-$DEPLOY_TS-deploy"
+"${SSH[@]}" "$HOST" "mkdir -p '$BK' && cp -a '$REMOTE_ROOT/env' '$BK/env' 2>/dev/null; true"
 tar -C "$ROOT" --exclude=node_modules --exclude=data-runtime --exclude=.git -czf - . \
-  | "${SSH[@]}" "$HOST" "rm -rf '$REMOTE_ROOT/app' && mkdir -p '$REMOTE_ROOT/app' && tar -C '$REMOTE_ROOT/app' -xzf -"
+  | "${SSH[@]}" "$HOST" "{ [ ! -e '$REMOTE_ROOT/app' ] || mv '$REMOTE_ROOT/app' '$BK/app-prev'; } && mkdir -p '$REMOTE_ROOT/app' && tar -C '$REMOTE_ROOT/app' -xzf -"
 
 if [[ -d /tmp/msb-updates-data ]]; then
   tar -C /tmp/msb-updates-data -czf - . \
@@ -34,7 +38,7 @@ if [[ -d /tmp/msb-updates-data ]]; then
 fi
 
 tar -C "$REPO/overlay/crm-portal" --exclude tests -czf - . \
-  | "${SSH[@]}" "$HOST" "rm -rf '$REMOTE_ROOT/crm-portal' && mkdir -p '$REMOTE_ROOT/crm-portal' && tar -C '$REMOTE_ROOT/crm-portal' -xzf -"
+  | "${SSH[@]}" "$HOST" "{ [ ! -e '$REMOTE_ROOT/crm-portal' ] || mv '$REMOTE_ROOT/crm-portal' '$BK/crm-portal-moved'; } && mkdir -p '$REMOTE_ROOT/crm-portal' && tar -C '$REMOTE_ROOT/crm-portal' -xzf -"
 
 "${SSH[@]}" "$HOST" \
   "REMOTE_ROOT=$(printf %q "$REMOTE_ROOT") PUBLIC_BASE_URL=$(printf %q "${PUBLIC_BASE_URL:-}") PORT_OVERRIDE=$(printf %q "${PORT:-}") bash -s" <<'EOF'
@@ -95,12 +99,17 @@ if [[ -f "$REMOTE_ROOT/crm-portal/register.mjs" ]]; then
 fi
 PORT="$(awk -F= '$1=="PORT"{print $2}' "$REMOTE_ROOT/env" | tail -1)"
 export PORT="${PORT:-8788}"
-"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml build
+docker tag msb-updates:local "msb-updates:pre-$(date +%Y%m%d-%H%M)" 2>/dev/null || true
+"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml build msb-updates
+# База (msb-portal-db) не пересоздаётся никогда: поднимаем её, только если её нет, а приложение — с --no-deps.
+if ! docker inspect msb-portal-db >/dev/null 2>&1; then
+  "${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml up -d portal-db
+fi
 docker rm -f msb-updates >/dev/null 2>&1 || true
 systemctl --user disable --now msb-updates.service || true
 rm -f "$HOME/.config/systemd/user/msb-updates.service"
 systemctl --user daemon-reload || true
-"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml up -d --force-recreate
+"${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml up -d --no-deps --force-recreate msb-updates
 sleep 2
 "${COMPOSE[@]}" -p msb-updates -f deploy/compose.yaml ps
 curl -fsS "http://127.0.0.1:${PORT}/healthz" || true
