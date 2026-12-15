@@ -32,10 +32,12 @@ export function parseArgs(argv) {
     else if (key === '--no-commit') out.commit = false;
     else if (key === '--email-example') out.emailExample = true;
     else if (key === '--cleanup-only') out.cleanupOnly = next();
+    else if (key === '--run-id') out.runId = next();
     else if (key === '--help' || key === '-h') out.help = true;
     else throw new Error('неизвестный флаг: ' + key);
   }
   if (!['max', 'full'].includes(out.tariff)) throw new Error('--tariff max|full');
+  if (out.runId !== undefined && !/^\d{8}t\d{4}-[0-9a-f]{4}$/.test(out.runId)) throw new Error('--run-id вида 20261216t1200-ab12');
   if (out.tariff === 'full' && !out.host && !out.help && !out.cleanupOnly) throw new Error('для full нужен --host user@ip[:port]');
   return out;
 }
@@ -171,7 +173,7 @@ async function main() {
   const redact = redactor([env.NETANGELS_API_KEY, env.TG_TEST_BOT]);
   const remote = createRemote(opts.deployHost, redact);
   const na = createNetangels(env.NETANGELS_API_KEY);
-  const runId = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).toLowerCase() + '-' + randomBytes(2).toString('hex');
+  const runId = opts.runId || new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).toLowerCase() + '-' + randomBytes(2).toString('hex');
   // Почта клиента — ящик бота (plus-адрес), письмо проверяется в нём; --email-example — запасной вариант @example.com.
   const email = opts.emailExample ? 'e2e+' + runId + '@example.com' : 'mvoevodskiy+e2e-' + runId + '@mail.grokbot.com';
   const started = Date.now();

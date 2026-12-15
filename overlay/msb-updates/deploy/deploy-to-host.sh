@@ -106,3 +106,8 @@ sleep 2
 curl -fsS "http://127.0.0.1:${PORT}/healthz" || true
 echo
 EOF
+
+# Сквозной прогон после выкладки (tools/e2e/README.md). Отключить: MSB_E2E_AFTER_DEPLOY=0.
+if [[ "${MSB_E2E_AFTER_DEPLOY:-1}" != 0 && -x "$REPO/tools/e2e/after-deploy.sh" ]]; then
+  "$REPO/tools/e2e/after-deploy.sh" --deploy-host "$HOST" || echo "e2e после выкладки не запустился" >&2
+fi

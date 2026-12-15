@@ -3,7 +3,33 @@
 `tools/e2e/client-journey.mjs` проходит весь путь клиента на проде (сервер 192.168.33.202, сайт https://aide.win)
 и после прогона удаляет всё тестовое. Запускать после каждой выкладки на прод.
 
-## Запуск
+## После выкладки: одна команда
+
+```
+tools/e2e/after-deploy.sh            # в фоне: путь «Максимум» с созданием и удалением сервера, итог — в Telegram
+tools/e2e/after-deploy.sh --status   # идёт ли прогон, хвост лога
+tools/e2e/after-deploy.sh --foreground --no-notify   # ждать конца в терминале, без сообщения
+```
+
+Скрипт запускает `client-journey.mjs --tariff max --no-commit` в фоне (`setsid nohup`) и сразу выходит, печатая путь к логу
+(`~/.local/state/msb-e2e/after-deploy-*.log`, подробный лог пути — `journey-<run>.log` там же; папка меняется `MSB_E2E_STATE`).
+
+- **Не параллельно**: `flock` на `~/.local/state/msb-e2e/after-deploy.lock`; второй запуск выходит с кодом 3.
+- **Таймаут**: весь прогон не дольше `--timeout-min` (60 мин, ожидание установки — на 10 мин меньше), затем `timeout` убивает путь.
+- **Уборка гарантирована**: если путь убит, упал без итога или сам не убрал за собой (VM не удалена, шаг уборки упал),
+  скрипт запускает второй проход `client-journey.mjs --cleanup-only <установка> --run-id <тот же run>` — он находит и заглушки
+  в пулах этого прогона. Если и он не прошёл — это будет в сообщении.
+- **История**: итог дописывается в `tools/e2e/history.jsonl` (если путь не успел — короткой записью с `source: "after-deploy"`).
+  Скрипт ничего не коммитит; history.jsonl коммитится вместе со следующим шагом работы.
+- **Сообщение владельцу**: в его Telegram-тему через Портал (`POST /v1/admin/owner-alert`, бот `TG_CRM_BOT`,
+  чат `OWNER_ALERT_CHAT_ID`/`OWNER_ALERT_THREAD_ID` из `~/msb-updates/env`). Сервисный токен Портала читается на сервере
+  по ssh и наружу не выходит. Коротко при успехе («✅ … прошёл: тариф, минуты, предупреждения»), подробно при провале
+  (шаг, причина, итог уборки, путь к логу). `--no-notify` — без сообщения.
+- Коды `--foreground`: 0 прошёл, 1 не прошёл, 2 не стартовал, 3 уже идёт другой прогон.
+- `deploy/deploy-to-host.sh` (Портал) в конце сам вызывает этот скрипт; отключить — `MSB_E2E_AFTER_DEPLOY=0`.
+  Выкладку CRM (ClientDesk) делаем вручную — после неё запускать `tools/e2e/after-deploy.sh`.
+
+## Запуск пути напрямую
 
 С ПК, из корня репозитория msb (нужен ssh-доступ `mp-mv-deploy`):
 
@@ -45,10 +71,25 @@ node tools/e2e/client-journey.mjs --cleanup-only site_0123456789abcdef        # 
 5. `POST /v1/e2e/purge` на Портале: установка, секреты и намерения уходят в `<data>/e2e-trash/` (только для почты `e2e+…@example.com`).
 6. `POST /api/portal/installations/:id/purge-test` в CRM: заказ, заявки и персона (только тестовые).
 
+## Нет связи VM с Telegram — предупреждение, а не провал
+
+Решение владельца (16.12.2026): «Невозможность достучаться до TG сейчас не является блокирующей ошибкой при тестировании».
+Для e2e-установок Портал не останавливает установку на `telegram_unreachable` (обе проверки: выход VM площадки
+и curl с сервера клиента): пишет в журнал установки «telegram unreachable — e2e: warning, install continues» и кладёт
+`telegram_unreachable` в `warnings` установки. Путь отмечает это в шаге «Система и бот установлены» («ПРЕДУПРЕЖДЕНИЕ: VM без
+связи с Telegram»), в шаге «Бот на связи» неактивный бот при таком предупреждении не роняет прогон, а в истории появляется
+`warnings: [{code: "telegram_unreachable", …}]`.
+
+Только для тестовых установок: признак — почта контакта по `E2E_EMAIL` (`overlay/msb-updates/src/e2e/purge.mjs`,
+`e2e+…@example.com` или `mvoevodskiy+e2e-…@mail.grokbot.com`). Для настоящих клиентов установка по-прежнему
+останавливается с `telegram_unreachable`. Код — `overlay/msb-updates/src/ssh/telegram-gate.mjs`,
+тест — `overlay/msb-updates/tests/telegram-gate.test.mjs`.
+
 ## История
 
 Каждый прогон дописывает строку в `tools/e2e/history.jsonl` (без секретов) и коммитит её:
-`run, at, tariff, ok, minutes, installation, vm {id, tariff, deleted}, failed_step, steps[], cleanup[]`.
+`run, at, tariff, ok, minutes, installation, vm {id, tariff, deleted}, failed_step, warnings[], steps[], cleanup[]`.
+`--run-id 20261216t1200-ab12` задаёт id прогона (его использует after-deploy.sh, чтобы второй проход уборки нашёл заглушки).
 
 ## «Полный»
 
