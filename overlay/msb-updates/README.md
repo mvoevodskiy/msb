@@ -41,3 +41,28 @@ MSB_UPDATES_DATA=./data node bin/serve.mjs
 - `/telegram/webhook` — webhook бота-установщика
 - `/telegram/support` — webhook бота поддержки
 - `/` и `/v1/*` — веб Установщика и API. Оператор работает в `telegram-bot-crm`
+
+## Хранилище авторизаций агентов и бронь серверов (MSB-11)
+
+Серверы «Максимума» создаются площадкой пула (POOL_PLATFORM_PROVIDER=netangels, POOL_PLATFORM_TOKEN — токен
+владельца, POOL_PLATFORM_MODE=replace). Заранее созданные серверы пула общему потоку в режиме replace не
+выдаются; сервер с reserved_for отдаётся только заказу с тем же ключом, в любом режиме.
+
+Ключи брони: installation:<id>, email:<адрес из заказа>, tg:<chat id контакта>, tag:<метка установки>.
+
+Авторизации агентов: каждый вход — каталог <data>/pools/auths/<id>/ (0700, файлы 0600), состояния
+available → assigned → available; dirty — с сервера вернуть не удалось. AGENT_AUTH_AGENTS=cursor включает выдачу:
+после установки бота «Максимума» каталог кладётся в HOME пользователя установки (общий для всех её ботов).
+Пусто — заказ в no_auth и уведомление владельцу (OWNER_ALERT_CHAT_ID/THREAD_ID через TG_CRM_BOT).
+server_delete и server_recreate сначала забирают авторизацию с сервера (свежие токены, без сессий и чатов),
+чистят её на сервере и только потом удаляют машину; не вышло — удаление останавливается (force=true в
+намерении — каталог dirty). Возврат денег тоже снимает авторизацию до освобождения сервера.
+
+Файлы: cursor — .config/cursor/auth.json, .cursor/cli-config.json (только authInfo); grok — .grok/auth.json;
+codex — .codex/auth.json; claude — .claude/.credentials.json.
+
+    PORTAL_URL=... PORTAL_SERVICE_TOKEN=... node bin/agent-auth.mjs login --agent cursor --label acc1
+    node bin/agent-auth.mjs status | list | servers
+    node bin/agent-auth.mjs reserve --server pool_... --for email:client@example.com
+    node bin/agent-auth.mjs tag --installation site_... --tag vip
+    node bin/agent-auth.mjs release --id auth_... [--force] | remove --id auth_...
