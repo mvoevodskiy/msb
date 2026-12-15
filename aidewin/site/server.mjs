@@ -255,6 +255,27 @@ export function createSite(options = {}) {
         res.end();
         return;
       }
+      // Ссылка-приглашение для оплаты вне сайта: токен гасится при открытии, дальше человек работает по номеру установки.
+      const invite = url.pathname.match(/^\/invite(?:\/([^/]*))?$/);
+      if (req.method === 'GET' && invite) {
+        const copy = copies.get(url.searchParams.get('lang')) || copies.get('ru');
+        const token = invite[1] || '';
+        let opened = null;
+        if (/^[A-Za-z0-9_-]{43}$/.test(token) && !orderLimited(req)) {
+          try { opened = await crm('/api/site/invites/open', { token }); } catch { opened = null; }
+        }
+        if (opened && /^site_[a-f0-9]{16}$/.test(opened.installationId || '') && /^(start|full|max)$/.test(opened.tariffId || '')) {
+          const next = new URLSearchParams({ plan: opened.tariffId, lang: copy.locale, id: opened.installationId });
+          res.writeHead(302, { location: '/install?' + next, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+          res.end();
+          return;
+        }
+        const html = renderFlow({ url: new URL('/invite', 'http://127.0.0.1'), copy, strings, document: '', hosts, support: content.site.support,
+          banner: !!bannerHtml, preview: false });
+        res.writeHead(404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        res.end(html);
+        return;
+      }
       if (req.method === 'GET' && page === 'setup') {
         const next = new URLSearchParams({ setup: '1' });
         const lang = url.searchParams.get('lang');
@@ -376,6 +397,20 @@ export function createSite(options = {}) {
           return;
         }
         const result = await crm(`/api/site/orders/${hostToken[1]}/host-token`, { token: body.token.trim() });
+        send(res, 200, JSON.stringify(result), 'application/json; charset=utf-8');
+        return;
+      }
+      const contact = url.pathname.match(/^\/api\/orders\/([A-Za-z0-9_]+)\/contact$/);
+      if (req.method === 'POST' && contact) {
+        const raw = await readBody(req, 8000);
+        const body = JSON.parse(raw || '{}');
+        if (hasCardField(body)) {
+          send(res, 400, '{}', 'application/json');
+          return;
+        }
+        const result = await crm('/api/site/orders/' + contact[1] + '/contact', {
+          name: body.name, email: body.email, telegram: body.telegram, offerAccepted: body.offerAccepted, privacyAccepted: body.privacyAccepted,
+        });
         send(res, 200, JSON.stringify(result), 'application/json; charset=utf-8');
         return;
       }

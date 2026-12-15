@@ -105,6 +105,7 @@
       start.href = link.pathname + '?' + link.searchParams;
     }
     if (!id) { sync.textContent = t.missing; return; }
+    try { sessionStorage.setItem('aide-order', id); } catch { /* The address keeps the order number. */ }
     bindBot(id);
     const hostForm = document.querySelector('#host-token');
     const readyBox = document.querySelector('#bot-ready');
@@ -118,6 +119,29 @@
         location.replace(location.pathname + '?' + params);
         return;
       }
+      // Ссылка-приглашение: оплата уже учтена вне сайта, сначала анкета, потом обычные шаги настройки.
+      const contactForm = document.querySelector('#invite-contact');
+      if (status === 'awaiting_contact' || status === 'invite_expired') {
+        if (contactForm) contactForm.hidden = status !== 'awaiting_contact';
+        sync.textContent = status === 'awaiting_contact' ? '' : t.inviteExpired;
+        if (contactForm && status === 'awaiting_contact' && !contactForm.onsubmit) contactForm.onsubmit = async event => {
+          event.preventDefault();
+          const output = contactForm.querySelector('#invite-status');
+          const data = new FormData(contactForm);
+          if (output) output.textContent = '…';
+          try {
+            await post('/api/orders/' + encodeURIComponent(id) + '/contact', {
+              name: data.get('name'), email: String(data.get('email') || '').trim(), telegram: String(data.get('telegram') || '').trim(),
+              offerAccepted: data.has('offer'), privacyAccepted: data.has('privacy'),
+            });
+            contactForm.hidden = true;
+            sync.textContent = t.wait;
+            refresh();
+          } catch { if (output) output.textContent = t.unavailable; }
+        };
+        return;
+      }
+      if (contactForm) contactForm.hidden = true;
       const ready = status === 'ready';
       const broken = status === 'failed';
       const botLink = [result.startLink, result.botLink].find((value) => /^https:\/\/t\.me\/[A-Za-z0-9_]{5,64}(\?start=[A-Za-z0-9_-]{16,64})?$/.test(value || '')) || '';

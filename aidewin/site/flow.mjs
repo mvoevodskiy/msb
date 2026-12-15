@@ -1,6 +1,6 @@
 import {escapeHtml as esc, languagePicker} from '../landing/site/render.mjs';
 
-export const routes = ['checkout','success','install','error','refund','offer','privacy','consent'];
+export const routes = ['checkout','success','install','error','refund','offer','privacy','consent','invite'];
 
 export function setupDialogHtml({ t, feature = '', hosts = '', doneHref, doneLabel }) {
   const steps = [['start','intro'],['telegram','telegramInfo'],['server','serverInfo'],['finish','done']];
@@ -69,6 +69,14 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
       <form id="bot-token" hidden><label>${t.botField}<input name="token" type="password" autocomplete="off" maxlength="200"></label>
       <button type="submit" class="go">${t.botSend}</button><button type="button" id="bot-skip" hidden>${t.botSkip}</button>
       <p id="bot-status" role="status"></p></form>`;
+  const inviteForm = `<form id="invite-contact" hidden><p>${t.contactLead}</p>
+      <label>${t.name}<input name="name" required autocomplete="name" maxlength="120"></label>
+      <label>${t.email}<input name="email" type="email" required autocomplete="email" maxlength="200"></label>
+      <small>${t.receipt}</small>
+      <label>${t.orderTelegram}<input name="telegram" maxlength="200" autocomplete="off" dir="auto"></label>
+      <small>${t.optional}</small>
+      TERMS_SLOT
+      <button type="submit" class="go">${t.contactSend} →</button><p id="invite-status" role="status"></p></form>`;
   const notice = preview ? `<div class="notice">${t.preview}</div>` : '';
   const terms = `<label class="check"><input required type="checkbox" name="offer"><span>${t.agree} · <a href="${link('offer')}" target="_blank" rel="noopener">${ui.terms} ↗</a></span></label>
     <label class="check"><input required type="checkbox" name="privacy"><span>${t.privacy}<br><a href="${link('privacy')}" target="_blank" rel="noopener">${ui.privacy}</a> · <a href="${link('consent')}" target="_blank" rel="noopener">${ui.consent}</a></span></label>`;
@@ -92,6 +100,7 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
   } else if (page === 'install') {
     body = `<div class="grid"><section class="card">
       <p id="pay-sync" role="status">${preview ? t.hostWait : t.wait}</p>
+      ${inviteForm.replace('TERMS_SLOT', terms)}
       ${botReady}
       ${setupForms}
       <div class="actions"><a href="${help}">${t.support} ↗</a></div>
@@ -105,6 +114,10 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
       <a href="${help}">${t.support} ↗</a></div>
       ${page==='success' ? `<div class="actions">${bot}<a href="${link('checkout')}">${t.retry}</a></div>` : ''}
       </section>${ticket}</div>`;
+  } else if (page === 'invite') {
+    body = `<div class="grid"><section class="card"><p>${t.inviteBad}</p>
+      <div class="actions"><a class="go" href="${help}">${t.support} <span>→</span></a><a href="${home}">${copy.nav.pricing}</a></div>
+      </section></div>`;
   } else if (page === 'refund') {
     body = `<div class="grid"><form class="card" method="post" id="refund-form">
       <label>${t.name}<input name="name" required autocomplete="name" maxlength="120"></label>
