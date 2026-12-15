@@ -27,6 +27,10 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/tariff', auth, async (req, res) => {
     res.json(await portalDesk.startTariff({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
+  // Только тестовые данные (e2e+…@example.com, приглашения TEST …): боевые записи — 409.
+  app.post('/api/portal/installations/:id/purge-test', auth, (req, res) => {
+    res.json(portalDesk.purgeTestInstallation({ installationId: req.params.id, actor: req.user.name }));
+  });
   app.post('/api/portal/installations/:id/external-paid', auth, async (req, res) => {
     res.json(await portalDesk.confirmExternalOrder({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });

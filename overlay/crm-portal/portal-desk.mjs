@@ -15,6 +15,7 @@ export function bindPortal(deps = {}) {
 }
 
 const TARIFFS = new Set(['start', 'full', 'max']);
+const TEST_EMAIL = /^e2e\+[a-z0-9-]{1,40}@example\.com$/i;
 // Код брони сервера (bin/ref-link.mjs в Портале): сайт кладёт его в заказ из HttpOnly-cookie, браузер сам его не присылает.
 const REF_CODE = /^r-[a-z2-7]{26}$/;
 export function cleanRef(value) {
@@ -659,6 +660,34 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
     },
 
     // Ссылка-приглашение для оплаты вне сайта. Создаётся пустая персона с предложенным тарифом, токен виден один раз.
+    // Удаление тестовых данных (e2e и проверки после деплоя): только установка с почтой e2e+<код>@example.com
+    // или приглашение с заметкой, начинающейся с TEST. Удаляет установку, её приглашение, журнал, заявку
+    // и персону, если других установок у неё нет. Боевые записи отказом 409 не трогаются.
+    purgeTestInstallation(body) {
+      const id = String(body.installationId || '');
+      const row = db.prepare(`SELECT i.id, i.customer_id AS customerId, COALESCE(c.email, '') AS email
+        FROM portal_installations i LEFT JOIN portal_customers c ON c.id=i.customer_id WHERE i.id=?`).get(id);
+      if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      const invite = db.prepare('SELECT note FROM portal_invites WHERE installation_id=?').get(id);
+      const isTest = TEST_EMAIL.test(row.email) || /^TEST(\s|$)/.test(String(invite?.note || ''));
+      if (!isTest) throw apiError(409, 'NOT_TEST_DATA', 'Это не тестовая установка.');
+      const out = { installationId: id, invites: 0, journal: 0, requests: 0, customer: false };
+      db.exec('BEGIN');
+      try {
+        out.invites = Number(db.prepare('DELETE FROM portal_invites WHERE installation_id=?').run(id).changes);
+        out.journal = Number(db.prepare('DELETE FROM portal_journal WHERE installation_id=?').run(id).changes);
+        out.requests = Number(db.prepare("DELETE FROM portal_payment_requests WHERE body LIKE ? ESCAPE '\\'").run('%Установка: ' + id.replace(/[\\%_]/g, (ch) => '\\' + ch) + '%').changes);
+        db.prepare('DELETE FROM portal_installations WHERE id=?').run(id);
+        const left = db.prepare('SELECT COUNT(*) AS n FROM portal_installations WHERE customer_id=?').get(row.customerId);
+        if (!Number(left?.n)) out.customer = Number(db.prepare('DELETE FROM portal_customers WHERE id=?').run(row.customerId).changes) > 0;
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+      return { purged: true, ...out };
+    },
+
     createInvite(body) {
       rejectCard(body);
       const tariffId = String(body.tariffId || '');
