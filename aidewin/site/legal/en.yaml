@@ -154,4 +154,5 @@ consent: |-
 
   <h2>3. Cookies on this website</h2>
   <p>3.1. The website stores one technical marker in the browser so the cookie notice is not shown again. The marker is not used for advertising or analytics.</p>
-  <p>3.2. The terms for processing contract data and bot content are in the <a href="/privacy">privacy policy</a>.</p>
+  <p>3.2. If you arrive through a personal link that carries a code, the website stores a cookie with that code in your browser for 1 day. The code only ties your order to a server prepared for you. It is random, contains no information about you, is not used for advertising or analytics, is sent only together with your order, and stops working once the server is taken.</p>
+  <p>3.3. The terms for processing contract data and bot content are in the <a href="/privacy">privacy policy</a>.</p>

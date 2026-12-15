@@ -13,6 +13,18 @@ import { renderFlow, routes, setupDialogHtml } from './flow.mjs';
 import { isPaymentReferenceParam, languages, loadCopy, renderHero, publicDir as landingPublicDir } from '../landing/site/render.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+// Код брони сервера из ссылки владельца (ref-link.mjs в Портале): ?ref= превращается в HttpOnly-cookie, из адреса уходит.
+// Заказ берёт код из cookie на сервере: поле ref из браузера не принимается.
+const REF_CODE = /^r-[a-z2-7]{26}$/;
+const REF_COOKIE = 'aide_ref';
+
+function cookieValue(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const at = part.indexOf('=');
+    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
+  }
+  return '';
+}
 const voiceDir = path.join(root, '..', 'aide-voice');
 const types = {
   '.css': 'text/css; charset=utf-8',
@@ -179,6 +191,8 @@ export function createSite(options = {}) {
   const landingPages = new Map(languages.map(locale => [locale, landingDocument(bannerHtml, locale, copies.get(locale), strings, hosts)]));
   const voiceUpstream = String(options.voiceUpstream || '').replace(/\/$/, '');
   const voiceProxyToken = options.voiceProxyToken || '';
+  const secureCookie = options.secureCookie !== false;
+  const refMaxAge = Number(options.refMaxAge) > 0 ? Math.floor(Number(options.refMaxAge)) : 86400;
 
   async function crm(pathname, body) {
     if (!crmUrl || !crmToken) {
@@ -228,6 +242,19 @@ export function createSite(options = {}) {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       const page = url.pathname.slice(1);
+      if ((req.method === 'GET' || req.method === 'HEAD') && url.searchParams.has('ref') && (url.pathname === '/' || routes.includes(page))) {
+        const code = String(url.searchParams.get('ref') || '').trim().toLowerCase();
+        const rest = new URLSearchParams(url.searchParams);
+        rest.delete('ref');
+        const headers = { location: url.pathname + (rest.size ? '?' + rest : ''), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+        // Чужой или битый код молча отбрасывается: по ответу нельзя узнать, существует ли код.
+        if (REF_CODE.test(code)) {
+          headers['set-cookie'] = REF_COOKIE + '=' + code + '; Max-Age=' + refMaxAge + '; Path=/; HttpOnly; SameSite=Lax' + (secureCookie ? '; Secure' : '');
+        }
+        res.writeHead(302, headers);
+        res.end();
+        return;
+      }
       if (req.method === 'GET' && page === 'setup') {
         const next = new URLSearchParams({ setup: '1' });
         const lang = url.searchParams.get('lang');
@@ -266,6 +293,10 @@ export function createSite(options = {}) {
           send(res, 400, JSON.stringify({ message: 'Номер карты на сайт не принимается.' }), 'application/json; charset=utf-8');
           return;
         }
+        // Код брони только из cookie: то, что прислал браузер в теле, отбрасывается.
+        const refCookie = cookieValue(req, REF_COOKIE).toLowerCase();
+        delete body.ref;
+        if (REF_CODE.test(refCookie)) body.ref = refCookie;
         let created;
         if (body.kind === 'payment' && body.currency && body.currency !== 'RUB') {
           const {currency,tariffId,name,offerAccepted,privacyAccepted} = body;
@@ -288,6 +319,7 @@ export function createSite(options = {}) {
           const target = new URL(rate.checkout_url);
           created = await crm('/api/site/external-orders', {
             name,email:mail,contact:mail,telegram,offerAccepted,privacyAccepted,tariffId,currency,amount:rate.amount,
+            ...(body.ref ? {ref:body.ref} : {}),
           });
           if (!/^site_[a-f0-9]{16}$/.test(created.installationId)) throw Error('Invalid order reference');
           target.searchParams.set(ref,created.installationId);
@@ -457,6 +489,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     crmUrl: process.env.CRM_BASE_URL || '',
     crmToken: process.env.CRM_SITE_TOKEN || '',
     crmOrigin: process.env.CRM_ORIGIN || '',
+    secureCookie: process.env.SITE_INSECURE_COOKIE !== '1',
+    refMaxAge: process.env.AIDE_REF_MAX_AGE || undefined,
     voiceUpstream: process.env.AIDE_VOICE_UPSTREAM || '',
     voiceProxyToken: process.env.AIDE_VOICE_PROXY_TOKEN || '',
   });
