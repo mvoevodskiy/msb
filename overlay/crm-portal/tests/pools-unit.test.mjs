@@ -57,3 +57,16 @@ test('pool calls go to the Portal with the service token and are journaled', asy
   const journal = w.db.prepare('SELECT job_type FROM portal_journal').all().map((row) => row.job_type);
   assert.deepEqual(journal, ['pool_add', 'pool_release']);
 });
+
+test('pool errors from the Portal come back as readable Russian messages', async () => {
+  const w = desk({
+    'POST /v1/pools/bots': [400, { error: 'bad_bot' }],
+    'POST /v1/pools/models': [409, { error: 'dup_model' }],
+    'POST /v1/pools/platform': [400, { error: 'hoster_rejected' }],
+    'GET /v1/pools/models': [200, { records: [{ id: 'model1', label: 'Ключ', fingerprint: 'abc', status: 'free' }] }],
+  });
+  await assert.rejects(() => w.desk.poolAdd('bots', { label: 'b', secret: 'x' }), (err) => err.status === 400 && /токен Telegram-бота/.test(err.message));
+  await assert.rejects(() => w.desk.poolAdd('models', { label: 'm', secret: 'k' }), (err) => err.status === 409 && /уже есть/.test(err.message));
+  await assert.rejects(() => w.desk.poolPlatform({ provider: 'netangels', token: 't' }), (err) => /Хостер не принял/.test(err.message));
+  assert.equal((await w.desk.poolList('models')).records[0].fingerprint, 'abc');
+});
