@@ -27,13 +27,13 @@ async function world(t, bank, options = {}) {
 const order = { kind: 'payment', tariffId: 'full', name: 'A', contact: 'a@example.test', offerAccepted: true, privacyAccepted: true, subscriptionAccepted: true };
 
 test('a company field is not mistaken for a card field', async (t) => {
-  const w = await world(t, 'sandbox');
+  const w = await world(t, 'off');
   assert.equal((await w.post({ ...order, company: 'ООО Ромашка' })).status, 201);
   assert.equal((await w.post({ ...order, card_number: 'x' })).status, 400);
 });
 
 test('orders from one address are limited', async (t) => {
-  const w = await world(t, 'sandbox', { orderLimit: { max: 2 } });
+  const w = await world(t, 'off', { orderLimit: { max: 2 } });
   assert.equal((await w.post(order)).status, 201);
   assert.equal((await w.post(order)).status, 201);
   const third = await w.post(order);
