@@ -216,7 +216,11 @@ install_node_deps() {
   fi
 
   log "playwright chromium (для агента)"
-  su -s /bin/bash -c "cd '$MSB_HOME/bot' && npx playwright install --with-deps chromium" "$CLIENT_USER" \
+  # Системные пакеты ставит root: у client нет sudo, и --with-deps от его имени падает
+  # («Switching to root user to install dependencies... Failed to install browsers»).
+  (cd "$MSB_HOME/bot" && npx playwright install-deps chromium) \
+    || warn "playwright install-deps не удался — системных библиотек для браузера нет"
+  su -s /bin/bash -c "cd '$MSB_HOME/bot' && npx playwright install chromium" "$CLIENT_USER" \
     || warn "playwright install не удался — бот без браузера; при необходимости повтори вручную"
 
   # Пульт в коробке (выкл): TypeScript нужен в runtime (node запускает .ts напрямую).

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import os from 'node:os';
 import fsp from 'node:fs/promises';
 import { createHetznerServer, deleteHetznerServer, getHetznerServer } from '../hoster/hetzner.mjs';
 import { createDigitalOceanServer, deleteDigitalOceanServer, getDigitalOceanServer } from '../hoster/digitalocean.mjs';
@@ -29,7 +30,7 @@ import { driveJobs } from '../jobs/drive.mjs';
 
 export function createSshWorker({
   config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null, onSystemReady = null,
-  poolPlatform = null, agentAuth = null, now = () => Date.now(),
+  poolPlatform = null, agentAuth = null, now = () => Date.now(), installPollMs = 15000,
 }) {
   let runner = null;
   let busy = false;
@@ -47,6 +48,53 @@ export function createSshWorker({
 
   function getPublicKey() {
     return pubKey;
+  }
+
+  async function runDetachedInstall(intent, user, script, timeoutMs) {
+    const local = path.join(os.tmpdir(), `msb-bot-install-${String(intent.id).replace(/[^A-Za-z0-9_-]/g, '')}.sh`);
+    await fsp.writeFile(local, script, { mode: 0o600 });
+    let up;
+    try {
+      up = await runner.uploadFile(intent.host, { port: intent.port, user }, local, '/tmp/msb-bot-install.sh');
+    } finally {
+      await fsp.rm(local, { force: true });
+    }
+    if (!up?.ok) return { ok: false, stdout: '', stderr: String(up?.stderr || 'script upload failed') };
+    const start = await runner.run(intent.host, {
+      port: intent.port,
+      user,
+      command: 'sudo -n bash -s',
+      stdin: [
+        'set -e',
+        'L=/var/log/msb-bot-install.log; R=/var/log/msb-bot-install.rc',
+        'rm -f "$R"; install -m 600 /dev/null "$L"',
+        'install -m 700 -o root -g root /tmp/msb-bot-install.sh /root/msb-bot-install.sh; rm -f /tmp/msb-bot-install.sh',
+        'systemd-run --unit="msb-bot-install-$(date +%s)" --collect --quiet /bin/bash -c \'bash /root/msb-bot-install.sh >>/var/log/msb-bot-install.log 2>&1; echo $? >/var/log/msb-bot-install.rc; rm -f /root/msb-bot-install.sh\'',
+        'echo MSB_INSTALL_STARTED',
+      ].join('\n') + '\n',
+      timeoutMs: 60000,
+    });
+    if (!start.ok) return { ok: false, stdout: start.stdout || '', stderr: start.stderr || 'install start failed' };
+    const deadline = Date.now() + timeoutMs;
+    let last = '';
+    while (Date.now() < deadline) {
+      const poll = await runner.run(intent.host, {
+        port: intent.port,
+        user,
+        command: 'sudo -n bash -s',
+        stdin: 'R=/var/log/msb-bot-install.rc; L=/var/log/msb-bot-install.log\n'
+          + 'if [ -f "$R" ]; then echo "MSB_INSTALL_RC=$(cat "$R")"; grep -o -E "MSB_BOT_INSTALLED|MSB_BOT_NOT_RUNNING|BOT_TOKEN_MISSING|MSB_BIND_BUSY" "$L" | sort -u; tail -c 1500 "$L"; else echo MSB_INSTALL_RUNNING; fi\n',
+        timeoutMs: 60000,
+      });
+      // Сбой опроса (сеть) — не провал установки: пробуем снова.
+      if (poll.ok && !String(poll.stdout || '').includes('MSB_INSTALL_RUNNING')) {
+        last = String(poll.stdout || '');
+        const rc = /MSB_INSTALL_RC=(\d+)/.exec(last);
+        return { ok: !rc || rc[1] === '0', stdout: last, stderr: '' };
+      }
+      await new Promise((resolve) => setTimeout(resolve, installPollMs));
+    }
+    return { ok: false, timedOut: true, stdout: last, stderr: '' };
   }
 
   async function machineSize() {
@@ -599,14 +647,11 @@ export function createSshWorker({
       await intents.setStatus(intent.id, 'failed', { error: 'snapshot_upload_failed' });
       return;
     }
-    const run = await runner.run(intent.host, {
-      port: intent.port,
-      user,
-      command: 'sudo -n bash -s',
-      stdin: buildBotInstallScript(ownerKnown ? owner : null, { mode, seatUser: installed?.seat_user, claimToken }),
-      // npm install на 2 vCPU с нативными модулями идёт дольше 15 минут.
-      timeoutMs: 1800000,
-    });
+    // Установка идёт на VM отдельно (systemd-run): обрыв SSH-сессии больше не роняет её.
+    // Портал короткими вызовами опрашивает код возврата и хвост журнала.
+    const run = await runDetachedInstall(intent, user,
+      buildBotInstallScript(ownerKnown ? owner : null, { mode, seatUser: installed?.seat_user, claimToken }),
+      1800000);
     const out = run.stdout || '';
     if (!run.ok || !out.includes('MSB_BOT_INSTALLED')) {
       const reason = run.timedOut ? 'bot_install_timeout' : out.includes('BOT_TOKEN_MISSING')
@@ -617,7 +662,9 @@ export function createSshWorker({
             ? 'bind_busy'
             : 'bot_install_failed';
       // В журнал — хвост вывода: причина падения в конце, а не в начале apt/npm.
-      const tail = redact(String(run.stderr || '') + '\n' + out, [botToken, claimToken].filter(Boolean)).trim();
+      const secrets = [botToken, claimToken].filter(Boolean);
+      const tail = [redact(out, secrets).trim().slice(-1100), redact(String(run.stderr || ''), secrets).trim().slice(-400)]
+        .filter(Boolean).join('\n--- stderr ---\n');
       await intents.appendLog(intent.id, (tail || reason).slice(-1500));
       await intents.setStatus(intent.id, 'failed', { error: reason });
       if (intent.installation_id && clients) {
