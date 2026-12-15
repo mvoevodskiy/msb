@@ -157,7 +157,7 @@ async function main() {
   const state = { installationId: opts.cleanupOnly || '', vmId: '', vmTariff: null, modelId: '', authId: '', card: null };
   const log = (text) => console.log('[' + new Date().toLocaleTimeString('ru-RU', { timeZone: 'Europe/Moscow' }) + '] ' + redact(text));
 
-  async function step(name, fn) {
+  async function step(name, fn, { soft = false } = {}) {
     const t0 = Date.now();
     log('▶ ' + name);
     try {
@@ -167,7 +167,8 @@ async function main() {
       return true;
     } catch (err) {
       steps.push({ name, ok: false, ms: Date.now() - t0, detail: redact(String(err?.message || err)).slice(0, 500) });
-      log('✖ ' + name + ': ' + (err?.message || err));
+      log('✖ ' + name + ': ' + (err?.message || err) + (soft ? ' (продолжаю: заказ создан)' : ''));
+      if (soft && state.installationId) return false;
       throw err;
     }
   }
@@ -222,9 +223,10 @@ async function main() {
       await step('Заказ на сайте (тариф ' + opts.tariff + ')', async () => {
         const r = await site('/api/orders', { name: 'E2E ' + runId, kind: 'payment', email, contact: email, telegram: '', currency: 'RUB', tariffId: opts.tariff, offerAccepted: true, privacyAccepted: true, subscriptionAccepted: false });
         if (r.body?.installationId) state.installationId = r.body.installationId;
-        must(r.status === 201 && /^site_[a-f0-9]{16}$/.test(state.installationId), 'POST /api/orders ' + r.status + ' ' + JSON.stringify(r.body).slice(0, 200));
+        must(r.status === 201 && /^site_[a-f0-9]{16}$/.test(state.installationId), 'POST /api/orders ' + r.status + ' ' + JSON.stringify(r.body).slice(0, 200)
+          + (r.status === 503 ? ' — клиент видит «Оплата временно недоступна» (режим банка сайта и Портала не совпадает?)' : ''));
         return state.installationId + (r.body.paymentUrl ? ', ссылка банка выдана (не оплачивается)' : ', без ссылки банка');
-      });
+      }, { soft: true });
       await step('Персона и заказ в CRM', async () => {
         const r = remote.crm('GET', '/api/portal');
         must(r.status === 200, 'GET /api/portal ' + r.status);
@@ -381,7 +383,7 @@ async function main() {
   }
 
   try { remote.bash('docker exec clientdesk-app-1 rm -f /tmp/e2e-crm-session.json'); } catch { /* сессия истечёт сама */ }
-  const ok = !failed && steps.length > 0 && cleanup.every((x) => x.ok);
+  const ok = !failed && steps.length > 0 && steps.every((x) => x.ok) && cleanup.every((x) => x.ok);
   const record = {
     run: opts.cleanupOnly ? 'cleanup-' + runId : runId,
     at: new Date(started).toISOString(),
