@@ -44,6 +44,13 @@ export async function register(app, ctx) {
   app.post('/api/portal/pools/remove', auth, async (req, res) => {
     res.json(await portalDesk.poolChange('remove', { ...req.body, actor: req.user.name }));
   });
+  // Бронь сервера пула под ссылку клиента (замена bin/ref-link.mjs для экрана CRM).
+  app.post('/api/portal/refs', auth, async (req, res) => {
+    res.status(201).json(await portalDesk.reserveServer({ ...req.body, actor: req.user.name }));
+  });
+  app.post('/api/portal/refs/drop', auth, async (req, res) => {
+    res.json(await portalDesk.dropReserve({ ...req.body, actor: req.user.name }));
+  });
   app.get('/api/portal/pools/:kind', auth, async (req, res) => res.json(await portalDesk.poolList(req.params.kind)));
   app.post('/api/portal/pools/:kind', auth, async (req, res) => {
     res.status(201).json(await portalDesk.poolAdd(req.params.kind, { ...req.body, actor: req.user.name }));

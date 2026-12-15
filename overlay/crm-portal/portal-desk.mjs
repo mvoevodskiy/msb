@@ -18,6 +18,23 @@ const TARIFFS = new Set(['start', 'full', 'max']);
 const TEST_EMAIL = /^(?:e2e\+[a-z0-9-]{1,40}@example\.com|mvoevodskiy\+e2e-[a-z0-9-]{1,40}@mail\.grokbot\.com)$/i;
 // Код брони сервера (bin/ref-link.mjs в Портале): сайт кладёт его в заказ из HttpOnly-cookie, браузер сам его не присылает.
 const REF_CODE = /^r-[a-z2-7]{26}$/;
+// Новый код брони: r-<26 символов base32>, 128 бит случайности (как src/pools/ref.mjs в Портале).
+const REF_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+export function newRefCode() {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of randomBytes(16)) {
+    value = ((value << 8) | byte) & 0xffff;
+    bits += 8;
+    while (bits >= 5) {
+      out += REF_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += REF_ALPHABET[(value << (5 - bits)) & 31];
+  return 'r-' + out;
+}
 export function cleanRef(value) {
   const code = String(value || '').trim().toLowerCase();
   return REF_CODE.test(code) ? code : '';
@@ -551,6 +568,43 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         if (body === null) return await portal.clearPoolPlatform();
         return await portal.setPoolPlatform({ provider: body.provider, token: body.token, mode: body.mode });
       } catch (err) { fail(err); }
+    },
+
+    // Бронь сервера пула под ссылку клиента — то же, что bin/ref-link.mjs в Портале, но из CRM.
+    // Без force — только свободный сервер без чужой брони. Код r-… кладётся на сервер как tag:<код>.
+    async reserveServer(body) {
+      requirePortal();
+      const serverId = String(body?.serverId || '').trim();
+      if (!serverId) throw apiError(400, 'BAD_SERVER', 'Нужен сервер пула.');
+      let list;
+      try { list = await portal.poolList('servers'); } catch (err) { fail(err); }
+      const server = (list?.records || []).find((row) => String(row.id) === serverId);
+      if (!server) throw apiError(404, 'UNKNOWN_SERVER', 'Сервер не найден в пуле.');
+      if (server.status !== 'free') throw apiError(409, 'SERVER_BUSY', 'Сервер занят: бронь выдаётся только свободному серверу.');
+      if (server.reserved_for && body.force !== true) {
+        throw apiError(409, 'SERVER_RESERVED', 'На сервере уже есть бронь. Заменить её можно только с подтверждением.');
+      }
+      const code = newRefCode();
+      try { await portal.reserveServer({ id: server.id, reserved_for: 'tag:' + code }); } catch (err) { fail(err); }
+      journal('', 'ref_reserved', String(server.id), body.actor || 'crm');
+      const plan = TARIFFS.has(body.plan) ? body.plan : 'max';
+      let url = '';
+      if (config.sitePublicUrl) {
+        const link = new URL('/', config.sitePublicUrl);
+        link.searchParams.set('ref', code);
+        link.searchParams.set('plan', plan);
+        url = link.href;
+      }
+      return { serverId: server.id, host: server.host || '', code, url };
+    },
+
+    async dropReserve(body) {
+      requirePortal();
+      const serverId = String(body?.serverId || '').trim();
+      if (!serverId) throw apiError(400, 'BAD_SERVER', 'Нужен сервер пула.');
+      try { await portal.reserveServer({ id: serverId, reserved_for: null }); } catch (err) { fail(err); }
+      journal('', 'ref_dropped', serverId, body.actor || 'crm');
+      return { serverId, dropped: true };
     },
 
     // Заказ не в рублях оплачен вне банка. Сотрудник подтверждает оплату — Портал запускает ту же установку.

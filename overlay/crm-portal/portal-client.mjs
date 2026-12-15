@@ -46,5 +46,6 @@ export function createPortalClient({ baseUrl, token, fetchImpl = fetch }) {
     poolPlatform: () => call('/v1/pools/platform'),
     setPoolPlatform: (body) => call('/v1/pools/platform', { method: 'POST', body: JSON.stringify(body) }),
     clearPoolPlatform: () => call('/v1/pools/platform', { method: 'DELETE' }),
+    reserveServer: (body) => call('/v1/pools/servers/reserve', { method: 'POST', body: JSON.stringify(body) }),
   };
 }
