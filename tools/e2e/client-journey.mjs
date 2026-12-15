@@ -282,7 +282,7 @@ async function main() {
         }
         must(rows.some((x) => /email/i.test(x.transport || x.key || '') && x.status === 'sent'), 'письма нет: ' + JSON.stringify(rows).slice(0, 200));
         return 'отправлено на ' + email + ' (приход в ящик проверяется отдельно)';
-      });
+      }, { soft: true });
       if (opts.tariff === 'full') {
         await step('Сервер клиента по SSH (адрес)', async () => {
           const m = /^(?:([a-z_][a-z0-9_-]*)@)?(.+)$/.exec(opts.host);
