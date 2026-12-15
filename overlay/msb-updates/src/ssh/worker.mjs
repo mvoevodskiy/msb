@@ -604,18 +604,21 @@ export function createSshWorker({
       user,
       command: 'sudo -n bash -s',
       stdin: buildBotInstallScript(ownerKnown ? owner : null, { mode, seatUser: installed?.seat_user, claimToken }),
-      timeoutMs: 900000,
+      // npm install на 2 vCPU с нативными модулями идёт дольше 15 минут.
+      timeoutMs: 1800000,
     });
     const out = run.stdout || '';
     if (!run.ok || !out.includes('MSB_BOT_INSTALLED')) {
-      const reason = out.includes('BOT_TOKEN_MISSING')
+      const reason = run.timedOut ? 'bot_install_timeout' : out.includes('BOT_TOKEN_MISSING')
         ? 'bot_token_missing'
         : out.includes('MSB_BOT_NOT_RUNNING')
           ? 'bot_not_running'
           : out.includes('MSB_BIND_BUSY')
             ? 'bind_busy'
             : 'bot_install_failed';
-      await intents.appendLog(intent.id, redact(String(run.stderr || out || reason), [botToken, claimToken].filter(Boolean)).slice(0, 500));
+      // В журнал — хвост вывода: причина падения в конце, а не в начале apt/npm.
+      const tail = redact(String(run.stderr || '') + '\n' + out, [botToken, claimToken].filter(Boolean)).trim();
+      await intents.appendLog(intent.id, (tail || reason).slice(-1500));
       await intents.setStatus(intent.id, 'failed', { error: reason });
       if (intent.installation_id && clients) {
         // Задание сброшено: повтор (новый токен бота, действие CRM) ставит bot_install заново.

@@ -45,7 +45,8 @@ export function createSshRunner({ privateKeyPath, strictHostKey = true }) {
       const child = spawn('ssh', args, { env: { ...process.env, LANG: 'C' } });
       let stdout = '';
       let stderr = '';
-      const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
       child.stdout.on('data', (chunk) => { stdout += chunk; });
       child.stderr.on('data', (chunk) => { stderr += chunk; });
       child.on('error', (err) => {
@@ -54,7 +55,7 @@ export function createSshRunner({ privateKeyPath, strictHostKey = true }) {
       });
       child.on('close', (code) => {
         clearTimeout(timer);
-        resolve({ ok: code === 0, code, stdout, stderr });
+        resolve({ ok: code === 0 && !timedOut, code, stdout, stderr, ...(timedOut ? { timedOut: true } : {}) });
       });
       child.stdin.end(stdin);
     });
