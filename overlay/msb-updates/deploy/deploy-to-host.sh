@@ -16,7 +16,6 @@ snap="$(mktemp)"
 tar -C "$REPO" -czf "$snap" \
   --exclude node_modules \
   --exclude '.git' \
-  --exclude '.msb/bot/src/providers' \
   --exclude '.msb/bot/versions' \
   --exclude '.msb/bots' \
   --exclude '.env' \
