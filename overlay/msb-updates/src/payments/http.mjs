@@ -12,6 +12,7 @@ import {
 } from './provision.mjs';
 import { forgetRebill } from './charge.mjs';
 import { createPaymentLedger } from './ledger.mjs';
+import { cleanRefCode } from '../pools/ref.mjs';
 import { createTbank, tbankNoticeOk, tbankReceipt } from './tbank.mjs';
 
 function bankOf(ctx) {
@@ -55,13 +56,19 @@ export async function confirmExternal(ctx, body) {
       external: true,
       currency: String(body.currency || '').slice(0, 3),
       external_amount: Number(body.amount) || 0,
+      ...(cleanRefCode(body.reserve_ref) ? { ref: cleanRefCode(body.reserve_ref) } : {}),
     });
     await applyBankStatus({
       jobs: ctx.jobs, ledger, charges: null, grants: ctx.grants, clients: ctx.clients, pools: ctx.pools,
       notice: { OrderId: orderId, Status: 'CONFIRMED' },
     });
     row = await ledger.byOrder(orderId);
+  } else if (!row.ref && cleanRefCode(body.reserve_ref)) {
+    row = await ledger.save({ ...row, ref: cleanRefCode(body.reserve_ref) });
   }
+  // Почта из анкеты нужна заранее: по ней находится сервер, забронированный под email:.
+  const contactMail = emailOf(body.contact);
+  if (contactMail && ctx.contacts) await ctx.contacts.save({ installation_id: installationId, email: contactMail });
   const started = await startPaidInstall({ ...ctx, row });
   return { status: row.status, provision: (await provisionView(ctx, installationId)) || started };
 }
@@ -234,6 +241,7 @@ export async function handlePayments(req, res, url, ctx) {
         renewal: body.renewal === true,
         days,
         access_from: String(body.access_from || ''),
+        ...(cleanRefCode(body.reserve_ref) ? { ref: cleanRefCode(body.reserve_ref) } : {}),
       });
       const email = emailOf(body.contact);
       if (email && ctx.contacts) await ctx.contacts.save({ installation_id: installationId, email });

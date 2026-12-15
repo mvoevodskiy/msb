@@ -14,6 +14,7 @@ import { INSTALL_SECRET_ACCOUNT, POOL_PLATFORM_ACCOUNT } from '../hoster/credent
 import { exchangeNetangelsToken } from '../hoster/netangels.mjs';
 import { isTelegramBotToken } from '../store/clients.mjs';
 import { AGENT_AUTH } from '../pools/agent-auth.mjs';
+import { isRefCode, refReserveKey } from '../pools/ref.mjs';
 import { settleReady } from './access.mjs';
 
 const locks = new Map();
@@ -237,7 +238,16 @@ export async function reserveKeys(ctx, installationId) {
   if (contact?.telegram_chat_id) keys.push('tg:' + String(contact.telegram_chat_id));
   const rec = await ctx.clients?.getInstallation(installationId);
   if (rec?.reserve_tag) keys.push('tag:' + String(rec.reserve_tag).trim().toLowerCase());
+  const refKey = refReserveKey(rec?.reserve_ref);
+  if (refKey && !keys.includes(refKey)) keys.push(refKey);
   return keys;
+}
+
+// Код ссылки с сайта не нашёл свой сервер (занят, снят, удалён): клиент не остаётся без услуги, владельцу — сообщение.
+async function alertRefMiss(ctx, installationId, ref, outcome) {
+  if (!ref) return;
+  await ctx.alertOwner?.('ref-miss:' + ref,
+    'Код брони ' + ref + ' не нашёл свой сервер для установки ' + installationId + ': ' + outcome + '.').catch?.(() => {});
 }
 
 // Сервер «Максимума»: забронированный под этот заказ сервер пула (в любом режиме),
@@ -245,11 +255,16 @@ export async function reserveKeys(ctx, installationId) {
 async function placeMaxServer(ctx, installationId, tariffId) {
   const platform = await poolPlatform(ctx);
   let server = null;
+  const known = await ctx.clients.getInstallation(installationId);
+  const ref = isRefCode(known?.reserve_ref) ? String(known.reserve_ref).toLowerCase() : '';
   if (ctx.pools) {
     server = await ctx.pools.claimServer(installationId, {
       keys: await reserveKeys(ctx, installationId),
       general: !platform || platform.mode === 'fallback',
     });
+  }
+  if (ref && server?.reserved_for !== 'tag:' + ref) {
+    await alertRefMiss(ctx, installationId, ref, server ? 'выдан другой сервер пула' : platform ? 'машина создаётся на площадке' : 'свободных серверов нет');
   }
   if (!server && platform) {
     await ctx.clients.updateInstallation(installationId, {
@@ -311,6 +326,9 @@ export async function startPaidInstall(ctx) {
       status: 'paid',
       provider: branch === 'client' ? 'netangels' : null,
     });
+    // Код брони из ссылки с сайта едет в платёжной строке: запоминаем его на установке до выбора сервера.
+    const orderRef = isRefCode(row.ref) ? String(row.ref).toLowerCase() : '';
+    if (orderRef && rec.reserve_ref !== orderRef) rec = await ctx.clients.updateInstallation(installationId, { reserve_ref: orderRef });
     if (rec.provision_started) {
       if (branch === 'pool' && rec.status === 'no_server' && !rec.host && !rec.setup_job_id) {
         return placeMaxServer(ctx, installationId, row.tariff_id);

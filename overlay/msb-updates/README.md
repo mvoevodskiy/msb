@@ -66,3 +66,15 @@ codex — .codex/auth.json; claude — .claude/.credentials.json.
     node bin/agent-auth.mjs reserve --server pool_... --for email:client@example.com
     node bin/agent-auth.mjs tag --installation site_... --tag vip
     node bin/agent-auth.mjs release --id auth_... [--force] | remove --id auth_...
+
+## Ссылка клиента на твой сервер: код ref (MSB-12)
+
+`bin/ref-link.mjs new --server pool_... [--lang ru]` кладёт на свободный сервер пула бронь `tag:r-<26 символов>`
+(128 бит случайности) и печатает ссылку `https://aide.win/?ref=r-...&plan=max`. Сайт превращает ref в HttpOnly-cookie
+`aide_ref` на 1 сутки и подставляет его в заказ сам; заказ (T-Bank init или external-confirm) несёт `reserve_ref`,
+Портал пишет его в строку журнала платежей и в установку (`reserve_ref`), `reserveKeys` добавляет ключ `tag:<код>`.
+Один код — один сервер: сервер занят — код мёртв, повторная покупка идёт на площадку (или в общий пул в fallback).
+Код не нашёл сервер — сообщение владельцу (ключ `ref-miss:<код>`). Возврат денег снимает бронь по коду
+(другие брони — email:, tg:, tag:<метка> — остаются). `ref-link.mjs list | drop --server pool_...` — просмотр и отзыв.
+Для известного клиента проще бронь по почте: `agent-auth.mjs reserve --server ... --for email:client@example.com`.
+

@@ -13,6 +13,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { isTelegramBotToken } from '../store/clients.mjs';
 import { id, nowIso, readJson, writeJsonAtomic } from '../util.mjs';
+import { isRefCode } from './ref.mjs';
 
 const FILES = { servers: 'servers.json', models: 'models.json', bots: 'bots.json' };
 export const PLATFORM_PROVIDERS = new Set(['netangels', 'hetzner', 'digitalocean']);
@@ -213,8 +214,14 @@ export function createPoolStore(dataDir, options = {}) {
         row.status = 'free';
         row.installation_id = null;
         row.held_at = null;
+        // Одноразовый код ссылки с сайта потрачен: после возврата денег по нему сервер больше не отдаётся.
+        let codeDropped = false;
+        if (kind === 'servers' && isRefCode(String(row.reserved_for || '').replace(/^tag:/, ''))) {
+          delete row.reserved_for;
+          codeDropped = true;
+        }
         await writeJsonAtomic(fileOf(kind), rows);
-        return { released: true, id: row.id };
+        return { released: true, id: row.id, ...(codeDropped ? { code_dropped: true } : {}) };
       });
     },
 
