@@ -30,6 +30,7 @@ export function parseArgs(argv) {
     else if (key === '--site') out.site = next().replace(/\/+$/, '');
     else if (key === '--timeout-min') out.timeoutMin = Number(next());
     else if (key === '--no-commit') out.commit = false;
+    else if (key === '--email-example') out.emailExample = true;
     else if (key === '--cleanup-only') out.cleanupOnly = next();
     else if (key === '--help' || key === '-h') out.help = true;
     else throw new Error('неизвестный флаг: ' + key);
@@ -100,12 +101,32 @@ export function createRemote(host, redact) {
       + '-o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -p ' + Number(card.port || 22) + ' ' + user + '@' + card.host
       + " '" + sudo + "bash -s' <<'VM'\n" + command + '\nVM\n', 60000);
   }
+  // Поддельное уведомление банка: Token считается в контейнере Портала из TBANK_PASSWORD, наружу не выходит.
+  function bankNotice(installationId) {
+    const js = 'import fs from "node:fs";import { tbankToken } from "/app/src/payments/tbank.mjs";import { tbankFromEnv } from "/app/src/config.mjs";'
+      + 'const id=' + JSON.stringify(installationId) + ';const cfg=tbankFromEnv(process.env);'
+      + 'const raw=JSON.parse(fs.readFileSync("/data/jobs/payments.json","utf8"));const list=Array.isArray(raw)?raw:Object.values(raw);'
+      + 'const row=list.filter((r)=>r&&r.installation_id===id&&r.payment_id).pop();'
+      + 'if(!row){console.log(JSON.stringify({error:"no_payment_row"}));console.log(404);process.exit(0);}'
+      + 'const notice={TerminalKey:cfg.terminalId,OrderId:row.order_id,Success:true,Status:"CONFIRMED",PaymentId:row.payment_id,ErrorCode:"0",Amount:row.amount};'
+      + 'notice.Token=tbankToken(notice,cfg.password);'
+      + 'const r=await fetch("http://127.0.0.1:"+(process.env.PORT||8788)+"/v1/payments/tbank/notify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(notice)});'
+      + 'console.log(JSON.stringify({answer:await r.text(),sandbox:cfg.sandbox,order:row.order_id}));console.log(r.status);';
+    return parse(bash("docker exec -i msb-updates node --input-type=module - <<'JS'\n" + js + '\nJS\n'));
+  }
+  // Журнал доставок уведомлений Портала по установке (без текстов писем).
+  function deliveries(installationId) {
+    const out = bash("python3 - <<'PY'\nimport json\nraw=json.load(open('/home/mvoevodskiy/msb-updates/data/jobs/deliveries.json'))\nid=" + JSON.stringify(installationId)
+      + "\nrows=[{'key':s,'transport':s.split(':')[0],'status':'sent'} if isinstance(s,str) else s for s in (raw if isinstance(raw,list) else [])]\n"
+      + "print(json.dumps([{'key':str(r.get('key',''))[:120],'transport':r.get('transport'),'status':r.get('status')} for r in rows if id in json.dumps(r)]))\nPY\n");
+    try { return JSON.parse(out); } catch { return []; }
+  }
   function adminTgId() {
     const out = bash('grep "^INSTALLER_ADMIN_TG_IDS=" ~/msb-updates/env | cut -d= -f2- | cut -d, -f1').trim();
     if (!/^\d{3,20}$/.test(out)) throw new Error('нет INSTALLER_ADMIN_TG_IDS на Портале');
     return out;
   }
-  return { bash, portal, crm, vm, adminTgId };
+  return { bash, portal, crm, vm, adminTgId, bankNotice, deliveries };
 }
 
 export function createNetangels(apiKey, fetchImpl = fetch) {
@@ -151,7 +172,8 @@ async function main() {
   const remote = createRemote(opts.deployHost, redact);
   const na = createNetangels(env.NETANGELS_API_KEY);
   const runId = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13).toLowerCase() + '-' + randomBytes(2).toString('hex');
-  const email = 'e2e+' + runId + '@example.com';
+  // Почта клиента — ящик бота (plus-адрес), письмо проверяется в нём; --email-example — запасной вариант @example.com.
+  const email = opts.emailExample ? 'e2e+' + runId + '@example.com' : 'mvoevodskiy+e2e-' + runId + '@mail.grokbot.com';
   const started = Date.now();
   const steps = [];
   const state = { installationId: opts.cleanupOnly || '', vmId: '', vmTariff: null, modelId: '', authId: '', card: null };
@@ -225,8 +247,15 @@ async function main() {
         if (r.body?.installationId) state.installationId = r.body.installationId;
         must(r.status === 201 && /^site_[a-f0-9]{16}$/.test(state.installationId), 'POST /api/orders ' + r.status + ' ' + JSON.stringify(r.body).slice(0, 200)
           + (r.status === 503 ? ' — клиент видит «Оплата временно недоступна» (режим банка сайта и Портала не совпадает?)' : ''));
-        return state.installationId + (r.body.paymentUrl ? ', ссылка банка выдана (не оплачивается)' : ', без ссылки банка');
+        state.paymentUrl = r.body.paymentUrl || '';
+        return state.installationId + (r.body.paymentUrl ? ', ссылка банка выдана' : ', без ссылки банка');
       }, { soft: true });
+      await step('Платёжная страница банка открывается (не платим)', async () => {
+        must(/^https:\/\/[a-z0-9.-]*tbank\.ru\//.test(state.paymentUrl) || /^https:\/\/[a-z0-9.-]*tinkoff\.ru\//.test(state.paymentUrl), 'ссылка не банка: ' + String(state.paymentUrl).slice(0, 60));
+        const page = await fetch(state.paymentUrl, { redirect: 'follow' });
+        must(page.status === 200, 'страница банка ' + page.status);
+        return new URL(state.paymentUrl).host + ' → ' + page.status;
+      });
       await step('Персона и заказ в CRM', async () => {
         const r = remote.crm('GET', '/api/portal');
         must(r.status === 200, 'GET /api/portal ' + r.status);
@@ -235,10 +264,24 @@ async function main() {
         must(text.includes(email), 'почты клиента нет в CRM');
         return 'есть';
       });
-      await step('Подтверждение оплаты (внешняя оплата сотрудником CRM)', async () => {
-        const r = remote.crm('POST', '/api/portal/installations/' + state.installationId + '/external-paid', {});
-        must(r.status === 200, 'external-paid ' + r.status + ' ' + JSON.stringify(r.body).slice(0, 200));
-        return 'статус ' + r.body.status;
+      await step('Банк: поддельное уведомление CONFIRMED (подпись живым паролем терминала на сервере)', async () => {
+        const r = remote.bankNotice(state.installationId);
+        must(r.status === 200 && r.body?.answer === 'OK', 'notify ' + r.status + ' ' + JSON.stringify(r.body).slice(0, 200));
+        state.orderId = r.body.order;
+        const s = await site('/api/orders/' + state.installationId + '/sync');
+        must(s.status === 200, 'sync ' + s.status + ' ' + JSON.stringify(s.body).slice(0, 200));
+        return 'Портал ответил OK, заказ ' + r.body.order + ', режим ' + (r.body.sandbox ? 'песочница' : 'боевой') + ', статус на сайте ' + s.body?.status;
+      });
+      await step('Письмо клиенту отправлено (журнал доставок Портала)', async () => {
+        const deadline = Date.now() + 90000;
+        let rows = [];
+        while (Date.now() < deadline) {
+          rows = remote.deliveries(state.installationId);
+          if (rows.some((x) => /email/i.test(x.transport || x.key || '') && x.status === 'sent')) break;
+          await sleep(10000);
+        }
+        must(rows.some((x) => /email/i.test(x.transport || x.key || '') && x.status === 'sent'), 'письма нет: ' + JSON.stringify(rows).slice(0, 200));
+        return 'отправлено на ' + email + ' (приход в ящик проверяется отдельно)';
       });
       if (opts.tariff === 'full') {
         await step('Сервер клиента по SSH (адрес)', async () => {
