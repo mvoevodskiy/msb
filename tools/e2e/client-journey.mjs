@@ -346,7 +346,23 @@ async function main() {
         const out = remote.vm(c, 'systemctl is-active msb-bot@default; journalctl -u msb-bot@default -n 40 --no-pager 2>/dev/null | grep -c -i -E "polling|запущен|started|bot @" || true').trim().split('\n');
         if (out[0] !== 'active' && state.tgWarning) return 'ПРЕДУПРЕЖДЕНИЕ: msb-bot@default ' + out[0] + ' — VM без связи с Telegram, не блокирует';
         must(out[0] === 'active', 'msb-bot@default: ' + out[0]);
-        const me = await (await fetch('https://api.telegram.org/bot' + env.TG_TEST_BOT + '/getMe')).json();
+        // getMe с ПК прогона: сеть до api.telegram.org рвётся (fetch failed) — 4 попытки; не вышло только из-за сети —
+        // предупреждение (Telegram не блокирует тест), ответ ok:false — настоящая ошибка.
+        let me = null;
+        let netErr = '';
+        for (let i = 1; i <= 4 && !me; i++) {
+          try {
+            me = await (await fetch('https://api.telegram.org/bot' + env.TG_TEST_BOT + '/getMe', { signal: AbortSignal.timeout(20000) })).json();
+          } catch (err) {
+            netErr = String(err?.cause?.code || err?.message || err);
+            log('  getMe попытка ' + i + '/4: сеть — ' + netErr);
+            if (i < 4) await sleep(5000);
+          }
+        }
+        if (!me) {
+          warn('getme_telegram_unreachable', 'getMe с ПК прогона не прошёл по сети: ' + netErr);
+          return 'ПРЕДУПРЕЖДЕНИЕ: msb-bot@default active, getMe с ПК прогона не прошёл по сети (' + netErr + ') — не блокирует';
+        }
         must(me.ok, 'getMe не прошёл');
         state.botUsername = me.result.username;
         return 'msb-bot@default active, @' + me.result.username;
