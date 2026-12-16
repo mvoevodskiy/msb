@@ -402,7 +402,12 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       const action = String(body.action || '');
       if (!['hoster', 'setup', 'migrate'].includes(action)) throw apiError(400, 'BAD_ACTION', TEXT.bad_action);
       // Клиент выбирается до создания сервера: явный customerId, почта или новый по имени.
+      const lastCustomer = Number(db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM portal_customers').get().m);
       const ownerId = resolveCustomer({ customerId: body.customerId, email: body.email, name: String(body.name || 'Сервер').trim() || 'Сервер', actor: body.actor });
+      // Клиент, заведённый этим запросом, не остаётся пустым, если установка не появилась или уже есть.
+      const dropFreshCustomer = () => {
+        if (ownerId > lastCustomer) db.prepare('DELETE FROM portal_customers WHERE id=? AND NOT EXISTS (SELECT 1 FROM portal_installations WHERE customer_id=?) AND NOT EXISTS (SELECT 1 FROM portal_journal WHERE customer_id=?)').run(ownerId, ownerId, ownerId);
+      };
       let remote;
       try {
         remote = await portal.installer({
@@ -417,8 +422,16 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
           ownerId: body.ownerId,
           shared: body.shared === true,
         });
-      } catch (err) { fail(err); }
+      } catch (err) { dropFreshCustomer(); fail(err); }
       const installationId = remote.installation.id;
+      // Портал узнаёт свой сервер по адресу и перезапускает настройку той же установки (повторная отправка формы).
+      const known = db.prepare('SELECT customer_id AS customerId, archived_at AS archivedAt FROM portal_installations WHERE id=?').get(installationId);
+      if (known) {
+        dropFreshCustomer();
+        if (!known.archivedAt) db.prepare("UPDATE portal_installations SET status='creating', blocker='' WHERE id=?").run(installationId);
+        journal(installationId, action, remote.intentId, body.actor);
+        return { installationId, customerId: known.customerId, tariffId: '', intentId: remote.intentId || '', reused: true };
+      }
       db.prepare('INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, created_at) VALUES(?, ?, ?, ?, ?, ?)').run(
         installationId, ownerId, '', '', 'creating', now(),
       );
