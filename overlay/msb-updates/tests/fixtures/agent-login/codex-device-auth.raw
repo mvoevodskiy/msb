@@ -1,0 +1,17 @@
+Script started on 2026-12-16 16:11:26+03:00 [COMMAND="codex login --device-auth" <not executed on terminal>]
+
+Welcome to Codex [v[90m0.114.0[0m]
+[90mOpenAI's command-line coding agent[0m
+
+Follow these steps to sign in with ChatGPT using device code authorization:
+
+1. Open this link in your browser and sign in to your account
+   [94mhttps://auth.openai.com/codex/device[0m
+
+2. Enter this one-time code [90m(expires in 15 minutes)[0m
+   [94mABCD-EFGHJ[0m
+
+[90mDevice codes are a common phishing target. Never share this code.[0m
+
+
+Script done on 2026-12-16 16:11:48+03:00 [COMMAND_EXIT_CODE="0"]

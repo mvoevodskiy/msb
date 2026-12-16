@@ -23,6 +23,17 @@ export const AGENT_AUTH = Object.freeze({
     merge: { '.cursor/cli-config.json': ['authInfo'] },
     sessions: ['.cursor/chats', '.cursor/projects'],
     login: [['agent', 'login'], ['cursor-agent', 'login']],
+    // Вход на сервере (docs/agent-login-on-server.md): cursor-agent 2026.12.14, вывод снят под pty 16.12.2026.
+    loginFlow: {
+      command: ['cursor-agent', 'login'],
+      fallback: [['agent', 'login']],
+      env: { NO_OPEN_BROWSER: '1' },
+      urlRe: /https:\/\/cursor\.com\/loginDeepControl\?\S+/,
+      codeRe: null,
+      expiresRe: null,
+      needsInput: false,
+      ttlMin: 10,
+    },
   },
   grok: {
     files: ['.grok/auth.json'],
@@ -30,6 +41,17 @@ export const AGENT_AUTH = Object.freeze({
     merge: {},
     sessions: ['.grok/sessions', '.grok/history'],
     login: [['grok', 'login', '--device-auth']],
+    // TODO(agent-login): grok не установлен — снять реальный вывод и уточнить urlRe/codeRe (фикстура).
+    loginFlow: {
+      command: ['grok', 'login', '--device-auth'],
+      env: {},
+      urlRe: /https:\/\/[^\s]+/,
+      codeRe: /\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b/,
+      expiresRe: /expires in (\d+) minutes?/i,
+      needsInput: false,
+      ttlMin: 10,
+      unverified: true,
+    },
   },
   codex: {
     files: ['.codex/auth.json'],
@@ -37,6 +59,16 @@ export const AGENT_AUTH = Object.freeze({
     merge: {},
     sessions: ['.codex/sessions', '.codex/archived_sessions', '.codex/history.jsonl'],
     login: [['codex', 'login', '--device-auth']],
+    // Вход на сервере: codex-cli 0.114.0, вывод снят под pty 16.12.2026 (ссылка + код XXXX-XXXXX, 15 минут).
+    loginFlow: {
+      command: ['codex', 'login', '--device-auth'],
+      env: {},
+      urlRe: /https:\/\/auth\.openai\.com\/codex\/device\b\S*/,
+      codeRe: /\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b/,
+      expiresRe: /expires in (\d+) minutes?/i,
+      needsInput: false,
+      ttlMin: 15,
+    },
   },
   claude: {
     files: ['.claude/.credentials.json'],
@@ -44,6 +76,19 @@ export const AGENT_AUTH = Object.freeze({
     merge: {},
     sessions: ['.claude/projects', '.claude/history.jsonl', '.claude/todos', '.claude/shell-snapshots'],
     login: [['claude']],
+    // Вход на сервере: claude setup-token печатает ссылку OAuth, код со страницы вставляется обратно в stdin.
+    // TODO(agent-login): claude на этом ПК не запускается — проверить urlRe и приглашение ввода на реальном выводе;
+    // setup-token выдаёт долгий токен, а не .claude/.credentials.json (см. вопросы проекта).
+    loginFlow: {
+      command: ['claude', 'setup-token'],
+      env: {},
+      urlRe: /https:\/\/claude\.(?:ai|com)\/(?:oauth\/authorize|cai\/oauth)\S*/,
+      codeRe: null,
+      expiresRe: null,
+      needsInput: true,
+      ttlMin: 10,
+      unverified: true,
+    },
   },
 });
 
