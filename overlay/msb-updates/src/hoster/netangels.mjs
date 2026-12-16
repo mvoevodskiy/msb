@@ -32,7 +32,27 @@ export function isNetworkError(err) {
   return NET_CODES.test(code) || /fetch failed|network|socket hang up|timed? ?out/i.test(String(err.message || ''));
 }
 
-export const NETWORK_RETRIES = 5;
+// Причина сбоя сети одной строкой: код из err.cause (ECONNRESET, UND_ERR_CONNECT_TIMEOUT, ENOTFOUND…) или имя ошибки.
+export function networkCause(err) {
+  const code = err?.cause?.code || err?.code || (err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'timeout' : '');
+  return String(code || err?.cause?.message || '').slice(0, 80);
+}
+
+// Сбой fetch → ошибка с операцией, хостом API и кодом причины: «netangels POST /api/v1/cloud/vms/ @ api-ms.netangels.ru: fetch failed (ECONNRESET)».
+// Ошибка остаётся сетевой для isNetworkError (код и текст «fetch failed» сохранены).
+export function wrapNetworkError(err, op) {
+  if (!err || err.status || err.netangelsWrapped) return err;
+  const cause = networkCause(err);
+  const base = err.name === 'TimeoutError' || err.name === 'AbortError' ? 'timeout' : (err.message || 'fetch failed');
+  const wrapped = new Error('netangels ' + op + ' @ ' + new URL(API).host + ': ' + base + (cause && cause !== base ? ' (' + cause + ')' : ''));
+  wrapped.code = err.cause?.code || err.code || (base === 'timeout' ? 'ETIMEDOUT' : undefined);
+  wrapped.cause = err;
+  wrapped.netangelsWrapped = true;
+  return wrapped;
+}
+
+// 7 повторов с паузой до 30 с: окно ≈ 2 мин пауз плюс таймауты попыток (при 5 повторах сбой сети ~2 мин валил установку).
+export const NETWORK_RETRIES = 7;
 export function networkBackoffMs(n) {
   return Math.min(2000 * 2 ** n, 30000);
 }
@@ -86,7 +106,9 @@ async function createVmNoDuplicate(fetchImpl, bearer, name, payload, secrets, sl
 }
 
 async function callApiOnce(fetchImpl, bearer, method, urlPath, body, secrets) {
-  const res = await fetchImpl(`${API}${urlPath}`, {
+  let res;
+  try {
+    res = await fetchImpl(`${API}${urlPath}`, {
     method,
     signal: AbortSignal.timeout(60000),
     headers: {
@@ -95,7 +117,10 @@ async function callApiOnce(fetchImpl, bearer, method, urlPath, body, secrets) {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-  });
+    });
+  } catch (err) {
+    throw wrapNetworkError(err, method + ' ' + urlPath);
+  }
   const text = await res.text();
   let json = null;
   try {
@@ -124,11 +149,17 @@ export async function exchangeNetangelsToken(apiKey, fetchImpl = globalThis.fetc
 }
 
 async function exchangeOnce(apiKey, fetchImpl) {
-  const res = await fetchImpl(`${API}/api/v1/account/token/`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ api_key: apiKey }),
-  });
+  let res;
+  try {
+    res = await fetchImpl(`${API}/api/v1/account/token/`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30000),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+  } catch (err) {
+    throw wrapNetworkError(err, 'token');
+  }
   const text = await res.text();
   if (!res.ok) {
     const err = new Error(redact(`netangels token ${res.status}: ${text.slice(0, 200)}`, [apiKey]));

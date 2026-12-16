@@ -73,3 +73,27 @@ test('create: a real API error (400) is not retried', async () => {
   assert.equal(f.calls.filter((c) => c.startsWith('POST /api/v1/cloud/vms/')).length, 1);
   assert.equal(f.calls.includes('GET /api/v1/cloud/vms/'), false);
 });
+
+test('network failure that outlasts retries: error names the call, API host and cause code', async () => {
+  const fetchImpl = async () => { throw netErr(); };
+  await assert.rejects(
+    createNetangelsServer({ ...base, fetchImpl }),
+    (err) => /netangels token @ api-ms\.netangels\.ru: fetch failed \(ECONNRESET\)/.test(err.message) && isNetworkError(err),
+  );
+});
+
+test('token exchange rides out a ~2 min outage (6 failures in a row)', async () => {
+  let tokenFails = 0;
+  const f = fake({ onCreate: () => ok({ id: 7, state: 'Active', main_ip: '203.0.113.7', name: 'msb-abc123' }) });
+  const fetchImpl = async (url, opts) => {
+    if (url.endsWith('/api/v1/account/token/') && tokenFails < 6) { tokenFails += 1; throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }); }
+    return f.fetchImpl(url, opts);
+  };
+  const server = await createNetangelsServer({ ...base, fetchImpl });
+  assert.equal(server.serverId, '7');
+});
+
+test('timeout is reported as timeout with ETIMEDOUT code', async () => {
+  const fetchImpl = async () => { throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }); };
+  await assert.rejects(createNetangelsServer({ ...base, fetchImpl }), (err) => /@ api-ms\.netangels\.ru: timeout/.test(err.message) && err.code === 'ETIMEDOUT');
+});
