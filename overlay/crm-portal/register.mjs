@@ -24,7 +24,7 @@ export async function register(app, ctx) {
       next(err);
     }
   };
-  const ADMIN_ACTIONS = new Set(['server_delete', 'data_wipe', 'server_recreate']);
+  const ADMIN_ACTIONS = new Set(['server_delete', 'data_wipe', 'server_recreate', 'server_stop', 'server_start']);
   app.get('/api/portal', auth, async (req, res) => res.json(await portalDesk.list({ archived: req.query.archived === '1' })));
   // Клиенты (покупатели) и карточка клиента. Глубокая ссылка UI: /?page=invites&tab=clients&customer=ID.
   app.get('/api/portal/customers', auth, async (req, res) => {

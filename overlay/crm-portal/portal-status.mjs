@@ -17,6 +17,8 @@ export function displayStatus(row, at = new Date().toISOString()) {
   const card = String(row?.status || '');
   if (MANUAL_FINAL.has(card)) return card;
   if (INSTALLER_STICKY.has(tech)) return tech;
+  // Наш сервер выключен за просрочку или вручную (В5).
+  if (tech === 'server_off' && !['refunded', 'deleted', 'server_gone'].includes(card)) return 'server_off';
   if (card === 'refunded' || card === 'deleted' || card === 'server_gone') return card;
   if (card === 'active' || card === 'ready') {
     if (TECH_PROBLEM.has(tech)) return tech;

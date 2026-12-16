@@ -7,8 +7,9 @@ import { channelsFor } from '../channels/policy.mjs';
 import { backupRestoreRequest } from '../ssh/backup-restore.mjs';
 import { isTelegramBotToken } from '../store/clients.mjs';
 import { archiveBlockers, isOurServer } from './archive.mjs';
+import { createNetangelsPower, manualPower } from '../jobs/expiry.mjs';
 
-const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate']);
+const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'server_stop', 'server_start']);
 
 function fail(code) {
   return Object.assign(new Error(code), { code });
@@ -68,7 +69,7 @@ function adminId(raw) {
   return Number.isSafeInteger(owner) && owner > 0 ? owner : 0;
 }
 
-export function createInstallerActions({ clients, intents, worker, secretBox, config, pools = null, agentAuth = null }) {
+export function createInstallerActions({ clients, intents, worker, secretBox, config, pools = null, agentAuth = null, jobs = null, power = null }) {
   function actorId() {
     const id = Number(config.adminIds?.[0]);
     if (!Number.isSafeInteger(id) || id <= 0) throw fail('no_admin');
@@ -202,6 +203,12 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
           installation: cardOf(await need(rec.id)),
           check: { exists: result.exists, state: result.state || '', checkedAt: result.checkedAt, status: result.status || '' },
         };
+      }
+      if (action === 'server_stop' || action === 'server_start') {
+        // Только админ: право проверяет CRM (ADMIN_ACTIONS), как для server_delete.
+        const ctl = power || createNetangelsPower({ poolPlatform: pools?.platformSecret ? () => pools.platformSecret() : null });
+        const result = await manualPower({ action, installationId: input.installationId, clients, jobs, power: ctl });
+        return { installation: cardOf(result.installation), power: result.power };
       }
       if (action === 'archive_check') {
         const rec = await need(input.installationId);

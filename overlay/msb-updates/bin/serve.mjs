@@ -28,6 +28,7 @@ import { deliverDue, deliverRenewals } from '../src/notify/deliver.mjs';
 import { createChargeState } from '../src/payments/charge.mjs';
 import { createPaymentLedger } from '../src/payments/ledger.mjs';
 import { collectRenewals } from '../src/payments/renew.mjs';
+import { createNetangelsPower, runExpiry } from '../src/jobs/expiry.mjs';
 import { settleReady } from '../src/payments/access.mjs';
 import { noteSystemReady, resumePaidInstall, retryWaiting } from '../src/payments/provision.mjs';
 import { createTbank } from '../src/payments/tbank.mjs';
@@ -130,6 +131,12 @@ renewTimer.unref();
 collectRenewals({ jobs, bank, ledger, charges })
   .then((rows) => deliverRenewals(rows, bus))
   .catch(() => {});
+// Просрочка оплаты (В5): «Срок истёк», через 48 ч выключение нашего сервера, включение после оплаты.
+const serverPower = createNetangelsPower({ poolPlatform: () => pools.platformSecret() });
+const expiryPass = () => runExpiry({ jobs, clients, power: serverPower, alertOwner, crmUrl: process.env.CRM_PUBLIC_URL || undefined }).catch(() => {});
+const expiryTimer = setInterval(expiryPass, 15 * 60 * 1000);
+expiryTimer.unref();
+expiryPass();
 // Заказы no_server, no_model и no_bot подхватываются сами, без sync из браузера клиента.
 const waitingTimer = setInterval(() => {
   retryWaiting({ ...paymentCtx(), at: new Date() }).catch(() => {});

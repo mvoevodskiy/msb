@@ -54,7 +54,7 @@ export function isCardKey(key) {
 const JOB_ACTIONS = new Set([
   'system_reinstall', 'bot_install', 'bot_reinstall', 'bot_remove', 'server_delete', 'data_wipe', 'server_recreate', 'backup_restore',
 ]);
-const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate']);
+const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'server_stop', 'server_start']);
 const POOL_KINDS = new Set(['servers', 'models', 'bots']);
 
 const TEXT = {
@@ -499,7 +499,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', 'Установка не найдена.');
       if (type !== 'status') notArchived(id);
-      const allowed = new Set(['status', 'system_reinstall', 'bot_install', 'bot_reinstall', 'change_token', 'change_admin', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'backup_restore']);
+      const allowed = new Set(['status', 'system_reinstall', 'bot_install', 'bot_reinstall', 'change_token', 'change_admin', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'backup_restore', 'server_stop', 'server_start']);
       if (!allowed.has(type)) throw apiError(400, 'BAD_JOB', TEXT.bad_action);
       const wipe = type === 'bot_reinstall' && body.reinstall === 'wipe';
       if ((CONFIRM.has(type) || wipe) && body.confirm !== true) throw apiError(400, 'CONFIRM_REQUIRED', TEXT.confirm_required);
