@@ -8,6 +8,7 @@ import { backupRestoreRequest } from '../ssh/backup-restore.mjs';
 import { isTelegramBotToken } from '../store/clients.mjs';
 import { archiveBlockers, isOurServer } from './archive.mjs';
 import { createNetangelsPower, manualPower } from '../jobs/expiry.mjs';
+import { refReserveKey } from '../pools/ref.mjs';
 
 const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'server_stop', 'server_start']);
 
@@ -228,7 +229,23 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
           archive_reason: reason,
           server_with_client: input.serverWithClient === true && Boolean(rec.provider_server_id),
         });
-        return { installation: cardOf(saved), archived: true };
+        // Бронь сервера пула (код r-… ссылки или бронь под установку) снимается: архивной установке сервер не нужен.
+        let releasedRefs = 0;
+        if (pools?.list && pools?.reserveServer) {
+          const keys = new Set(['installation:' + rec.id]);
+          const refKey = refReserveKey(saved.reserve_ref);
+          if (refKey) keys.add(refKey);
+          if (saved.reserve_tag) keys.add('tag:' + String(saved.reserve_tag).trim().toLowerCase());
+          try {
+            for (const row of (await pools.list('servers')) || []) {
+              if (row.status === 'free' && row.reserved_for && keys.has(row.reserved_for)) {
+                await pools.reserveServer(row.id, null);
+                releasedRefs += 1;
+              }
+            }
+          } catch { /* бронь снимут вручную во вкладке «Брони» */ }
+        }
+        return { installation: cardOf(saved), archived: true, releasedRefs };
       }
       if (action === 'unarchive') {
         const rec = await need(input.installationId);

@@ -7,11 +7,13 @@ import { readNumbers } from '../jobs/numbers.mjs';
 import { applyBankStatus } from './apply.mjs';
 import { renewalStep } from './charge.mjs';
 
-export async function collectRenewals({ jobs, bank, ledger, charges, now = new Date() }) {
+export async function collectRenewals({ jobs, bank, ledger, charges, clients = null, now = new Date() }) {
   if (!bank?.configured || !jobs || !ledger || !charges) return [];
   const numbers = await jobs.readNumbers();
   const done = [];
   for (const row of await jobs.listSubscriptions()) {
+    // Архивная установка не продлевается и не списывается.
+    if (clients && (await clients.getInstallation(row.installation_id))?.archived_at) continue;
     const price = numbers.tariffs?.[row.tariff_id]?.price_month;
     if (!price) continue;
     const state = await charges.get(row.installation_id);

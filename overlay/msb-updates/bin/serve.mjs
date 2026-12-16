@@ -118,17 +118,17 @@ const ops = createInstallationOps({
   run: (installation, options) => worker.runAdmin(installation, options),
 });
 const dueTimer = setInterval(() => {
-  deliverDue({ jobs, charges, bus, dataDir: config.dataDir }).catch(() => {});
+  deliverDue({ jobs, charges, bus, dataDir: config.dataDir, clients }).catch(() => {});
 }, 15 * 60 * 1000);
 dueTimer.unref();
-deliverDue({ jobs, charges, bus, dataDir: config.dataDir }).catch(() => {});
+deliverDue({ jobs, charges, bus, dataDir: config.dataDir, clients }).catch(() => {});
 const renewTimer = setInterval(() => {
-  collectRenewals({ jobs, bank, ledger, charges })
+  collectRenewals({ jobs, bank, ledger, charges, clients })
     .then((rows) => deliverRenewals(rows, bus))
     .catch(() => {});
 }, 15 * 60 * 1000);
 renewTimer.unref();
-collectRenewals({ jobs, bank, ledger, charges })
+collectRenewals({ jobs, bank, ledger, charges, clients })
   .then((rows) => deliverRenewals(rows, bus))
   .catch(() => {});
 // Просрочка оплаты (В5): «Срок истёк», через 48 ч выключение нашего сервера, включение после оплаты.

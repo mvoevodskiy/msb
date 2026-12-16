@@ -15,13 +15,15 @@ export async function readNotices(dataDir) {
   return Array.isArray(data) ? data : [];
 }
 
-export async function collectDue(jobs, dataDir, now = new Date()) {
+export async function collectDue(jobs, dataDir, now = new Date(), clients = null) {
   const numbers = await jobs.readNumbers();
   const existing = await readNotices(dataDir);
   const seen = new Set(existing.map(noticeKey));
   const legacyWarnings = existing.filter(item => item.kind === 'warn' && !item.period_end && Number.isFinite(Date.parse(item.at)));
   const fresh = [];
   for (const row of await jobs.listSubscriptions()) {
+    // Архивной установке предупреждения и отметки срока не нужны.
+    if (clients && (await clients.getInstallation(row.installation_id))?.archived_at) continue;
     if (warningDue(row.period_end, now, numbers)) {
       const mark = String(daysLeft(row.period_end, now));
       // В прежней записи были время предупреждения и остаток дней, но не дата конца периода.

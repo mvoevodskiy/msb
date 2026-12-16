@@ -8,8 +8,8 @@ export function warnText({ mark, rebill, amount }) {
   return `Через ${mark} дн. доступ кончится. Ссылку на оплату пришлём за сутки.`;
 }
 
-export async function deliverDue({ jobs, charges, bus, dataDir, now = new Date() }) {
-  const fresh = await collectDue(jobs, dataDir, now);
+export async function deliverDue({ jobs, charges, bus, dataDir, now = new Date(), clients = null }) {
+  const fresh = await collectDue(jobs, dataDir, now, clients);
   const numbers = await jobs.readNumbers();
   for (const item of fresh) {
     const sub = await jobs.subscription(item.installation_id);

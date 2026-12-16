@@ -257,7 +257,9 @@ async function placeMaxServer(ctx, installationId, tariffId) {
   let server = null;
   const known = await ctx.clients.getInstallation(installationId);
   const ref = isRefCode(known?.reserve_ref) ? String(known.reserve_ref).toLowerCase() : '';
-  if (ctx.pools) {
+  if (known?.archived_at) return view(known);
+  // Архивной установке ресурсы пула не выдаются.
+  if (ctx.pools && !known?.archived_at) {
     server = await ctx.pools.claimServer(installationId, {
       keys: await reserveKeys(ctx, installationId),
       general: !platform || platform.mode === 'fallback',
@@ -523,7 +525,7 @@ export async function acceptBotToken(ctx) {
     }
     if (skip) {
       if (rec.tariff_id !== 'max') throw coded(409, 'bad_branch');
-      const bot = ctx.pools ? await ctx.pools.claimBot(installationId) : null;
+      const bot = ctx.pools && !rec.archived_at ? await ctx.pools.claimBot(installationId) : null;
       if (!bot?.secret) {
         await ctx.clients.updateInstallation(installationId, { status: 'no_bot', error: 'bot_pool_empty' });
         return view(await ctx.clients.getInstallation(installationId));
@@ -575,7 +577,7 @@ export async function bindMaxModel(ctx) {
     if (!rec || rec.tariff_id !== 'max' || rec.bot_installed !== true) return 'skip';
     if (!rec.pool_model_id) {
       if (!ctx.secrets || !ctx.pools) return 'waiting';
-      const model = await ctx.pools.claimModel(installationId);
+      const model = rec.archived_at ? null : await ctx.pools.claimModel(installationId);
       if (!model?.secret) {
         await ctx.clients.updateInstallation(installationId, { status: 'no_model', error: 'model_pool_empty' });
         return 'waiting';
