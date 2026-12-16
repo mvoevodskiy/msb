@@ -49,6 +49,44 @@ export async function handlePools(req, res, url, ctx) {
         sendJson(res, 503, { error: 'auth_store_off' });
         return true;
       }
+      // Вход агента на сервере Портала: сессии. Та же авторизация (токен сервиса), что у остальных /v1/pools.
+      if (pathname === '/v1/pools/auths/login' || pathname.startsWith('/v1/pools/auths/login/')) {
+        const logins = ctx.loginSessions;
+        if (!logins) {
+          sendJson(res, 503, { error: 'login_off' });
+          return true;
+        }
+        if (req.method === 'POST' && pathname === '/v1/pools/auths/login') {
+          const body = await readJsonBody(req);
+          const started = await logins.start({ ...body, onSuccess: () => refill(ctx) });
+          sendJson(res, 201, started);
+          return true;
+        }
+        if (req.method === 'GET' && pathname === '/v1/pools/auths/login') {
+          sendJson(res, 200, { sessions: logins.list(url.searchParams.get('actor')) });
+          return true;
+        }
+        const m = /^\/v1\/pools\/auths\/login\/([A-Za-z0-9_-]{4,80})(?:\/(input|cancel))?$/.exec(pathname);
+        if (m) {
+          const [, sessionId, action] = m;
+          if (req.method === 'GET' && !action) {
+            sendJson(res, 200, logins.get(sessionId, url.searchParams.get('actor')));
+            return true;
+          }
+          if (req.method === 'POST' && action === 'input') {
+            const body = await readJsonBody(req);
+            sendJson(res, 200, logins.input(sessionId, body.code, body.actor ? String(body.actor) : null));
+            return true;
+          }
+          if (req.method === 'POST' && action === 'cancel') {
+            const body = await readJsonBody(req);
+            sendJson(res, 200, await logins.cancel(sessionId, body.actor ? String(body.actor) : null));
+            return true;
+          }
+        }
+        sendJson(res, 404, { error: 'not_found' });
+        return true;
+      }
       if (req.method === 'GET' && pathname === '/v1/pools/auths') {
         sendJson(res, 200, { records: await ctx.agentAuth.list(), summary: await ctx.agentAuth.summary() });
         return true;

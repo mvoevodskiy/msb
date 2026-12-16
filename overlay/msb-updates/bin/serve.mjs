@@ -34,6 +34,7 @@ import { noteSystemReady, resumePaidInstall, retryWaiting } from '../src/payment
 import { createTbank } from '../src/payments/tbank.mjs';
 import { createPoolStore } from '../src/pools/inventory.mjs';
 import { createAgentAuthStore } from '../src/pools/agent-auth.mjs';
+import { createLoginSessions } from '../src/pools/login-sessions.mjs';
 import { createOwnerAlert } from '../src/notify/owner.mjs';
 import { createInstallSecrets } from '../src/store/install-secrets.mjs';
 
@@ -59,6 +60,13 @@ const jobs = createJobService(config.dataDir);
 const grants = createGrants(config.dataDir);
 const pools = createPoolStore(config.dataDir, { envPlatform: config.poolPlatform });
 const agentAuth = createAgentAuthStore(config.dataDir);
+// Вход агентов на сервере из CRM: сессии входа под pty во временном HOME (/run/msb-login).
+const loginSessions = createLoginSessions({
+  store: agentAuth,
+  dataDir: config.dataDir,
+  deliver: (installationId, slots) => worker.deliverAgentAuth(installationId, slots),
+});
+await loginSessions.sweep().catch(() => 0);
 const alertOwner = createOwnerAlert({
   token: process.env.TG_CRM_BOT || '', chatId: config.ownerAlert.chatId, threadId: config.ownerAlert.threadId,
 });
@@ -145,7 +153,7 @@ waitingTimer.unref();
 const ctx = {
   config, auth, releases, intents, worker, clients, secretBox, portal, access, tickets, backups, ops,
   jobs, grants, charges, ledger, contacts, pools, secrets: installSecrets,
-  bus, siteHost: config.siteHost, agentAuth, alertOwner,
+  bus, siteHost: config.siteHost, agentAuth, loginSessions, alertOwner,
   deliverModel: (installationId) => worker.deliverModel(installationId),
   deliverAgentAuth: (installationId, slots) => worker.deliverAgentAuth(installationId, slots),
   pullAgentAuth: (installationId, options) => worker.pullAgentAuth(installationId, options),

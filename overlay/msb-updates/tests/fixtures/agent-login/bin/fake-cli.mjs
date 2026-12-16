@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 
-const mode = process.env.FAKE_MODE || 'cursor-ok';
+const mode = process.argv[2] || process.env.FAKE_MODE || 'cursor-ok';
 const home = process.env.HOME;
 const say = (s) => process.stdout.write(s);
 const writeCreds = (rel, data) => {

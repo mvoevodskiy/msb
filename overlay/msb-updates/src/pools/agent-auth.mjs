@@ -344,6 +344,39 @@ export function createAgentAuthStore(dataDir) {
       });
     },
 
+    /**
+     * Повторный вход в существующий слот (вход на сервере): файлы заменяются, состояние слота и привязка
+     * к установке не меняются; у dirty сбрасывается ошибка — копия снова свежая. merge для cursor cli-config.
+     */
+    replaceFiles(slotId, files, { label } = {}) {
+      return locked(async () => {
+        const meta = await readMeta(slotId);
+        const clean = cleanFiles(meta.agent, files);
+        const merge = AGENT_AUTH[meta.agent].merge || {};
+        const home = path.join(slotDir(meta.id), 'home');
+        const ready = [];
+        for (const file of clean) {
+          const keys = merge[file.path];
+          if (!keys) { ready.push(file); continue; }
+          const before = await fsp.readFile(path.join(home, file.path), 'utf8').catch(() => '');
+          const text = mergeJson(before, Buffer.from(file.content_b64, 'base64').toString('utf8'), keys);
+          ready.push({ path: file.path, content_b64: Buffer.from(text).toString('base64') });
+        }
+        await writeFiles(meta.id, ready);
+        meta.relogin_at = nowIso();
+        if (meta.status === 'dirty') meta.error = null;
+        const newLabel = String(label || '').trim().slice(0, 120);
+        if (newLabel) meta.label = newLabel;
+        await writeMeta(meta);
+        return publish(meta);
+      });
+    },
+
+    /** Слот без файлов: для проверки агента перед перелогином. */
+    async get(slotId) {
+      return publish(await readMeta(slotId));
+    },
+
     markDirty(slotId, error = 'auth_pull_failed') {
       return locked(async () => {
         const meta = await readMeta(slotId);
