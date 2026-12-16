@@ -5,6 +5,7 @@
  * Проверка: tests/portal-desk.test.mjs и tests/site-order.test.mjs. */
 import { createHash, randomBytes } from 'node:crypto';
 import { createPortalClient } from './portal-client.mjs';
+import { INSTALLER_STICKY, displayStatus } from './portal-status.mjs';
 
 let apiError = (status, code, message) => Object.assign(new Error(message || code), { status, code });
 let now = () => new Date().toISOString();
@@ -120,6 +121,15 @@ const INVITE_FORM_HOURS = 48;
 const tokenHash = (token) => createHash('sha256').update(String(token)).digest('hex');
 const plusMs = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
 
+export const CUSTOMER_COLUMNS = `id, name, email, telegram, phone, note, is_test AS isTest, archived_at AS archivedAt,
+  archived_by AS archivedBy, archive_reason AS archiveReason, merged_into AS mergedInto, created_at AS createdAt`;
+export const INSTALLATION_COLUMNS = `id, customer_id AS customerId, tariff_id AS tariffId, period_end AS periodEnd, status, blocker,
+  created_at AS createdAt, archived_at AS archivedAt, archived_by AS archivedBy, archive_reason AS archiveReason, closed_reason AS closedReason`;
+export function customerView(row) {
+  return { ...row, isTest: row.isTest === 1 || TEST_EMAIL.test(String(row.email || '')) };
+}
+export { TEST_EMAIL };
+
 export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
   const inviteTtlDays = Number(inviteDays) > 0 ? Number(inviteDays) : 14;
   const portal = config.portalJobsUrl
@@ -151,9 +161,31 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
     throw apiError(err.status || 502, code, TEXT[code] || 'Установщик не принял действие.');
   }
 
-  const FOLLOW = new Set(['awaiting_server', 'creating', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready']);
+  const FOLLOW = new Set(['awaiting_server', 'creating', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready', 'no_auth']);
+
+  function setCard(row, status, blocker) {
+    db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(status, blocker, row.id);
+    row.status = status;
+    row.blocker = blocker;
+  }
 
   function followInstaller(row, item) {
+    const tech = item.status || '';
+    // deleted, server_gone и refunded из Портала доходят до любой карточки (site_ и srv_), в том числе поверх active
+    // и delete_queued. Закрытые вручную (closed, revoked) не трогаем. Раньше карточка навсегда оставалась «Удаление в очереди».
+    if (INSTALLER_STICKY.has(tech)) {
+      if (row.status !== tech && !['closed', 'revoked', 'invite_expired'].includes(row.status)) setCard(row, tech, item.error || '');
+      return;
+    }
+    // Нет авторизации агента у работающей установки — видно и на карточке.
+    if (tech === 'no_auth' && ['active', 'ready', 'awaiting_admin'].includes(row.status)) {
+      if (row.status !== 'no_auth' || (row.blocker || '') !== (item.error || '')) setCard(row, 'no_auth', item.error || '');
+      return;
+    }
+    if (row.status === 'no_auth' && tech === 'ready' && row.periodEnd) {
+      setCard(row, 'active', '');
+      return;
+    }
     if (!String(row.id).startsWith('site_') || row.status === 'active' || row.status === 'refunded' || row.status === 'lead') return;
     let next = item.status || '';
     if (item.origin === 'site' && next === 'ready' && item.botInstalled !== true) next = 'awaiting_bot_token';
@@ -166,17 +198,22 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
     row.blocker = error;
   }
 
-  function journal(installationId, jobType, jobId, actor) {
-    db.prepare('INSERT INTO portal_journal(installation_id, job_type, job_id, actor, card_payment, created_at) VALUES(?, ?, ?, ?, 0, ?)').run(
-      installationId || null, jobType, jobId || '', actor, now(),
+  // detail — короткий JSON без секретов. Клиент берётся по установке, если не передан явно.
+  function journal(installationId, jobType, jobId, actor, detail = null, customerId = null) {
+    const owner = customerId || (installationId
+      ? db.prepare('SELECT customer_id AS customerId FROM portal_installations WHERE id=?').get(installationId)?.customerId
+      : null) || null;
+    db.prepare(`INSERT INTO portal_journal(installation_id, job_type, job_id, actor, card_payment, created_at, customer_id, detail)
+      VALUES(?, ?, ?, ?, 0, ?, ?, ?)`).run(
+      installationId || null, jobType, jobId || '', actor || 'crm', now(), owner, detail ? JSON.stringify(detail).slice(0, 1000) : '',
     );
   }
 
   return {
-    async list() {
-      const customers = db.prepare('SELECT id, name, email, created_at AS createdAt FROM portal_customers ORDER BY id DESC').all();
-      const installations = db.prepare(`SELECT id, customer_id AS customerId, tariff_id AS tariffId,
-        period_end AS periodEnd, status, blocker, created_at AS createdAt FROM portal_installations ORDER BY created_at DESC`).all();
+    // opts.archived — показать и архивные записи (по умолчанию рабочие списки их не видят).
+    async list(opts = {}) {
+      const customers = db.prepare(`SELECT ${CUSTOMER_COLUMNS} FROM portal_customers ORDER BY id DESC`).all().map(customerView);
+      const installations = db.prepare(`SELECT ${INSTALLATION_COLUMNS} FROM portal_installations ORDER BY created_at DESC`).all();
       const journalRows = db.prepare(`SELECT id, installation_id AS installationId, job_type AS jobType, job_id AS jobId,
         actor, card_payment AS cardPayment, created_at AS createdAt FROM portal_journal ORDER BY id DESC LIMIT 50`).all();
       const paymentRequests = db.prepare('SELECT id, name, body, actor, created_at AS createdAt FROM portal_payment_requests ORDER BY id DESC LIMIT 50').all();
@@ -201,7 +238,11 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
               row.installer = item;
               followInstaller(row, item);
             } else {
-              installations.push({ id: item.id, customerId: 0, tariffId: '', periodEnd: '', status: item.status, blocker: item.error || '', createdAt: '', installer: item });
+              installations.push({
+                id: item.id, customerId: 0, tariffId: '', periodEnd: '', status: item.status, blocker: item.error || '', createdAt: '',
+                archivedAt: item.archivedAt || null, archivedBy: item.archivedBy || null, archiveReason: item.archiveReason || '', closedReason: '',
+                installer: item,
+              });
             }
           }
         } catch (err) {
@@ -242,7 +283,19 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
           Object.assign(row, db.prepare('SELECT tariff_id AS tariffId, period_end AS periodEnd, status FROM portal_installations WHERE id=?').get(row.id));
         }
       }
-      return { customers, installations, journal: journalRows, paymentRequests, installerError };
+      const at = now();
+      for (const row of installations) {
+        row.displayStatus = displayStatus(row, at);
+        row.orphan = !row.customerId;
+      }
+      if (opts.archived) return { customers, installations, journal: journalRows, paymentRequests, installerError };
+      return {
+        customers: customers.filter((row) => !row.archivedAt),
+        installations: installations.filter((row) => !row.archivedAt),
+        journal: journalRows,
+        paymentRequests,
+        installerError,
+      };
     },
 
     openCustomer(body) {
