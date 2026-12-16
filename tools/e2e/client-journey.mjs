@@ -353,9 +353,33 @@ async function main() {
       });
       await step('Приветствие Михаилу от бота клиента', async () => {
         const text = '✅ e2e ' + runId + ': бот клиента (тариф ' + opts.tariff + ') установлен и работает на VM ' + (state.card?.host || '') + '. Тестовые данные сейчас будут удалены.';
-        const r = await (await fetch('https://api.telegram.org/bot' + env.TG_TEST_BOT + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: adminId, text }) })).json();
-        must(r.ok, 'sendMessage: ' + (r.description || 'ошибка'));
-        return 'доставлено';
+        // С этого ПК POST на api.telegram.org часто рвётся (ECONNRESET/ETIMEDOUT): 4 попытки с паузой.
+        // Если не вышло только из-за сети — предупреждение, шаг засчитан (решение владельца: Telegram не блокирует тест).
+        // Ответ Telegram с ok:false (4xx и т.п.) — настоящая ошибка, прогон падает.
+        const attempts = 4;
+        let netErr = '';
+        for (let i = 1; i <= attempts; i++) {
+          let res, body;
+          try {
+            res = await fetch('https://api.telegram.org/bot' + env.TG_TEST_BOT + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: adminId, text }), signal: AbortSignal.timeout(20000) });
+            body = await res.json().catch(() => null);
+          } catch (err) {
+            netErr = String(err?.cause?.code || err?.message || err);
+            log('  попытка ' + i + '/' + attempts + ': сеть — ' + netErr);
+            if (i < attempts) await sleep(3000 * i);
+            continue;
+          }
+          if (res.status >= 500) {
+            netErr = 'HTTP ' + res.status;
+            log('  попытка ' + i + '/' + attempts + ': ' + netErr);
+            if (i < attempts) await sleep(3000 * i);
+            continue;
+          }
+          must(body && body.ok, 'sendMessage: ' + (body?.description || 'HTTP ' + res.status));
+          return 'доставлено' + (i > 1 ? ' с попытки ' + i : '');
+        }
+        warn('greeting_telegram_unreachable', 'приветствие Михаилу не отправлено: нет связи с api.telegram.org с ПК прогона (' + attempts + ' попытки, ' + netErr + ')');
+        return 'ПРЕДУПРЕЖДЕНИЕ: не доставлено, нет связи с Telegram (не блокирует)';
       });
     } catch (err) {
       failed = err;
