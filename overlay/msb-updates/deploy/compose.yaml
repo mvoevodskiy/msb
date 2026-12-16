@@ -37,6 +37,9 @@ services:
       MSB_UPDATES_DATA: /data
     volumes:
       - ${DATA_DIR:-../data-runtime}:/data
+    # Временные HOME сессий входа агентов (login-runner, DEFAULT_LOGIN_BASE=/run/msb-login): только в памяти.
+    tmpfs:
+      - /run/msb-login:uid=${HOST_UID:-1000},gid=${HOST_GID:-1000},mode=0700
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8788)+'/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
