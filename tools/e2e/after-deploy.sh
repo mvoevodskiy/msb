@@ -73,27 +73,7 @@ EOF
   # Запасной путь (тема владельца не настроена или не ответила): тот же, что шаг «Приветствие Михаилу» —
   # бот TG_TEST_BOT из .env репозитория пишет на первый INSTALLER_ADMIN_TG_IDS Портала. Токен не печатается.
   say "запасной путь: бот TG_TEST_BOT → INSTALLER_ADMIN_TG_IDS"
-  TEXT="$text" HERE="$HERE" REPO="$REPO" DEPLOY_HOST="$DEPLOY_HOST" node --input-type=module -e '
-    import path from "node:path";
-    const e = process.env;
-    const { readEnvFile, createRemote, redactor } = await import(path.join(e.HERE, "client-journey.mjs"));
-    const env = readEnvFile(path.join(e.REPO, ".env"));
-    const redact = redactor([env.TG_TEST_BOT, env.NETANGELS_API_KEY]);
-    try {
-      if (!env.TG_TEST_BOT) throw new Error("нет TG_TEST_BOT в .env");
-      const chat = createRemote(e.DEPLOY_HOST, redact).adminTgId();
-      // Отправка с сервера деплоя: токен и тело уходят туда через stdin ssh и наружу не печатаются.
-      const { execFileSync } = await import("node:child_process");
-      const body = Buffer.from(JSON.stringify({ chat_id: chat, text: e.TEXT })).toString("base64");
-      const out = execFileSync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20", e.DEPLOY_HOST, "bash -s"], {
-        input: "set -eu\nK='" + env.TG_TEST_BOT.replace(/'/g, "") + "'\nprintf %s '" + body + "' | base64 -d | curl -s -m 30 -X POST -H 'content-type: application/json' --data-binary @- \"https://api.telegram.org/bot$K/sendMessage\"\n",
-        encoding: "utf8", timeout: 60000 });
-      let r = {};
-      try { r = JSON.parse(out || "{}"); } catch { r = {}; }
-      if (!r.ok) throw new Error("sendMessage: " + (r.description || "ошибка"));
-      console.log("запасной путь: доставлено");
-    } catch (err) { console.log("запасной путь: НЕ доставлено — " + redact(err.message).slice(0, 200)); process.exit(1); }
-  ' 2>&1 | while IFS= read -r line; do say "$line"; done
+  NOTIFY_TEXT="$text" DEPLOY_HOST="$DEPLOY_HOST" node "$HERE/notify-fallback.mjs" 2>&1 | while IFS= read -r line; do say "$line"; done
   return "${PIPESTATUS[0]}"
 }
 
