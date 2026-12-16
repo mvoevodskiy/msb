@@ -44,7 +44,7 @@ export function startDelegationPoller({ api, adminId, interval = POLL_MS, env = 
     const chatId = origin?.chatId || adminId;
     const thread = origin?.threadId && origin.threadId > 1 ? { message_thread_id: origin.threadId } : {};
     await api.sendMessage(chatId, text.slice(0, 4000), { parse_mode: 'HTML', ...thread, ...(keyboard ? { reply_markup: keyboard } : {}) })
-      .catch(() => api.sendMessage(chatId, text.replace(/<[^>]+>/g, '').slice(0, 4000), { ...thread, ...(keyboard ? { reply_markup: keyboard } : {}) }));
+      .catch(() => api.sendMessage(chatId, text.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&').slice(0, 4000), { ...thread, ...(keyboard ? { reply_markup: keyboard } : {}) }));
   };
   const runTurn = (prompt, record) => runDelegatedTask(prompt, record, { api, env });
   const tick = async () => {

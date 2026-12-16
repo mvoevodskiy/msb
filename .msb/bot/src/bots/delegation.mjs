@@ -12,6 +12,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { msbRoot, botId as currentBotId } from '../paths.mjs';
 import { listTeamBots } from './team.mjs';
+import { renderResponseHtml } from '../telegram/response.mjs';
 
 export const MAX_DEPTH = 2;
 export const APPROVAL_MODES = Object.freeze(['ask', 'auto']);
@@ -150,6 +151,42 @@ function escape(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+const REPORT_TAGS = /<\/?(?:h[1-6]|p|br|div|ul|ol|li|b|strong|i|em|u|s|code|pre|a|blockquote|span|hr|table|tr|td|th|tbody|thead)\b[^<>]*>/i;
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const unescapeHtml = text => text.replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_m, name) => ENTITIES[name]);
+
+/**
+ * A delegated report may come as HTML (model wrote <h3>, <p>, <b>…). Telegram rejects
+ * block tags and escape() showed them raw. HTML → Markdown-like text that keeps every
+ * word; plain/Markdown reports pass unchanged. The result is stored for the sender's
+ * next turn and rendered for Telegram via renderResponseHtml.
+ */
+export function reportToMarkdown(value) {
+  let text = String(value ?? '');
+  if (!REPORT_TAGS.test(text)) return text;
+  const codes = [];
+  const hold = v => '\u0001' + (codes.push(v) - 1) + '\u0001';
+  text = text
+    .replace(/<pre\b[^>]*>(?:\s*<code\b[^>]*>)?([\s\S]*?)(?:<\/code>\s*)?<\/pre>/gi, (_m, c) => hold('\n```\n' + unescapeHtml(c.replace(/<[^>]+>/g, '')).trim() + '\n```\n'))
+    .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, c) => hold('`' + unescapeHtml(c.replace(/<[^>]+>/g, '')) + '`'))
+    .replace(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/gi, (_m, c) => '\n\n**' + c.trim() + '**\n')
+    .replace(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href, label) => '[' + label.trim() + '](' + unescapeHtml(href) + ')')
+    .replace(/<\/?(?:b|strong)\b[^>]*>/gi, '**')
+    .replace(/<\/?(?:i|em)\b[^>]*>/gi, '_')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li\b[^>]*>/gi, '\n• ')
+    .replace(/<hr\b[^>]*>/gi, '\n———\n')
+    .replace(/<\/(?:p|div|ul|ol|blockquote|table|tr|h[1-6])>/gi, '\n\n')
+    .replace(/<\/?(?:h[1-6]|p|div|ul|ol|li|u|s|span|blockquote|table|tr|td|th|tbody|thead)\b[^<>]*>/gi, '');
+  text = unescapeHtml(text).replace(/\u0001(\d+)\u0001/g, (_m, i) => codes[Number(i)]);
+  return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Report for Telegram (parse_mode HTML): Markdown/HTML → supported Telegram HTML. */
+export function reportToTelegramHtml(value) {
+  return renderResponseHtml(reportToMarkdown(value));
+}
+
 /** Owner's decision from the buttons; only the receiving bot decides its own tasks. */
 export async function decideDelegation(id, approve, env = process.env) {
   const me = currentBotId(env);
@@ -178,16 +215,16 @@ export async function pollDelegations({ send, runTurn, env = process.env, now = 
     if (!claimed) continue;
     let out;
     try { out = await runTurn(delegationPrompt(claimed), claimed); } catch (error) { out = { ok: false, text: String(error?.message || error) }; }
-    const nested = await processDelegationMarkers(out?.text || '', { origin: claimed.origin, parent: claimed, env });
+    const nested = await processDelegationMarkers(reportToMarkdown(out?.text || ''), { origin: claimed.origin, parent: claimed, env });
     await updateDelegation(row.id, r => ({ ...r, status: out?.ok ? 'done' : 'failed', result: nested.text.slice(0, 12000), finishedAt: Date.now(),
       ...(out?.topic ? { receiverTopic: out.topic } : {}) }), env);
     await send?.({ text: (out?.ok ? '✅ Выполнил задачу от бота ' : '⚠️ Не выполнил задачу от бота ') + claimed.from + '.' +
-      (out?.note ? '\n' + out.note : '') + '\n\n' + escape(nested.text.slice(0, 3500)), ...(out?.topic ? { origin: out.topic } : {}) });
+      (out?.note ? '\n' + out.note : '') + '\n\n' + reportToTelegramHtml(nested.text.slice(0, 3500)), ...(out?.topic ? { origin: out.topic } : {}) });
   }
   for (const row of await listDelegations(env, r => r.from === me && ['done', 'failed', 'rejected'].includes(r.status) && !r.deliveredAt)) {
     const head = row.status === 'done' ? '✅ Бот ' + row.to + ' выполнил задачу.' : row.status === 'rejected'
       ? '✖️ Владелец отклонил задачу для бота ' + row.to + '.' : '⚠️ Бот ' + row.to + ' не выполнил задачу.';
-    await send?.({ text: head + (row.result ? '\n\n' + escape(row.result.slice(0, 3500)) : ''), origin: row.origin });
+    await send?.({ text: head + (row.result ? '\n\n' + reportToTelegramHtml(reportToMarkdown(row.result).slice(0, 3500)) : ''), origin: row.origin });
     await updateDelegation(row.id, r => ({ ...r, deliveredAt: Date.now() }), env);
   }
 }
@@ -199,5 +236,5 @@ export async function takeTopicResults({ threadId = null, env = process.env } = 
     (r.origin?.threadId ?? null) === (threadId ?? null));
   for (const row of rows) await updateDelegation(row.id, r => ({ ...r, consumedAt: Date.now() }), env);
   if (!rows.length) return '';
-  return ['## Результаты переданных задач', ...rows.map(r => '### ' + r.to + ' — ' + r.status + '\nЗадача: ' + r.task.slice(0, 600) + '\n\n' + (r.result || '(без отчёта)'))].join('\n\n');
+  return ['## Результаты переданных задач', ...rows.map(r => '### ' + r.to + ' — ' + r.status + '\nЗадача: ' + r.task.slice(0, 600) + '\n\n' + (reportToMarkdown(r.result) || '(без отчёта)'))].join('\n\n');
 }
