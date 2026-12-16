@@ -4,6 +4,7 @@
 
 import { bindPortal, createPortalDesk } from './portal-desk.mjs';
 import { migratePortal } from './portal-schema.mjs';
+import { mountAgentLogin } from './portal-agent-login.mjs';
 
 export const name = 'portal';
 
@@ -107,6 +108,8 @@ export async function register(app, ctx) {
   app.post('/api/portal/pools/remove', auth, async (req, res) => {
     res.json(await portalDesk.poolChange('remove', { ...req.body, actor: req.user.name }));
   });
+  // Вход агента на сервере Портала: до маршрутов /api/portal/auths*, оператор и администратор.
+  mountAgentLogin(app, { config, auth, apiError });
   // Авторизации агентов в хранилище Портала: список с отпечатками, добавление файлов, освобождение, удаление.
   app.get('/api/portal/auths', auth, async (_req, res) => res.json(await portalDesk.auths()));
   app.post('/api/portal/auths', auth, async (req, res) => {
