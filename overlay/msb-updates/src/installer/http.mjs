@@ -21,6 +21,12 @@ const STATUS = {
   bad_restore: 400,
   bad_action: 400,
   no_admin: 503,
+  bad_reason: 400,
+  archive_blocked: 409,
+  hoster_unreachable: 502,
+  no_platform_token: 409,
+  unsupported_hoster: 409,
+  check_unavailable: 503,
 };
 
 export async function handleInstaller(req, res, url, ctx) {
@@ -56,7 +62,7 @@ export async function handleInstaller(req, res, url, ctx) {
       return true;
     }
   } catch (err) {
-    sendJson(res, STATUS[err.code] || 400, { error: err.code || 'bad_action' });
+    sendJson(res, STATUS[err.code] || 400, { error: err.code || 'bad_action', ...(Array.isArray(err.blockers) ? { blockers: err.blockers } : {}) });
     return true;
   }
   return false;

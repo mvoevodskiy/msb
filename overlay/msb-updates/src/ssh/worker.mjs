@@ -14,6 +14,7 @@ import {
 } from '../hoster/netangels.mjs';
 import { readInstallSecret } from '../store/install-secrets.mjs';
 import { redact } from '../util.mjs';
+import { checkHosterServer } from '../installer/archive.mjs';
 import { buildAdminBootstrapScript, buildDropAdminKeyScript, hubLogin, nextSetupAction } from './admin-bootstrap.mjs';
 import { buildTelegramEgressScript } from './telegram-egress.mjs';
 import { allowTelegramForward, parseForward, revokeTelegramForward } from './telegram-forward.mjs';
@@ -833,6 +834,25 @@ export function createSshWorker({
     return pullAuthSlots({ store: agentAuth, installationId, seatUser: rec?.seat_user, run, force });
   }
 
+  async function platformAccountFor(rec) {
+    return rec.platform_account_id === POOL_PLATFORM_ACCOUNT
+      ? (poolPlatform ? await poolPlatform() : null)
+      : rec.platform_account_id
+        ? await clients.getPlatformAccount(rec.owner_tg_user_id, rec.platform_account_id)
+          || await clients.findPlatformAccount(rec.platform_account_id)
+        : null;
+  }
+
+  // «Проверить сервер» из CRM: есть ли ВМ у хостера. Нет (404) — статус server_gone.
+  async function checkServer(installationId, { getters } = {}) {
+    if (!clients) return { ok: false, error: 'not_ready' };
+    const rec = await clients.getInstallation(installationId);
+    if (!rec) return { ok: false, error: 'unknown_installation' };
+    if (!rec.provider_server_id) return { ok: false, error: 'no_server' };
+    const account = await platformAccountFor(rec);
+    return checkHosterServer({ rec, account, clients, ...(getters ? { getters } : {}) });
+  }
+
   async function deleteServer(installationId, { force = false } = {}) {
     if (!clients) return { ok: false, error: 'not_ready' };
     const rec = await clients.getInstallation(installationId);
@@ -841,12 +861,7 @@ export function createSshWorker({
     // Сначала авторизации агентов возвращаются в хранилище, только потом сервер удаляется у хостера.
     const pulled = await pullAgentAuth(installationId, { force });
     if (!pulled.ok) return { ok: false, error: pulled.error || 'auth_pull_failed' };
-    const account = rec.platform_account_id === POOL_PLATFORM_ACCOUNT
-      ? (poolPlatform ? await poolPlatform() : null)
-      : rec.platform_account_id
-        ? await clients.getPlatformAccount(rec.owner_tg_user_id, rec.platform_account_id)
-          || await clients.findPlatformAccount(rec.platform_account_id)
-        : null;
+    const account = await platformAccountFor(rec);
     if (!account?.token) return { ok: false, error: 'no_platform_token' };
     const provider = account.provider || rec.provider;
     try {
@@ -1018,6 +1033,7 @@ export function createSshWorker({
     pullAgentAuth,
     removeBot,
     deleteServer,
+    checkServer,
     runAdmin,
   };
 }

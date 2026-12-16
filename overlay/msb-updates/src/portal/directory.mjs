@@ -49,8 +49,8 @@ async function upsertInstallation(query, rec) {
   );
   await query(
     `INSERT INTO installations
-       (id, client_id, owner_tg_user_id, origin, provider, host, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+       (id, client_id, owner_tg_user_id, origin, provider, host, status, archived_at, archived_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (id) DO UPDATE
        SET client_id = EXCLUDED.client_id,
            owner_tg_user_id = EXCLUDED.owner_tg_user_id,
@@ -58,6 +58,8 @@ async function upsertInstallation(query, rec) {
            provider = EXCLUDED.provider,
            host = EXCLUDED.host,
            status = EXCLUDED.status,
+           archived_at = EXCLUDED.archived_at,
+           archived_by = EXCLUDED.archived_by,
            updated_at = now()`,
     [
       rec.id,
@@ -67,6 +69,8 @@ async function upsertInstallation(query, rec) {
       rec.provider || null,
       rec.host || null,
       rec.status || 'creating',
+      rec.archived_at || null,
+      rec.archived_at ? (rec.archived_by || null) : null,
     ],
   );
 }

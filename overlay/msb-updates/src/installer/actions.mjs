@@ -6,6 +6,7 @@ import { hubLogin } from '../ssh/admin-bootstrap.mjs';
 import { channelsFor } from '../channels/policy.mjs';
 import { backupRestoreRequest } from '../ssh/backup-restore.mjs';
 import { isTelegramBotToken } from '../store/clients.mjs';
+import { archiveBlockers, isOurServer } from './archive.mjs';
 
 const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate']);
 
@@ -30,6 +31,15 @@ function cardOf(rec) {
     seatUser: rec.seat_user || null,
     origin: rec.origin || '',
     channels: channelsFor('client'),
+    poolServerId: rec.pool_server_id || null,
+    poolBotId: rec.pool_bot_id || null,
+    poolModelId: rec.pool_model_id || null,
+    ourServer: isOurServer(rec),
+    serverCheckedAt: rec.server_checked_at || null,
+    serverState: rec.server_state || null,
+    archivedAt: rec.archived_at || null,
+    archivedBy: rec.archived_by || null,
+    archiveReason: rec.archive_reason || '',
   };
 }
 
@@ -58,7 +68,7 @@ function adminId(raw) {
   return Number.isSafeInteger(owner) && owner > 0 ? owner : 0;
 }
 
-export function createInstallerActions({ clients, intents, worker, secretBox, config }) {
+export function createInstallerActions({ clients, intents, worker, secretBox, config, pools = null, agentAuth = null }) {
   function actorId() {
     const id = Number(config.adminIds?.[0]);
     if (!Number.isSafeInteger(id) || id <= 0) throw fail('no_admin');
@@ -181,6 +191,44 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
         const result = await worker.dropAdminKey(rec.id);
         if (!result?.ok) throw fail(result?.error || 'drop_failed');
         return { installation: cardOf(rec) };
+      }
+      if (action === 'server_check') {
+        const rec = await need(input.installationId);
+        if (!rec.provider_server_id) throw fail('no_server');
+        if (!worker?.checkServer) throw fail('check_unavailable');
+        const result = await worker.checkServer(rec.id);
+        if (!result?.ok) throw fail(result?.error === 'no_platform_token' || result?.error === 'unsupported_hoster' ? result.error : 'hoster_unreachable');
+        return {
+          installation: cardOf(await need(rec.id)),
+          check: { exists: result.exists, state: result.state || '', checkedAt: result.checkedAt, status: result.status || '' },
+        };
+      }
+      if (action === 'archive_check') {
+        const rec = await need(input.installationId);
+        const blockers = await archiveBlockers({ rec, pools, agentAuth, intents, serverWithClient: input.serverWithClient === true });
+        return { installation: cardOf(rec), blockers };
+      }
+      if (action === 'archive') {
+        const rec = await need(input.installationId);
+        const reason = String(input.reason || '').trim().slice(0, 300);
+        if (!reason) throw fail('bad_reason');
+        if (rec.archived_at) return { installation: cardOf(rec), archived: true };
+        const blockers = await archiveBlockers({ rec, pools, agentAuth, intents, serverWithClient: input.serverWithClient === true });
+        if (blockers.length) throw Object.assign(fail('archive_blocked'), { blockers });
+        const saved = await clients.updateInstallation(rec.id, {
+          archived_at: new Date().toISOString(),
+          archived_by: String(input.actor || 'crm').slice(0, 120),
+          archive_reason: reason,
+          server_with_client: input.serverWithClient === true && Boolean(rec.provider_server_id),
+        });
+        return { installation: cardOf(saved), archived: true };
+      }
+      if (action === 'unarchive') {
+        const rec = await need(input.installationId);
+        const saved = rec.archived_at
+          ? await clients.updateInstallation(rec.id, { archived_at: null, archived_by: null, archive_reason: '' })
+          : rec;
+        return { installation: cardOf(saved), archived: false };
       }
       if (action === 'hoster') return openHoster(input);
       if (action === 'setup') return openSetup(input);

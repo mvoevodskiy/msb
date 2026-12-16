@@ -61,6 +61,9 @@ ALTER TABLE tickets ADD COLUMN IF NOT EXISTS tg_user_id bigint;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS case_revision integer NOT NULL DEFAULT 0;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'telegram';
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'telegram';
+-- Архив установки (мягкое скрытие): строка остаётся, archived_at сбрасывается при возврате.
+ALTER TABLE installations ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+ALTER TABLE installations ADD COLUMN IF NOT EXISTS archived_by text;
 ALTER TABLE outbox ADD COLUMN IF NOT EXISTS operation_id text;
 ALTER TABLE clients DROP CONSTRAINT IF EXISTS clients_tg_user_id_key;
 
