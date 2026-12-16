@@ -61,4 +61,49 @@ export function migratePortal(db) {
     db.exec("ALTER TABLE portal_customers ADD COLUMN email TEXT NOT NULL DEFAULT ''");
   }
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS portal_customers_email ON portal_customers(email) WHERE email <> ''");
+  // Карточка клиента и архив (docs/crm-clients-installations-scenarios.md, 7.1). Только добавление колонок, без удаления.
+  addColumns(db, 'portal_customers', {
+    telegram: "TEXT NOT NULL DEFAULT ''",
+    phone: "TEXT NOT NULL DEFAULT ''",
+    note: "TEXT NOT NULL DEFAULT ''",
+    is_test: 'INTEGER NOT NULL DEFAULT 0',
+    archived_at: 'TEXT',
+    archived_by: 'TEXT',
+    archive_reason: "TEXT NOT NULL DEFAULT ''",
+    merged_into: 'INTEGER',
+  });
+  addColumns(db, 'portal_installations', {
+    archived_at: 'TEXT',
+    archived_by: 'TEXT',
+    archive_reason: "TEXT NOT NULL DEFAULT ''",
+    closed_reason: "TEXT NOT NULL DEFAULT ''",
+  });
+  addColumns(db, 'portal_journal', {
+    customer_id: 'INTEGER',
+    detail: "TEXT NOT NULL DEFAULT ''",
+  });
+  db.exec(`CREATE TABLE IF NOT EXISTS portal_notes (
+    id INTEGER PRIMARY KEY,
+    customer_id INTEGER,
+    installation_id TEXT,
+    body TEXT NOT NULL,
+    author TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS portal_journal_installation ON portal_journal(installation_id, id);
+  CREATE INDEX IF NOT EXISTS portal_journal_customer ON portal_journal(customer_id, id);
+  CREATE INDEX IF NOT EXISTS portal_installations_customer ON portal_installations(customer_id);
+  CREATE INDEX IF NOT EXISTS portal_notes_customer ON portal_notes(customer_id, id);
+  CREATE INDEX IF NOT EXISTS portal_notes_installation ON portal_notes(installation_id, id);`);
+  // Старые записи журнала получают клиента по установке (один раз, только пустые).
+  db.exec(`UPDATE portal_journal SET customer_id=(SELECT customer_id FROM portal_installations i WHERE i.id=portal_journal.installation_id)
+    WHERE customer_id IS NULL AND installation_id IS NOT NULL`);
+}
+
+function addColumns(db, table, wanted) {
+  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
+  for (const [name, type] of Object.entries(wanted)) {
+    if (!have.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+  }
 }
