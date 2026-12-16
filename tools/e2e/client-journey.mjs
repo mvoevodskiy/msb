@@ -312,7 +312,7 @@ async function main() {
         });
       }
       await step('Система и бот установлены на сервере', async () => {
-        const c = await waitFor('установка бота', (x) => (x.botInstalled ? true : (/failed|error/.test(x.status) ? x.error || x.status : false)), opts.timeoutMin * 60000);
+        const c = await waitFor('установка бота', (x) => (x.botInstalled ? true : (/failed|error/.test(x.status) || /_failed$/.test(String(x.error || '')) ? x.error || x.status : false)), opts.timeoutMin * 60000);
         // Недоступность Telegram с VM — не блокирует прогон (решение владельца 16.12.2026): Портал пишет предупреждение.
         if ((c.warnings || []).includes('telegram_unreachable')) warn('telegram_unreachable', 'VM без связи с api.telegram.org, установка продолжена');
         return 'бот установлен, статус ' + c.status + (state.tgWarning ? ' (ПРЕДУПРЕЖДЕНИЕ: VM без связи с Telegram)' : '');

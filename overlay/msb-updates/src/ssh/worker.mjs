@@ -32,7 +32,7 @@ import { telegramUnreachableIsWarning } from './telegram-gate.mjs';
 export function createSshWorker({
   config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null, onSystemReady = null,
   poolPlatform = null, agentAuth = null, now = () => Date.now(), installPollMs = 15000,
-  isTestInstallation = null,
+  isTestInstallation = null, tokenRetryMs = 10000,
 }) {
   let runner = null;
   let busy = false;
@@ -203,7 +203,21 @@ export function createSshWorker({
     }
   }
 
+  // Запись токена бота: сразу после настройки msb-admin SSH бывает недоступен несколько секунд (sshd перезапускается),
+  // поэтому до 3 попыток с паузой. Причина последней неудачи — в журнал (без токена: он идёт через stdin).
   async function writeBotToken(intent, botToken) {
+    let last = '';
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      const result = await writeBotTokenOnce(intent, botToken);
+      if (result.ok) return true;
+      last = redact(String(result.reason || '').trim(), [botToken]).slice(-200);
+      if (intent.id) await intents.appendLog(intent.id, 'bot token write attempt ' + attempt + ' failed: ' + (last || 'no output')).catch(() => {});
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, tokenRetryMs));
+    }
+    return false;
+  }
+
+  async function writeBotTokenOnce(intent, botToken) {
     const user = intent.ssh_user || 'root';
     const command = user === 'root'
       ? 'umask 077; cat > /root/bot-default.env'
@@ -215,7 +229,7 @@ export function createSshWorker({
       stdin: `BOT_TOKEN=${botToken}\n`,
       timeoutMs: 30000,
     });
-    if (!run.ok) return false;
+    if (!run.ok) return { ok: false, reason: run.stderr || run.code };
     const chmod = user === 'root'
       ? 'chmod 600 /root/bot-default.env'
       : 'sudo -n chmod 600 /root/bot-default.env';
@@ -225,7 +239,7 @@ export function createSshWorker({
       command: chmod,
       timeoutMs: 15000,
     });
-    return mode.ok;
+    return mode.ok ? { ok: true } : { ok: false, reason: 'chmod: ' + (mode.stderr || mode.code) };
   }
 
   async function setupSystem(intent) {
