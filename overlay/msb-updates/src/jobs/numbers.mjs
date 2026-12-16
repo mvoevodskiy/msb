@@ -18,12 +18,14 @@ export const DEFAULT_NUMBERS = Object.freeze({
       price_month: 2500, bots_max: 3, projects_max: 5, file_max_mb: 20, extensions: false, providers: 'basic',
       backups: null,
     }),
+    // «Только бот»: полный функционал без ограничений, сервер и подписка со стороны клиента.
     full: Object.freeze({
-      price_month: 6000, bots_max: 7, projects_max: null, file_max_mb: 50, extensions: true, providers: 'full',
+      price_month: 15000, bots_max: null, projects_max: null, file_max_mb: 500, extensions: true, providers: 'full',
       backups: Object.freeze({ every_days: 5, keep: 3 }),
     }),
+    // «Максимальный»: полностью всё наше, включая сервер и подписку.
     max: Object.freeze({
-      price_month: 25000, bots_max: null, projects_max: null, file_max_mb: 500, extensions: true, providers: 'full',
+      price_month: 49000, bots_max: null, projects_max: null, file_max_mb: 500, extensions: true, providers: 'full',
       backups: Object.freeze({ every_days: 1, keep_min: 3, keep_max: 5 }),
     }),
   }),

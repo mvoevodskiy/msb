@@ -618,7 +618,10 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       if (kind === 'appeal' && Buffer.byteLength(submittedNote, 'utf8') > 8000) {
         throw apiError(400, 'NOTE_TOO_LONG', 'Слишком длинный текст обращения.');
       }
-      const note = kind === 'appeal' ? submittedNote : submittedNote.slice(0, 500);
+      // «Для бизнеса»: описание текущей ситуации и задач обязательно, до 4000 символов.
+      if (kind === 'business' && !submittedNote) throw apiError(400, 'NOTE_REQUIRED', 'Опишите текущую ситуацию и задачи.');
+      if (kind === 'business' && submittedNote.length > 4000) throw apiError(400, 'NOTE_TOO_LONG', 'Описание слишком длинное: не больше 4000 символов.');
+      const note = kind === 'appeal' ? submittedNote : kind === 'business' ? submittedNote : submittedNote.slice(0, 500);
       // Заявка для бизнеса с почтой в контакте попадает к тому же клиенту; иначе — новый клиент.
       const businessMail = kind === 'business' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact) && contact.length <= 200 ? contact : '';
       const customerId = kind === 'business' && !businessMail
@@ -644,7 +647,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         kind === 'payment' && telegram ? `Telegram: ${telegram}` : '',
         `Установка: ${installationId}`,
         reserveRef ? `Код брони сервера: ${reserveRef.slice(0, 6)}…` : '',
-        note ? `Комментарий: ${note}` : '',
+        note ? `${kind === 'business' ? 'Описание текущей ситуации и задач' : 'Комментарий'}: ${note}` : '',
       ].filter(Boolean).join('\n');
       const request = db.prepare('INSERT INTO portal_payment_requests (name, body, actor, created_at) VALUES (?, ?, ?, ?)').run(
         name, requestBody, 'site', now(),

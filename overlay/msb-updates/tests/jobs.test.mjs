@@ -76,14 +76,14 @@ test('manual tariff activation is the same job as the automatic one', async () =
   const issued = await jobs.issueToken('srv_b');
   const during = await jobs.viewByToken(issued.token, new Date('2026-12-01T00:00:00Z'));
   assert.equal(during.updates, true);
-  assert.equal(during.limits.file_max_mb, 50);
+  assert.equal(during.limits.file_max_mb, 500);
   assert.equal(during.limits.projects_max, null);
-  assert.equal(during.limits.bots_max, 7);
+  assert.equal(during.limits.bots_max, null);
   assert.deepEqual(during.limits.backups, { min: 3, max: 3, every_days: 5 });
   await jobs.writeNumbers({ tariffs: { full: { file_max_mb: 80 } } });
   const changed = await jobs.viewByToken(issued.token, new Date('2026-12-01T00:00:00Z'));
   assert.equal(changed.limits.file_max_mb, 80);
-  assert.equal(changed.limits.bots_max, 7);
+  assert.equal(changed.limits.bots_max, null);
   assert.equal(higherOptionLeaked(deliveryPaths({ extensions: false }), EXTENSIONS_PATH), false);
   assert.equal(during.paths.includes(EXTENSIONS_PATH), true);
   const after = await jobs.viewByToken(issued.token, new Date('2027-01-15T00:00:00Z'));

@@ -70,7 +70,7 @@ test('creation paths reuse the client by email or explicit customerId instead of
   const b = await w.desk.openInstallation({ customerId: anna.customerId, actor: 'op' });
   const inv = w.desk.createInvite({ tariffId: 'max', customerId: anna.customerId, actor: 'op' });
   const inv2 = w.desk.createInvite({ tariffId: 'full', email: 'anna@example.test', actor: 'op' });
-  const site = await w.desk.openSiteOrder({ kind: 'business', name: 'Анна', contact: 'anna@example.test', offerAccepted: true, privacyAccepted: true });
+  const site = await w.desk.openSiteOrder({ kind: 'business', name: 'Анна', contact: 'anna@example.test', note: 'Отдел продаж, три бота', offerAccepted: true, privacyAccepted: true });
   for (const id of [a.installationId, b.installationId, inv.installationId, inv2.installationId, site.installationId]) {
     assert.equal(card(w.db, id).customerId, anna.customerId, id);
   }
@@ -109,7 +109,7 @@ test('archive: preconditions are enforced with readable reasons, the card goes r
 test('a client is archived together with its finished installations; an archived client blocks new work until the admin returns it', async () => {
   const w = world();
   const c = w.desk.openCustomer({ name: 'Вера', email: 'vera@example.test' }).customerId;
-  const lead = await w.desk.openSiteOrder({ kind: 'business', name: 'Вера', contact: 'vera@example.test', offerAccepted: true, privacyAccepted: true });
+  const lead = await w.desk.openSiteOrder({ kind: 'business', name: 'Вера', contact: 'vera@example.test', note: 'Нужна интеграция с CRM', offerAccepted: true, privacyAccepted: true });
   await assert.rejects(() => w.desk.archiveCustomer({ customerId: c, reason: 'не дозвонились' }), (err) => err.blockers?.[0]?.code === 'close_first');
   assert.throws(() => w.desk.closeInstallation({ installationId: lead.installationId, reason: '' }), (err) => err.code === 'BAD_REASON');
   w.desk.closeInstallation({ installationId: lead.installationId, reason: 'не дозвонились', actor: 'op' });

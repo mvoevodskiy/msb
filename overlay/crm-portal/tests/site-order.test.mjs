@@ -224,6 +224,27 @@ test('a business note creates a lead and does not open the bank', async (t) => {
   assert.match(listed.paymentRequests[0].body, /для бизнеса/);
 });
 
+test('a business request needs the description of the situation and tasks, up to 4000 characters', async (t) => {
+  const { order, desk } = await fixture(t);
+  const base = { kind: 'business', name: 'Олег', contact: 'oleg@example.test', offerAccepted: true, privacyAccepted: true };
+  for (const note of [undefined, '', '   ']) {
+    const refused = await order({ ...base, ...(note === undefined ? {} : { note }) });
+    assert.equal(refused.status, 400);
+    assert.equal((await refused.json()).code, 'NOTE_REQUIRED');
+  }
+  const tooLong = await order({ ...base, note: 'я'.repeat(4001) });
+  assert.equal(tooLong.status, 400);
+  assert.equal((await tooLong.json()).code, 'NOTE_TOO_LONG');
+  assert.equal((await desk()).paymentRequests.length, 0);
+  const description = ('Отдел продаж, нужна связка ботов. ').repeat(60).trim();
+  assert.ok(description.length > 500 && description.length <= 4000);
+  const opened = await order({ ...base, note: description });
+  assert.equal(opened.status, 201);
+  const listed = await desk();
+  assert.equal(listed.paymentRequests.length, 1);
+  assert.ok(listed.paymentRequests[0].body.includes('Описание текущей ситуации и задач: ' + description));
+});
+
 test('a refund appeal does not open the bank', async (t) => {
   const { order, desk, portal } = await fixture(t);
   const handle = await order({
