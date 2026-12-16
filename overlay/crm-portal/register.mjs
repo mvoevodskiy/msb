@@ -14,7 +14,70 @@ export async function register(app, ctx) {
   migratePortal(db);
   // Срок ссылки-приглашения до первого открытия, сутки (по умолчанию 14).
   const portalDesk = createPortalDesk({ db, config, inviteDays: Number(process.env.PORTAL_INVITE_DAYS) || undefined });
-  app.get('/api/portal', auth, async (_req, res) => res.json(await portalDesk.list()));
+  const isAdmin = (req) => req.user?.role === 'admin';
+  // Только администратор: токены, возврат денег, необратимые действия с сервером, смена клиента, возврат клиента из архива.
+  const adminOnly = (req, _res, next) => (isAdmin(req) ? next() : next(apiError(403, 'FORBIDDEN', 'Доступно только администратору.')));
+  // Ошибки архива несут список невыполненных условий: { error, code, blockers: [{ code, detail, message }] }.
+  const withBlockers = (fn) => async (req, res, next) => {
+    try { await fn(req, res); } catch (err) {
+      if (Array.isArray(err.blockers) && err.status) return res.status(err.status).json({ error: err.message, code: err.code, blockers: err.blockers });
+      next(err);
+    }
+  };
+  const ADMIN_ACTIONS = new Set(['server_delete', 'data_wipe', 'server_recreate']);
+  app.get('/api/portal', auth, async (req, res) => res.json(await portalDesk.list({ archived: req.query.archived === '1' })));
+  // Клиенты (покупатели) и карточка клиента. Глубокая ссылка UI: /?page=invites&tab=clients&customer=ID.
+  app.get('/api/portal/customers', auth, async (req, res) => {
+    const q = req.query || {};
+    res.json(await portalDesk.listCustomers({ q: q.q || '', f: q.f || '', archived: q.archived || '', test: q.test || '' }));
+  });
+  app.get('/api/portal/customers/:id', auth, async (req, res) => {
+    res.json(await portalDesk.getCustomer({ customerId: req.params.id, before: req.query.before }));
+  });
+  app.patch('/api/portal/customers/:id', auth, (req, res) => {
+    res.json(portalDesk.updateCustomer({ customerId: req.params.id, patch: req.body || {}, actor: req.user.name }));
+  });
+  app.post('/api/portal/customers/:id/archive', auth, withBlockers(async (req, res) => {
+    res.json(await portalDesk.archiveCustomer({ customerId: req.params.id, reason: req.body?.reason, serverWithClient: req.body?.serverWithClient === true, actor: req.user.name }));
+  }));
+  app.post('/api/portal/customers/:id/unarchive', auth, adminOnly, (req, res) => {
+    res.json(portalDesk.unarchiveCustomer({ customerId: req.params.id, actor: req.user.name }));
+  });
+  // Одна установка. Глубокая ссылка UI: /?page=portal&installation=ID.
+  app.get('/api/portal/installations/:id', auth, async (req, res) => {
+    res.json(await portalDesk.getInstallation({ installationId: req.params.id, before: req.query.before }));
+  });
+  app.get('/api/portal/installations/:id/archive-check', auth, async (req, res) => {
+    res.json(await portalDesk.archiveCheck({ installationId: req.params.id, serverWithClient: req.query.serverWithClient === '1' }));
+  });
+  app.post('/api/portal/installations/:id/archive', auth, withBlockers(async (req, res) => {
+    res.json(await portalDesk.archiveInstallation({ installationId: req.params.id, reason: req.body?.reason, serverWithClient: req.body?.serverWithClient === true, actor: req.user.name }));
+  }));
+  app.post('/api/portal/installations/:id/unarchive', auth, async (req, res) => {
+    res.json(await portalDesk.unarchiveInstallation({ installationId: req.params.id, actor: req.user.name }));
+  });
+  app.post('/api/portal/installations/:id/customer', auth, adminOnly, (req, res) => {
+    res.json(portalDesk.moveInstallation({ installationId: req.params.id, customerId: req.body?.customerId, actor: req.user.name }));
+  });
+  app.post('/api/portal/installations/:id/attach', auth, async (req, res) => {
+    res.json(await portalDesk.attachInstallation({ installationId: req.params.id, customerId: req.body?.customerId, actor: req.user.name }));
+  });
+  app.post('/api/portal/installations/:id/close', auth, (req, res) => {
+    res.json(portalDesk.closeInstallation({ installationId: req.params.id, reason: req.body?.reason, actor: req.user.name }));
+  });
+  app.post('/api/portal/installations/:id/server-check', auth, async (req, res) => {
+    res.json(await portalDesk.checkServer({ installationId: req.params.id, actor: req.user.name }));
+  });
+  app.post('/api/portal/notes', auth, (req, res) => {
+    res.status(201).json(portalDesk.addNote({ ...req.body, actor: req.user.name }));
+  });
+  app.delete('/api/portal/notes/:id', auth, (req, res) => {
+    res.json(portalDesk.deleteNote({ id: req.params.id, actor: req.user.name, admin: isAdmin(req) }));
+  });
+  app.get('/api/portal/journal', auth, (req, res) => {
+    const q = req.query || {};
+    res.json(portalDesk.journalPage({ installationId: q.installation || '', customerId: Number(q.customer) || 0, before: Number(q.before) || 0, limit: Number(q.limit) || 50 }));
+  });
   app.get('/api/portal/access-script', auth, async (req, res) => {
     res.json(await portalDesk.accessScript(req.query.user));
   });
@@ -56,7 +119,6 @@ export async function register(app, ctx) {
     res.json(await portalDesk.authChange('remove', { ...req.body, actor: req.user.name }));
   });
   // Токены Портала — только администратор CRM.
-  const adminOnly = (req, _res, next) => (req.user?.role === 'admin' ? next() : next(apiError(403, 'FORBIDDEN', 'Доступно только администратору.')));
   app.get('/api/portal/tokens', auth, adminOnly, async (_req, res) => res.json(await portalDesk.tokens()));
   app.post('/api/portal/tokens', auth, adminOnly, async (req, res) => {
     res.status(201).json(await portalDesk.tokenIssue({ ...req.body, actor: req.user.name }));
@@ -87,13 +149,14 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/payment-sync', auth, async (req, res) => {
     res.json(await portalDesk.syncPayment({ installationId: req.params.id, actor: req.user.name }));
   });
-  app.post('/api/portal/installations/:id/refund', auth, async (req, res) => {
+  app.post('/api/portal/installations/:id/refund', auth, adminOnly, async (req, res) => {
     res.json(await portalDesk.refundPayment({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
   app.post('/api/portal/installations/:id/unbind', auth, async (req, res) => {
     res.json(await portalDesk.unbindCard({ installationId: req.params.id, actor: req.user.name }));
   });
-  app.post('/api/portal/installations/:id/actions', auth, async (req, res) => {
+  app.post('/api/portal/installations/:id/actions', auth, async (req, res, next) => {
+    if (ADMIN_ACTIONS.has(String(req.body?.type || '')) && !isAdmin(req)) return next(apiError(403, 'FORBIDDEN', 'Удалить, стереть или пересоздать сервер может только администратор.'));
     res.json(await portalDesk.act({ ...req.body, installationId: req.params.id, actor: req.user.name }));
   });
   // Приём с сайта: Bearer SITE_INTAKE_TOKEN и предел запросов на адрес.

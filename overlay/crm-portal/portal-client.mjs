@@ -16,6 +16,7 @@ export function createPortalClient({ baseUrl, token, fetchImpl = fetch }) {
       const error = new Error(body.error || 'portal_failed');
       error.code = body.error || 'portal_failed';
       error.status = response.status;
+      if (Array.isArray(body.blockers)) error.blockers = body.blockers;
       throw error;
     }
     return body;

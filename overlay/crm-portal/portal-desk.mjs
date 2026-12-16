@@ -6,6 +6,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createPortalClient } from './portal-client.mjs';
 import { INSTALLER_STICKY, displayStatus } from './portal-status.mjs';
+import { createCustomerDesk } from './portal-customers.mjs';
 
 let apiError = (status, code, message) => Object.assign(new Error(message || code), { status, code });
 let now = () => new Date().toISOString();
@@ -146,14 +147,45 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
     }
   }
 
-  function rememberCustomer(name, email) {
-    const found = db.prepare('SELECT id, name FROM portal_customers WHERE email=?').get(email);
-    if (found) {
-      // Имя уже известного клиента повторный заказ не переписывает; заполняем только пустое.
-      if (name && !String(found.name || '').trim()) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(name, found.id);
-      return found.id;
+  // Клиент для новой установки: явный customerId, иначе тот же клиент по почте (главный признак), иначе новый.
+  // site=true — путь с сайта: архивный клиент с той же почтой возвращается из архива сам (новый заказ), сотруднику — 409.
+  function resolveCustomer({ customerId, email, name, site = false, actor = 'crm' }) {
+    if (customerId != null && customerId !== '' && customerId !== 0) {
+      const id = Number(customerId);
+      const row = Number.isInteger(id) && id > 0 ? db.prepare('SELECT id, archived_at AS archivedAt FROM portal_customers WHERE id=?').get(id) : null;
+      if (!row) throw apiError(404, 'UNKNOWN_CUSTOMER', 'Клиент не найден.');
+      if (row.archivedAt) throw apiError(409, 'CUSTOMER_ARCHIVED', 'Клиент в архиве. Сначала администратор возвращает его из архива.');
+      return row.id;
     }
-    return Number(db.prepare('INSERT INTO portal_customers (name, email, created_at) VALUES (?, ?, ?)').run(name, email, now()).lastInsertRowid);
+    const title = String(name || '').trim().slice(0, 120);
+    const mail = String(email || '').trim();
+    if (mail) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) || mail.length > 200) throw apiError(400, 'BAD_EMAIL', 'Некорректная электронная почта.');
+      const found = db.prepare('SELECT id, name, archived_at AS archivedAt FROM portal_customers WHERE lower(email)=lower(?) ORDER BY id LIMIT 1').get(mail);
+      if (found) {
+        if (found.archivedAt) {
+          if (!site) throw apiError(409, 'CUSTOMER_ARCHIVED', 'Клиент с этой почтой в архиве. Сначала администратор возвращает его из архива.');
+          db.prepare("UPDATE portal_customers SET archived_at=NULL, archived_by=NULL, archive_reason='' WHERE id=?").run(found.id);
+          journal(null, 'customer_unarchived', '', actor, { by: 'new_order' }, found.id);
+        }
+        // Имя уже известного клиента повторный заказ не переписывает; заполняем только пустое.
+        if (title && !String(found.name || '').trim()) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(title, found.id);
+        return found.id;
+      }
+      return Number(db.prepare('INSERT INTO portal_customers (name, email, created_at) VALUES (?, ?, ?)').run(title || mail, mail, now()).lastInsertRowid);
+    }
+    if (!title) throw apiError(400, 'BAD_NAME', 'Нужно имя клиента.');
+    return Number(db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(title, now()).lastInsertRowid);
+  }
+
+  function rememberCustomer(name, email) {
+    return resolveCustomer({ email, name, site: true, actor: 'site' });
+  }
+
+  // Архивная установка — только чтение.
+  function notArchived(id) {
+    const row = db.prepare('SELECT archived_at AS archivedAt FROM portal_installations WHERE id=?').get(String(id || ''));
+    if (row?.archivedAt) throw apiError(409, 'ARCHIVED_READONLY', 'Установка в архиве: сначала верните её из архива.');
   }
 
   function fail(err) {
@@ -209,7 +241,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
     );
   }
 
-  return {
+  const desk = {
     // opts.archived — показать и архивные записи (по умолчанию рабочие списки их не видят).
     async list(opts = {}) {
       const customers = db.prepare(`SELECT ${CUSTOMER_COLUMNS} FROM portal_customers ORDER BY id DESC`).all().map(customerView);
@@ -302,22 +334,21 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       rejectCard(body);
       const title = String(body.name || '').trim().slice(0, 120);
       if (!title) throw apiError(400, 'BAD_NAME', 'Нужно имя клиента.');
-      const customer = db.prepare('INSERT INTO portal_customers(name, created_at) VALUES(?, ?)').run(title, now());
-      return { customerId: Number(customer.lastInsertRowid), name: title };
+      // С почтой — тот же клиент, если он уже есть (existing: true); без почты — новый.
+      const mail = String(body.email || '').trim();
+      const before = mail ? db.prepare('SELECT id FROM portal_customers WHERE lower(email)=lower(?)').get(mail) : null;
+      const customerId = resolveCustomer({ email: mail, name: title, actor: body.actor });
+      const telegram = String(body.telegram || '').trim().slice(0, 200).replace(/[\r\n]/g, ' ');
+      const phone = String(body.phone || '').trim().slice(0, 50).replace(/[\r\n]/g, ' ');
+      if (telegram) db.prepare("UPDATE portal_customers SET telegram=? WHERE id=? AND telegram=''").run(telegram, customerId);
+      if (phone) db.prepare("UPDATE portal_customers SET phone=? WHERE id=? AND phone=''").run(phone, customerId);
+      if (!before) journal(null, 'customer_created', '', body.actor, null, customerId);
+      return { customerId, name: title, existing: Boolean(before) };
     },
 
     async openInstallation(body) {
       rejectCard(body);
-      const title = String(body.name || '').trim().slice(0, 120);
-      const customerId = Number(body.customerId);
-      let owner = Number.isInteger(customerId) && customerId > 0
-        ? db.prepare('SELECT id FROM portal_customers WHERE id=?').get(customerId)
-        : null;
-      if (!owner) {
-        if (!title) throw apiError(400, 'BAD_NAME', 'Нужно имя клиента.');
-        const customer = db.prepare('INSERT INTO portal_customers(name, created_at) VALUES(?, ?)').run(title, now());
-        owner = { id: Number(customer.lastInsertRowid) };
-      }
+      const owner = { id: resolveCustomer({ customerId: body.customerId, email: body.email, name: body.name, actor: body.actor }) };
       const installationId = `srv_${randomBytes(8).toString('hex')}`;
       db.prepare('INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, created_at) VALUES(?, ?, ?, ?, ?, ?)').run(
         installationId, owner.id, '', '', 'new', now(),
@@ -334,6 +365,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       if (!TARIFFS.has(tariffId)) throw apiError(400, 'UNKNOWN_TARIFF', TEXT.unknown_tariff);
       const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', TEXT.not_found);
+      notArchived(id);
       let result;
       try {
         result = await portal.grant({
@@ -369,6 +401,8 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       rejectCard(body);
       const action = String(body.action || '');
       if (!['hoster', 'setup', 'migrate'].includes(action)) throw apiError(400, 'BAD_ACTION', TEXT.bad_action);
+      // Клиент выбирается до создания сервера: явный customerId, почта или новый по имени.
+      const ownerId = resolveCustomer({ customerId: body.customerId, email: body.email, name: String(body.name || 'Сервер').trim() || 'Сервер', actor: body.actor });
       let remote;
       try {
         remote = await portal.installer({
@@ -385,13 +419,11 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         });
       } catch (err) { fail(err); }
       const installationId = remote.installation.id;
-      const title = String(body.name || 'Сервер').trim().slice(0, 120) || 'Сервер';
-      const customer = db.prepare('INSERT INTO portal_customers(name, created_at) VALUES(?, ?)').run(title, now());
       db.prepare('INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, created_at) VALUES(?, ?, ?, ?, ?, ?)').run(
-        installationId, customer.lastInsertRowid, '', '', 'creating', now(),
+        installationId, ownerId, '', '', 'creating', now(),
       );
       journal(installationId, action, remote.intentId, body.actor);
-      return { installationId, tariffId: '', intentId: remote.intentId || '' };
+      return { installationId, customerId: ownerId, tariffId: '', intentId: remote.intentId || '' };
     },
 
     async syncPayment(body) {
@@ -444,6 +476,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       rejectCard(body);
       const row = db.prepare('SELECT id, tariff_id AS tariffId FROM portal_installations WHERE id=?').get(String(body.installationId || ''));
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', 'Установка не найдена.');
+      notArchived(row.id);
       const tariffId = String(body.tariffId || row.tariffId || '');
       if (!TARIFFS.has(tariffId)) throw apiError(400, 'BAD_TARIFF', TEXT.unknown_tariff);
       let link;
@@ -465,6 +498,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       const type = String(body.type || '');
       const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', 'Установка не найдена.');
+      if (type !== 'status') notArchived(id);
       const allowed = new Set(['status', 'system_reinstall', 'bot_install', 'bot_reinstall', 'change_token', 'change_admin', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'backup_restore']);
       if (!allowed.has(type)) throw apiError(400, 'BAD_JOB', TEXT.bad_action);
       const wipe = type === 'bot_reinstall' && body.reinstall === 'wipe';
@@ -543,9 +577,12 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         throw apiError(400, 'NOTE_TOO_LONG', 'Слишком длинный текст обращения.');
       }
       const note = kind === 'appeal' ? submittedNote : submittedNote.slice(0, 500);
-      const customerId = kind === 'business'
+      // Заявка для бизнеса с почтой в контакте попадает к тому же клиенту; иначе — новый клиент.
+      const businessMail = kind === 'business' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact) && contact.length <= 200 ? contact : '';
+      const customerId = kind === 'business' && !businessMail
         ? Number(db.prepare('INSERT INTO portal_customers (name, created_at) VALUES (?, ?)').run(name, now()).lastInsertRowid)
-        : rememberCustomer(name, contact);
+        : rememberCustomer(name, businessMail || contact);
+      if (kind === 'payment' && telegram) db.prepare("UPDATE portal_customers SET telegram=? WHERE id=? AND telegram=''").run(telegram, customerId);
       const installationId = `site_${randomBytes(8).toString('hex')}`;
       const status = kind === 'payment' ? 'awaiting_payment' : 'lead';
       const reserveRef = kind === 'payment' ? cleanRef(body.ref) : '';
@@ -882,17 +919,20 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       const expiresAt = plusMs(created, days * 86400000);
       const installationId = `site_${randomBytes(8).toString('hex')}`;
       const token = randomBytes(32).toString('base64url');
-      const customer = db.prepare("INSERT INTO portal_customers(name, email, created_at) VALUES(?, '', ?)").run(
-        note ? `Приглашение: ${note}` : 'Приглашение', created,
-      );
+      // Ссылка для известного клиента (customerId или почта) — сразу у него; иначе временная персона «Приглашение…».
+      const ownerId = (body.customerId != null && body.customerId !== '') || body.email
+        ? resolveCustomer({ customerId: body.customerId, email: body.email, name: body.name, actor: body.actor })
+        : Number(db.prepare("INSERT INTO portal_customers(name, email, created_at) VALUES(?, '', ?)").run(
+          note ? `Приглашение: ${note}` : 'Приглашение', created,
+        ).lastInsertRowid);
       db.prepare(`INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, reserve_ref, created_at)
-        VALUES(?, ?, ?, '', 'invited', ?, ?)`).run(installationId, Number(customer.lastInsertRowid), tariffId, ref, created);
+        VALUES(?, ?, ?, '', 'invited', ?, ?)`).run(installationId, ownerId, tariffId, ref, created);
       const invite = db.prepare(`INSERT INTO portal_invites(token_hash, installation_id, tariff_id, reserve_ref, note, created_by, created_at, expires_at)
         VALUES(?, ?, ?, ?, ?, ?, ?, ?)`).run(tokenHash(token), installationId, tariffId, ref, note, String(body.actor || 'crm'), created, expiresAt);
       journal(installationId, 'invite_created', String(invite.lastInsertRowid), body.actor || 'crm');
       const site = config.sitePublicUrl || '';
       return {
-        inviteId: Number(invite.lastInsertRowid), installationId, tariffId, expiresAt, reserved: Boolean(ref),
+        inviteId: Number(invite.lastInsertRowid), installationId, customerId: ownerId, tariffId, expiresAt, reserved: Boolean(ref),
         path: '/invite/' + token, url: site ? site + '/invite/' + token : '',
       };
     },
@@ -964,10 +1004,14 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         previous = card.customerId;
         if (!String(known.name || '').trim()) db.prepare('UPDATE portal_customers SET name=? WHERE id=?').run(name, known.id);
       } else {
-        db.prepare('UPDATE portal_customers SET name=?, email=? WHERE id=?').run(name, email, card.customerId);
+        // Временная персона «Приглашение…» получает имя и почту; у настоящего клиента заполняются только пустые поля.
+        db.prepare(`UPDATE portal_customers SET name=CASE WHEN trim(name)='' OR name LIKE 'Приглашение%' THEN ? ELSE name END,
+          email=CASE WHEN email='' THEN ? ELSE email END WHERE id=?`).run(name, email, card.customerId);
       }
+      if (telegram) db.prepare("UPDATE portal_customers SET telegram=? WHERE id=? AND telegram=''").run(telegram, known?.id || card.customerId);
+      // Удаляется только пустая временная персона приглашения, настоящий клиент — никогда.
       if (previous && !db.prepare('SELECT 1 FROM portal_installations WHERE customer_id=?').get(previous)) {
-        db.prepare('DELETE FROM portal_customers WHERE id=?').run(previous);
+        db.prepare("DELETE FROM portal_customers WHERE id=? AND email='' AND name LIKE 'Приглашение%'").run(previous);
       }
       db.prepare('INSERT INTO portal_payment_requests (name, body, actor, created_at) VALUES (?, ?, ?, ?)').run(name, [
         `Анкета по ссылке-приглашению (оплата вне сайта), тариф ${invite.tariffId}`,
@@ -1009,4 +1053,10 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       return { installationId: id, status: result.status || '', blocker: result.error || '', missing: result.missing || [] };
     },
   };
+  Object.assign(desk, createCustomerDesk({
+    db, portal, journal, list: (opts) => desk.list(opts),
+    err: (status, code, message) => apiError(status, code, message),
+    now: () => now(),
+  }));
+  return desk;
 }
