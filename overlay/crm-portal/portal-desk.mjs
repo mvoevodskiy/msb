@@ -22,6 +22,25 @@ const TEST_EMAIL = /^(?:e2e\+[a-z0-9-]{1,40}@example\.com|mvoevodskiy\+e2e-[a-z0
 const REF_CODE = /^r-[a-z2-7]{26}$/;
 // Новый код брони: r-<26 символов base32>, 128 бит случайности (как src/pools/ref.mjs в Портале).
 const REF_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+// Пользователь SSH для ключа Портала: пусто и «root» → root; иначе имя Linux.
+export function sshLogin(raw) {
+  const text = String(raw ?? '').trim();
+  const name = text === '' || text.toLowerCase() === 'root' ? 'root' : text;
+  return /^[a-z_][a-z0-9_-]{0,31}$/.test(name) ? name : '';
+}
+
+// Старый Портал отдаёт только скрипт: ключ в строке KEY='…'.
+export function keyFromScript(script) {
+  const match = /^KEY='([^'\n]+)'$/m.exec(String(script || ''));
+  return match ? match[1].trim() : '';
+}
+
+// Одна строка для терминала под нужным пользователем: ключ в ~/.ssh/authorized_keys.
+export function keyCommand(publicKey) {
+  const key = "'" + String(publicKey || '').trim().replaceAll("'", "'\\''") + "'";
+  return 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo ' + key + ' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys';
+}
+
 export function newRefCode() {
   let bits = 0;
   let value = 0;
@@ -91,6 +110,7 @@ const TEXT = {
   bad_provider: 'Площадка: NetAngels, Hetzner или DigitalOcean.',
   bad_host: 'Нужен адрес сервера.',
   bad_user: 'Имя пользователя: латиница, цифры, _ и -.',
+  no_key: 'У Портала нет публичного ключа SSH. Проверьте сервис установщика.',
   bad_reinstall: 'Переустановка бота: с данными или без данных.',
   bad_action: 'Это действие из CRM не ставится.',
   bad_restore: 'Нужен набор копии: проекты, workspace или параметры бота.',
@@ -499,9 +519,18 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       return { paymentUrl: link.paymentUrl, sandbox: link.sandbox === true };
     },
 
-    accessScript(user) {
+    // Ключ Портала для «Своего сервера» и переноса: оператор добавляет его в authorized_keys пользователя SSH.
+    // Тот же ключ, что сайт показывает клиенту (hostOffer). Ответ: { username, publicKey, command, script, sudo }.
+    async accessScript(user) {
       requirePortal();
-      return portal.accessScript(user).catch(fail);
+      const username = sshLogin(user);
+      if (!username) throw apiError(400, 'bad_user', TEXT.bad_user);
+      let result;
+      try { result = await portal.accessScript(username); } catch (err) { fail(err); }
+      const script = String(result?.script || '');
+      const publicKey = String(result?.public_key || '').trim() || keyFromScript(script);
+      if (!publicKey) throw apiError(503, 'no_key', TEXT.no_key);
+      return { username, publicKey, command: keyCommand(publicKey), script, sudo: username !== 'root' };
     },
 
     async act(body) {

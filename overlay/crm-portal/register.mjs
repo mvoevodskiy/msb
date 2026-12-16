@@ -79,7 +79,9 @@ export async function register(app, ctx) {
     const q = req.query || {};
     res.json(portalDesk.journalPage({ installationId: q.installation || '', customerId: Number(q.customer) || 0, before: Number(q.before) || 0, limit: Number(q.limit) || 50 }));
   });
+  // Публичный ключ Портала для сервера клиента: только вошедший сотрудник (оператор или администратор).
   app.get('/api/portal/access-script', auth, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     res.json(await portalDesk.accessScript(req.query.user));
   });
   app.post('/api/portal/customers', auth, (req, res) => {

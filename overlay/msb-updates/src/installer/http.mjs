@@ -5,6 +5,8 @@ import { serviceActor } from '../jobs/http.mjs';
 import { readJsonBody, sendJson } from '../util.mjs';
 import { createInstallerActions } from './actions.mjs';
 
+const SSH_USER = /^[a-z_][a-z0-9_-]{0,31}$/;
+
 const STATUS = {
   not_found: 404,
   no_host: 409,
@@ -52,9 +54,15 @@ export async function handleInstaller(req, res, url, ctx) {
       return true;
     }
     if (req.method === 'GET' && pathname === '/v1/install/access-script') {
-      const username = String(url.searchParams.get('user') || 'root');
+      // Публичный ключ Портала для authorized_keys на сервере клиента (CRM показывает его оператору).
+      const username = String(url.searchParams.get('user') || 'root').trim() || 'root';
+      if (!SSH_USER.test(username)) {
+        sendJson(res, 400, { error: 'bad_user' });
+        return true;
+      }
       sendJson(res, 200, {
         username,
+        public_key: String(ctx.worker.getPublicKey?.() || '').trim(),
         script: ctx.accessScript ? ctx.accessScript(username) : '',
       });
       return true;
