@@ -17,8 +17,10 @@ file_size_footnote: "Указан предельный размер загруж
 messages_note: "Суточного лимита сообщений с нашей стороны нет. На тяжёлых запросах действуют лимиты провайдера модели."
 
 plans:
+  # Прежний тариф: с сайта больше не продаётся, оставлен для уже оформленных установок и продлений.
   - id: start
     name: "Старт"
+    legacy: true
     price_month: 2500
     bots_max: 3
     file_max_mb: 20
@@ -41,10 +43,10 @@ plans:
     install_same_as: "full"
 
   - id: full
-    name: "Полный"
-    price_month: 6000
-    bots_max: 7
-    file_max_mb: 50
+    name: "Только бот"
+    price_month: 15000
+    bots_max: null
+    file_max_mb: 500
     extensions: true
     providers: "полный набор"
     support:
@@ -56,17 +58,18 @@ plans:
       every_days: 5
       keep: 3
     includes:
-      - "Всё из Старта без усечений функционала"
+      - "Полный функционал без ограничений"
       - "Расширения"
       - "Поддержка ≤ 1 суток"
       - "Внешние бэкапы: каждые 5 дней, 3 копии"
+      - "Сервер и подписка на модель — со стороны клиента"
     excludes:
       - "Доработки под клиента (отдельная услуга)"
       - "Мы не ведём ваш сервер и подписку на модель за вас"
 
   - id: max
-    name: "Максимум"
-    price_month: 25000
+    name: "Максимальный"
+    price_month: 49000
     bots_max: null
     file_max_mb: 500
     extensions: true
@@ -74,7 +77,7 @@ plans:
     support:
       included: true
       sla_hours: 24
-      note: "Как в Полном; плюс мы ведём инфраструктуру."
+      note: "Полностью всё наше, включая сервер и подписку."
     backups_external:
       enabled: true
       every_days: 1

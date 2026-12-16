@@ -62,7 +62,9 @@ function clientPlans(tariffs) {
     plans[plan.id] = {
       name: plan.name,
       price: money(plan.price_month),
-      summary: `${bots} · файлы до ${plan.file_max_mb} МБ`,
+      summary: plan.id === 'full' || plan.id === 'max'
+        ? `Полный функционал без ограничений · файлы до ${plan.file_max_mb} МБ`
+        : `${bots} · файлы до ${plan.file_max_mb} МБ`,
     };
   }
   return plans;
@@ -308,8 +310,9 @@ export function createSite(options = {}) {
           send(res, 429, JSON.stringify({ message: 'Слишком много заявок. Попробуйте позже.' }), 'application/json; charset=utf-8');
           return;
         }
-        const raw = await readBody(req, 8000);
-        const body = JSON.parse(raw || '{}');
+        // «Для бизнеса»: описание до 4000 символов кириллицей — до ~8 КБ, поэтому предел тела 32 КБ.
+        const raw = await readBody(req, 32000);
+        let body = JSON.parse(raw || '{}');
         if (hasCardField(body)) {
           send(res, 400, JSON.stringify({ message: 'Номер карты на сайт не принимается.' }), 'application/json; charset=utf-8');
           return;
@@ -319,6 +322,23 @@ export function createSite(options = {}) {
         delete body.ref;
         if (REF_CODE.test(refCookie)) body.ref = refCookie;
         let created;
+        // Прежний тариф «Старт» с сайта больше не продаётся.
+        if (body.kind === 'payment' && body.tariffId === 'start') {
+          send(res, 400, JSON.stringify({ message: 'Этот тариф больше не продаётся. Выберите тариф на странице тарифов.' }), 'application/json; charset=utf-8');
+          return;
+        }
+        // «Для бизнеса»: имя, контакт и описание текущей ситуации и задач обязательны.
+        if (body.kind === 'business') {
+          const text = v => typeof v === 'string' ? v.trim() : '';
+          const description = text(body.note);
+          if (!text(body.name) || text(body.name).length > 120 || !text(body.contact) || text(body.contact).length > 200 ||
+              !description || description.length > 4000 || body.offerAccepted !== true || body.privacyAccepted !== true) {
+            send(res, 400, JSON.stringify({ message: 'Укажите имя, контакт и описание текущей ситуации и задач.' }), 'application/json; charset=utf-8');
+            return;
+          }
+          body = { kind: 'business', name: text(body.name), contact: text(body.contact), note: description,
+            offerAccepted: true, privacyAccepted: true, ...(body.ref ? { ref: body.ref } : {}) };
+        }
         if (body.kind === 'payment' && body.currency && body.currency !== 'RUB') {
           const {currency,tariffId,name,offerAccepted,privacyAccepted} = body;
           const config = content.tariffs.alternative_payments?.[currency];
@@ -425,9 +445,12 @@ export function createSite(options = {}) {
         send(res, 200, landingPages.get(locale) ?? landingPages.get('ru'), 'text/html; charset=utf-8');
         return;
       }
+      // «Для бизнеса»: заявка с описанием текущей ситуации и задач, уходит в CRM как kind=business.
       if (req.method === 'GET' && url.pathname === '/business') {
-        res.writeHead(302, { location: '/' });
-        res.end();
+        const copy = copies.get(url.searchParams.get('lang')) || copies.get('ru');
+        const html = renderFlow({ url: new URL('/business' + url.search, 'http://127.0.0.1'), copy, strings, document: '', hosts, support: content.site.support,
+          banner: !!bannerHtml, preview: options.preview === true });
+        send(res, 200, html, 'text/html; charset=utf-8');
         return;
       }
       if (url.pathname.startsWith('/__aide_voice/')) {

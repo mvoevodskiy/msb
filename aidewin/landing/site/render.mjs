@@ -32,7 +32,12 @@ export function isPaymentReferenceParam(value) {
 function paymentOptions(locale, plans, tariffs) {
   if (tariffs.currency !== 'RUB') throw new Error('The built-in checkout requires RUB');
   const options = {RUB: {}};
-  for (const {id, url} of plans) {
+  for (const {id, url, price_label: priceLabel} of plans) {
+    // Тариф без цены («Для бизнеса»): на карточке price_label, оплата не открывается.
+    if (priceLabel) {
+      options.RUB[id] = {price: priceLabel, url, request: true};
+      continue;
+    }
     const amount = tariffs.plans.find(plan => plan.id === id)?.price_month;
     if (!Number.isFinite(amount) || amount <= 0) throw new Error('Invalid RUB price: ' + id);
     options.RUB[id] = {price: new Intl.NumberFormat('ru-RU').format(amount) + ' ₽', url};
@@ -44,7 +49,12 @@ function paymentOptions(locale, plans, tariffs) {
     }
     const format = new Intl.NumberFormat(locale, {style: 'currency', currency});
     options[currency] = {};
-    for (const {id} of plans) {
+    for (const {id, url: planUrl, price_label: priceLabel} of plans) {
+      if (priceLabel) {
+        options[currency] ||= {};
+        options[currency][id] = {price: priceLabel, url: planUrl, request: true};
+        continue;
+      }
       const {amount, checkout_url: url} = settings[id] || {};
       if (!Number.isFinite(amount) || amount <= 0 ||
           Number(amount.toFixed(format.resolvedOptions().maximumFractionDigits)) !== amount ||
@@ -100,6 +110,13 @@ export function loadCopy(locale = 'ru', tariffs = loadYaml(path.resolve(contentD
       Object.assign(recording, audio);
       const seconds = Math.floor(audio.durationMs / 1000);
       recording.voiceDuration = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    }
+  }
+  // price_label переводится вместе с текстами, поэтому подпись «по запросу» берётся после перевода.
+  for (const plan of copy.pricing.plans) {
+    if (!plan.price_label) continue;
+    for (const rates of Object.values(options)) {
+      if (rates[plan.id]?.request) rates[plan.id].price = plan.price_label;
     }
   }
   Object.assign(copy.pricing, {options, currency});
@@ -176,7 +193,8 @@ function renderPricing(copy, locale) {
   // Only checkout can send customers to a hosted payment page.
   const checkout = code => Object.fromEntries(copy.plans.map(({id, url}) => {
     const suffix = locale === 'ru' && code === 'RUB' ? '' : '&lang=' + locale + '&currency=' + code;
-    return [id, {price: copy.options[code][id].price, url: url + suffix}];
+    const rate = copy.options[code][id];
+    return [id, {price: rate.price, url: rate.request ? url : url + suffix}];
   }));
   const rates = checkout(copy.currency);
   if (copy.currency !== 'RUB') html = html.replace('{{ui.paymentMethods}}', '{{ui.externalPayment}}');
@@ -186,11 +204,15 @@ function renderPricing(copy, locale) {
     ? `<div class="payment-currencies" role="group" aria-label="{{ui.currency}}">${buttons.join('')}</div>` : '');
   const plans = copy.plans.map(plan => {
     const features = plan.features.map(feature => `<li>${escapeHtml(feature)}</li>`).join('');
-    const highlighted = plan.id === 'full' ? ' is-highlighted' : '';
-    return `<article data-tier="${escapeHtml(plan.id)}" class="pricing-card${highlighted}">
+    const highlighted = plan.id === 'max' ? ' is-highlighted' : '';
+    const request = Boolean(plan.price_label);
+    const priceLine = request
+      ? `<p class="pricing-price"><strong>${escapeHtml(rates[plan.id].price)}</strong></p>`
+      : `<p class="pricing-price"><strong>${escapeHtml(rates[plan.id].price)}</strong> / {{ui.month}}</p>`;
+    return `<article data-tier="${escapeHtml(plan.id)}" class="pricing-card${highlighted}${request ? ' is-request' : ''}">
       <h3>${escapeHtml(plan.name)}</h3>
       <p class="pricing-fit">${escapeHtml(plan.fit)}</p>
-      <p class="pricing-price"><strong>${escapeHtml(rates[plan.id].price)}</strong> / {{ui.month}}</p>
+      ${priceLine}
       <ul class="pricing-features">${features}</ul>
       <a class="primary-button" href="${escapeHtml(rates[plan.id].url)}"><span data-icon="${escapeHtml(plan.icon)}" aria-hidden="true"></span>${escapeHtml(plan.action)}</a>
     </article>`;

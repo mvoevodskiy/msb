@@ -320,28 +320,29 @@ onboarding.turns.13.request: Fasse zusammen, was wir gemacht haben und wo ich da
 onboarding.turns.13.response: Ich habe alles in einer Nachricht zusammengefasst.
 pricing.eyebrow: Tarife
 pricing.heading: Welcher Tarif passt zu Ihnen?
-pricing.lead: Vergleichen Sie Leistungen und Voraussetzungen.
-pricing.plans.0.name: Start
-pricing.plans.0.action: „Start“ buchen
-pricing.plans.0.fit: Bis zu drei Agenten für alltägliche Aufgaben.
-pricing.plans.0.features.0: Bis zu 3 Bots und Dateien bis 20 MB
-pricing.plans.0.features.1: Installation und Updates von Aide
-pricing.plans.0.features.2: Sprachnachrichten
-pricing.plans.0.features.3: Hosting und Modellzugang stellen Sie selbst bereit.
-pricing.plans.1.name: Komplett
-pricing.plans.1.action: „Komplett“ buchen
-pricing.plans.1.fit: Mehr Rollen, Erweiterungen und Support innerhalb von 24 Stunden.
-pricing.plans.1.features.0: Bis zu 7 Bots und Dateien bis 50 MB
-pricing.plans.1.features.1: Installation, Updates und Erweiterungen
-pricing.plans.1.features.2: Externe Sicherung alle 5 Tage, drei Sicherungen werden aufbewahrt
-pricing.plans.1.features.3: Hosting und Modellzugang stellen Sie selbst bereit.
-pricing.plans.2.name: Maximum
-pricing.plans.2.action: „Maximum“ buchen
-pricing.plans.2.fit: Aide übernimmt Server und Modellzugang für Sie.
-pricing.plans.2.features.0: Unbegrenzt viele Bots, Dateien bis 500 MB
-pricing.plans.2.features.1: Server, Monitoring und Updates
-pricing.plans.2.features.2: Hilfe beim Erstellen eines Bots und Einrichten des Modellzugangs
-pricing.plans.2.features.3: Erweiterungen und tägliche externe Sicherungen
+pricing.lead: Vergleichen Sie die Voraussetzungen.
+pricing.plans.0.name: Nur Bot
+pricing.plans.0.action: „Nur Bot“ buchen
+pricing.plans.0.fit: Voller Funktionsumfang ohne Einschränkungen; Server und Abo stellen Sie selbst.
+pricing.plans.0.features.0: Voller Funktionsumfang ohne Einschränkungen
+pricing.plans.0.features.1: Unbegrenzt viele Bots, Dateien bis 500 MB
+pricing.plans.0.features.2: Installation, Updates und Erweiterungen
+pricing.plans.0.features.3: Server und Modell-Abo stellen Sie selbst bereit
+pricing.plans.1.name: Maximal
+pricing.plans.1.action: „Maximal“ buchen
+pricing.plans.1.fit: Alles von uns, einschließlich Server und Abo.
+pricing.plans.1.features.0: Voller Funktionsumfang ohne Einschränkungen
+pricing.plans.1.features.1: Server, Monitoring und Updates
+pricing.plans.1.features.2: Modell-Abo und Zugang übernehmen wir
+pricing.plans.1.features.3: Hilfe beim Erstellen eines Bots und tägliche externe Sicherungen
+pricing.plans.2.name: Für Unternehmen
+pricing.plans.2.action: Anfrage senden
+pricing.plans.2.price_label: Auf Anfrage
+pricing.plans.2.fit: Einführung und Betreuung passend zu Ihrem Unternehmen.
+pricing.plans.2.features.0: Mehrere Installationen und Integrationen
+pricing.plans.2.features.1: Anpassungen für Ihre Abläufe
+pricing.plans.2.features.2: Konditionen und Preis nach Prüfung Ihrer Aufgabe
+pricing.plans.2.features.3: Beschreiben Sie Ihre aktuelle Situation und Aufgaben in der Anfrage
 faq.0.heading: Was kann der Agent?
 faq.0.items.0.question: Welche Aufgaben kann ich Aide geben?
 faq.0.items.0.answer: Lassen Sie Materialien analysieren, Optionen vergleichen, einen Text vorbereiten oder einen ersten Seitenentwurf erstellen. Aide kann mit einer fertigen Version beginnen, sie im selben Chat überarbeiten und die aktualisierte Datei schicken.
@@ -360,7 +361,7 @@ faq.1.heading: So verbinden Sie Aide
 faq.1.items.0.question: Muss ich eine App installieren?
 faq.1.items.0.answer: Sie kommunizieren mit Aide über Telegram - auf dem Smartphone oder Computer. Eine separate Aide-App ist nicht erforderlich.
 faq.1.items.1.question: Was muss ich für die Einrichtung vorbereiten?
-faq.1.items.1.answer: Für „Start“ und „Komplett“ benötigen Sie einen Telegram-Bot, ein Konto bei einem unterstützten Hosting-Anbieter und Zugang zu einem Modell. Der Assistent führt Sie durch die Einrichtung. Bei „Maximum“ verwaltet das Aide-Team den Server und den Modellzugang und kann Ihnen auch beim Erstellen des Bots helfen.
+faq.1.items.1.answer: Für „Nur Bot“ benötigen Sie einen Telegram-Bot, einen eigenen Server und ein Modell-Abo. Der Assistent führt Sie durch die Einrichtung. Bei „Maximal“ verwaltet das Aide-Team den Server und das Modell-Abo und kann Ihnen auch beim Erstellen des Bots helfen.
 faq.1.items.2.question: Gibt es Beschränkungen für Nachrichten und Dateien?
 faq.1.items.2.answer: Seitens Aide gibt es kein tägliches Nachrichtenlimit. Der Modellanbieter kann umfangreiche Anfragen begrenzen. Die maximale Dateigröße hängt vom Tarif ab.
 faq.1.items.3.question: Kann ich Aide vor dem Kauf ausprobieren?
@@ -393,8 +394,8 @@ ui.noScript: Aktivieren Sie JavaScript, um den Dialog abzuspielen. Die Hero-Text
 ui.firstChat: Beispiel für das erste Gespräch in Telegram
 ui.introChat: Aide kennenlernen
 ui.afterPayment: Was nach dem Kauf passiert
-ui.setupSelf: Bei „Start“ und „Komplett“ hilft Ihnen der Einrichtungsassistent beim Bot. Hosting und Modellzugang stellen Sie selbst bereit.
-ui.setupManaged: Bei „Maximum“ übernimmt das Aide-Team Server, Modellzugang, Updates und Monitoring.
+ui.setupSelf: Bei „Nur Bot“ hilft Ihnen der Einrichtungsassistent beim Bot. Server und Modell-Abo stellen Sie selbst bereit.
+ui.setupManaged: Bei „Maximal“ übernimmt das Aide-Team Server, Modell-Abo und -Zugang, Updates und Monitoring.
 ui.setupLink: Einrichtungsschritte ansehen
 ui.howToPay: So läuft die Zahlung
 ui.paymentMethods: Mit Karte oder per SBP über T-Bank. Die Quittung erhalten Sie elektronisch.
@@ -528,5 +529,5 @@ why.scheduleValue: Jeden Freitag um 17 Uhr
 why.scheduleKey2: Was geprüft wird
 why.scheduleValue2: Ausstehende Änderungen an der Website
 why.planTitle: "Was der Aide-Tarif abdeckt"
-why.planBody: "Einrichtung und Updates sind enthalten. Bei Start und Komplett kümmern Sie sich um Hosting und den Zugang zu einem unterstützten Modell. Bei Maximum übernimmt das Aide-Team beides."
+why.planBody: "Einrichtung und Updates sind enthalten. Bei „Nur Bot“ kümmern Sie sich um Ihren Server und das Modell-Abo. Bei „Maximal“ übernimmt das Aide-Team beides."
 why.plans: Tarife vergleichen

@@ -60,6 +60,28 @@
     const bot = document.querySelector('#crm-bot');
     if (bot && id) bot.href = bot.href.split('?')[0] + '?start=' + encodeURIComponent(id);
   }
+  const businessForm = document.querySelector('#business-form');
+  if (businessForm) {
+    const submit = businessForm.querySelector('button[type=submit]');
+    businessForm.onsubmit = async e => {
+      e.preventDefault();
+      if (preview || !submit || submit.disabled) return;
+      const output = businessForm.querySelector('[role=status]');
+      const data = new FormData(businessForm);
+      submit.disabled = true;
+      output.textContent = '…';
+      try {
+        const result = await post('/api/orders', {
+          kind:'business', name:String(data.get('name') || '').trim(), contact:String(data.get('contact') || '').trim(),
+          note:String(data.get('note') || '').trim(), offerAccepted:data.has('offer'), privacyAccepted:data.has('privacy'),
+        });
+        businessForm.reset();
+        output.textContent = (t.businessSent || t.sent).replace('{id}', result.requestId);
+      } catch { output.textContent = t.unavailable; }
+      submit.disabled = false;
+    };
+    if (submit && !preview) submit.disabled = false;
+  }
   const form = document.querySelector('#pay-form') || document.querySelector('#refund-form');
   if (form) {
     const submit = form.querySelector('button[type=submit]');

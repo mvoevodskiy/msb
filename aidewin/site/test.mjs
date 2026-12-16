@@ -17,23 +17,42 @@ test('pages come from the yaml and the cookie notice links the drafts', async ()
   const html = await home.text();
   assert.equal(home.status, 200);
   assert.match(html, /ИИ-агент/);
-  assert.match(html, /Оформить «Старт»/);
-  assert.match(html, /href="\/checkout\?plan=start"/);
+  assert.match(html, /Оформить «Только бот»/);
+  assert.match(html, /Оформить «Максимальный»/);
+  assert.equal(html.includes('/checkout?plan=start"'), false);
+  assert.equal(html.includes('Оформить «Старт»'), false);
   assert.match(html, /href="\/checkout\?plan=full"/);
   assert.match(html, /href="\/checkout\?plan=max"/);
-  assert.match(html, /2\s500 ₽/);
-  assert.match(html, /6\s000 ₽/);
-  assert.match(html, /25\s000 ₽/);
+  assert.match(html, /15\s000 ₽/);
+  assert.match(html, /49\s000 ₽/);
+  assert.match(html, /По запросу/);
+  assert.match(html, /не является офертой/);
   assert.match(html, /id="aide-voice"/);
   assert.match(html, /href="\/refund"/);
   assert.match(html, /href="\/privacy"/);
   assert.match(html, /href="\/consent"/);
   assert.match(html, /href="\/offer"/);
   assert.equal(html.includes('Бренд не запираем'), false);
-  assert.equal(html.includes('Для бизнеса'), false);
-  const business = await fetch(base + '/business', { redirect: 'manual' });
-  assert.equal(business.status, 302);
-  assert.equal(business.headers.get('location'), '/');
+  assert.equal(html.includes('Для бизнеса'), true);
+  assert.match(html, /href="\/business"/);
+  // «Для бизнеса»: страница заявки с описанием текущей ситуации и задач, на всех языках.
+  for (const [lang, heading, note] of [['ru', 'Для бизнеса', 'Описание текущей ситуации и задач'],
+    ['en', 'For business', 'Description of your current situation and tasks'],
+    ['de', 'Für Unternehmen', 'Beschreibung der aktuellen Situation und Aufgaben'],
+    ['bg', 'За бизнеса', 'Описание на текущата ситуация и задачите']]) {
+    const business = await fetch(base + '/business?lang=' + lang, { redirect: 'manual' });
+    assert.equal(business.status, 200, lang);
+    const page = await business.text();
+    assert.ok(page.includes('<h1>' + heading + '</h1>'), lang);
+    assert.ok(page.includes(note), lang);
+    assert.match(page, /id="business-form"/);
+    assert.match(page, /<textarea name="note" required maxlength="4000"/);
+    assert.match(page, /name="contact" required/);
+    assert.match(page, /name="offer"/);
+    assert.match(page, /name="privacy"/);
+    assert.match(page, /class="dev-banner"/);
+    assert.equal(page.includes('undefined'), false, lang);
+  }
   const style = await fetch(base + '/style.css');
   assert.equal(style.status, 200);
   assert.match(await style.text(), /\.hero\{/);
@@ -223,7 +242,9 @@ test('landing locales keep the plan links, demo content and selected language', 
       assert.ok(comparison.includes(`aria-controls="why-result-${task}"`));
       assert.ok(comparison.includes(`id="why-result-${task}"`));
     }
-    for (const plan of ['start', 'full', 'max']) assert.ok(page.includes('/checkout?plan=' + plan));
+    for (const plan of ['full', 'max']) assert.ok(page.includes('/checkout?plan=' + plan));
+    assert.ok(page.includes('href="/business'));
+    assert.equal(page.includes('/checkout?plan=start'), false);
     if (code === 'en' || code === 'de') {
       assert.doesNotMatch(page.split('<main>')[1].split('</main>')[0], /[А-Яа-яЁё]/u);
     }
@@ -238,7 +259,7 @@ test('alternative currencies need complete prices and hosted checkout links', ()
   assert.doesNotMatch(renderHero(loadCopy('de', tariffs)), /data-currency=/);
   const eur = tariffs.alternative_payments.EUR;
   eur.enabled = true;
-  assert.throws(() => loadCopy('de', tariffs), /EUR\/start/);
+  assert.throws(() => loadCopy('de', tariffs), /EUR\/full/);
   for (const {id} of tariffs.plans) {
     eur[id] = {amount: 12.34, checkout_url: 'https://example.invalid/' + id};
   }
@@ -250,14 +271,15 @@ test('alternative currencies need complete prices and hosted checkout links', ()
   assert.match(page, /data-currency="EUR"/);
   assert.match(page, /12,34\s€/);
   assert.ok(!page.includes('example.invalid'));
-  assert.ok(page.includes('/checkout?plan=start&amp;lang=de&amp;currency=EUR'));
+  assert.ok(page.includes('/checkout?plan=full&amp;lang=de&amp;currency=EUR'));
   tariffs.alternative_payments.USD = structuredClone(eur);
   for (const {id} of tariffs.plans) tariffs.alternative_payments.USD[id].checkout_url += '/usd';
   for (const [locale, code] of Object.entries({ru: 'RUB', en: 'USD', bg: 'USD', de: 'EUR'})) {
     const html = renderHero(loadCopy(locale, tariffs));
     assert.ok(html.includes(`aria-pressed="true" data-currency="${code}"`));
-    const start = code === 'RUB' ? '/checkout?plan=start' : '/checkout?plan=start&amp;lang=' + locale + '&amp;currency=' + code;
-    assert.ok(html.includes(`href="${start}"`));
+    const full = code === 'RUB' && locale === 'ru' ? '/checkout?plan=full' : '/checkout?plan=full&amp;lang=' + locale + '&amp;currency=' + code;
+    assert.ok(html.includes(`href="${full}"`), locale + ' ' + code);
+    assert.equal(html.includes('/checkout?plan=start'), false);
   }
   eur.full.checkout_url = 'javascript:void(0)';
   assert.throws(() => loadCopy('en', tariffs), /EUR\/full/);
@@ -272,7 +294,7 @@ test('preview keeps plan and currency across all service pages without posting o
   for (const [lang,currency] of Object.entries({ru:'RUB',en:'USD',de:'EUR',bg:'USD'})) {
     const landing = await (await fetch(base + '/?lang=' + lang)).text();
     const links = [...landing.matchAll(/href="(\/checkout\?plan=[^"]+)"/g)];
-    assert.equal(links.length,3);
+    assert.equal(links.length,2);
     for (const [,link] of links) {
       const url = new URL(link.replaceAll('&amp;','&'),base);
       const plan = url.searchParams.get('plan');
@@ -308,7 +330,9 @@ test('preview keeps plan and currency across all service pages without posting o
   assert.match(home, /id="setup-dialog"/);
   assert.match(home, /data-setup-open/);
   const manual = await (await fetch(base + '/checkout?lang=bg&plan=start&currency=EUR')).text();
-  assert.ok(manual.includes('/success?plan=start&amp;lang=bg&amp;currency=EUR'));
+  // Прежний «Старт» с сайта не продаётся: страница оплаты открывается с тарифом «Только бот».
+  assert.ok(manual.includes('/success?plan=full&amp;lang=bg&amp;currency=EUR'));
+  assert.equal(manual.includes('plan=start'), false);
   assert.equal((await fetch(base + '/api/orders',{method:'POST'})).status,403);
 });
 
@@ -354,4 +378,52 @@ test('hosted checkout creates a linked CRM request without starting a RUB paymen
   }
   assert.deepEqual(requests,['/api/site/external-orders','/api/site/external-orders']);
   assert.equal(bankCalls,0);
+});
+
+test('business requests need a description and the legacy start plan is refused', async t => {
+  const seen = [];
+  const crm = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    seen.push({ path: req.url, body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') });
+    res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
+      installationId: 'site_0123456789abcdef', requestId: 9, status: 'lead', paymentUrl: '', bank: 'off',
+    }));
+  });
+  crm.listen(0, '127.0.0.1');
+  await once(crm, 'listening');
+  const { server } = createSite({ crmUrl: 'http://127.0.0.1:' + crm.address().port, crmToken: 'secret-token', orderLimit: false });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  t.after(() => Promise.all([server, crm].map(x => new Promise(resolve => x.close(resolve)))));
+  const postOrder = body => fetch(base + '/api/orders', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const good = { kind: 'business', name: 'Олег', contact: 'oleg@example.test', note: 'Три отдела, нужна связка ботов и интеграция с CRM.',
+    offerAccepted: true, privacyAccepted: true };
+  for (const bad of [{ ...good, note: '' }, { ...good, note: '   ' }, { ...good, note: undefined }, { ...good, note: 'я'.repeat(4001) },
+    { ...good, contact: '' }, { ...good, name: '' }, { ...good, offerAccepted: false }, { ...good, privacyAccepted: false }]) {
+    assert.equal((await postOrder(bad)).status, 400, JSON.stringify(bad).slice(0, 80));
+  }
+  assert.equal(seen.length, 0);
+  const long = 'Задача для отдела продаж. '.repeat(150).trim();
+  assert.ok(long.length > 500 && long.length <= 4000);
+  const created = await postOrder({ ...good, note: long, tariffId: 'business' });
+  assert.equal(created.status, 201);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].path, '/api/site/orders');
+  assert.deepEqual(seen[0].body, { ...good, note: long });
+
+  for (const start of [{ kind: 'payment', tariffId: 'start', name: 'Старый', contact: 's@example.test', offerAccepted: true, privacyAccepted: true },
+    { kind: 'payment', tariffId: 'start', currency: 'EUR', name: 'Старый', contact: 's@example.test', offerAccepted: true, privacyAccepted: true }]) {
+    const refused = await postOrder(start);
+    assert.equal(refused.status, 400);
+    assert.match((await refused.json()).message, /больше не продаётся/);
+  }
+  assert.equal(seen.length, 1);
+  const checkout = await (await fetch(base + '/checkout?plan=full')).text();
+  assert.match(checkout, /Только бот/);
+  assert.match(checkout, /15\s000 ₽/);
+  assert.match(checkout, /Полный функционал без ограничений/);
 });

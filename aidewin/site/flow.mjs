@@ -1,6 +1,6 @@
 import {escapeHtml as esc, languagePicker} from '../landing/site/render.mjs';
 
-export const routes = ['checkout','success','install','error','refund','offer','privacy','consent','invite'];
+export const routes = ['checkout','success','install','error','refund','offer','privacy','consent','invite','business'];
 
 export function setupDialogHtml({ t, feature = '', hosts = '', doneHref, doneLabel }) {
   const steps = [['start','intro'],['telegram','telegramInfo'],['server','serverInfo'],['finish','done']];
@@ -118,6 +118,14 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
     body = `<div class="grid"><section class="card"><p>${t.inviteBad}</p>
       <div class="actions"><a class="go" href="${help}">${t.support} <span>→</span></a><a href="${home}">${copy.nav.pricing}</a></div>
       </section></div>`;
+  } else if (page === 'business') {
+    body = `<div class="grid"><form class="card" method="post" id="business-form">
+      <p>${t.businessLead}</p>
+      <label>${t.name}<input name="name" required autocomplete="name" maxlength="120"></label>
+      <label>${t.contact}<input name="contact" required autocomplete="email" maxlength="200" dir="auto"></label>
+      <label>${t.businessNote}<textarea name="note" required maxlength="4000" rows="6"></textarea></label>
+      ${terms}
+      ${submit(t.businessSend)}</form><aside class="card"><p>${t.businessSide}</p><a href="${help}">${t.support} ↗</a></aside></div>`;
   } else if (page === 'refund') {
     body = `<div class="grid"><form class="card" method="post" id="refund-form">
       <label>${t.name}<input name="name" required autocomplete="name" maxlength="120"></label>

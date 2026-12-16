@@ -320,28 +320,29 @@ onboarding.turns.13.request: Can you recap what we did and where to see the resu
 onboarding.turns.13.response: Here’s everything in one message.
 pricing.eyebrow: Plans
 pricing.heading: Choose your Aide plan
-pricing.lead: Compare limits and setup options.
-pricing.plans.0.name: Start
-pricing.plans.0.action: Choose Start
-pricing.plans.0.fit: Up to three agents for everyday tasks.
-pricing.plans.0.features.0: Up to 3 bots and files up to 20 MB
-pricing.plans.0.features.1: Aide installation and updates
-pricing.plans.0.features.2: Voice messages
-pricing.plans.0.features.3: You arrange hosting and model access
-pricing.plans.1.name: Full
-pricing.plans.1.action: Choose Full
-pricing.plans.1.fit: More roles, extensions and support within a day.
-pricing.plans.1.features.0: Up to 7 bots and files up to 50 MB
-pricing.plans.1.features.1: Installation, updates and extensions
-pricing.plans.1.features.2: Off-site backup every 5 days, 3 copies kept
-pricing.plans.1.features.3: You arrange hosting and model access
-pricing.plans.2.name: Maximum
-pricing.plans.2.action: Choose Maximum
-pricing.plans.2.fit: Aide manages your server and model access.
-pricing.plans.2.features.0: Unlimited bots and files up to 500 MB
-pricing.plans.2.features.1: Server, monitoring and updates
-pricing.plans.2.features.2: Help creating a bot and setting up model access
-pricing.plans.2.features.3: Extensions and daily off-site backups
+pricing.lead: Compare setup options.
+pricing.plans.0.name: Bot only
+pricing.plans.0.action: Choose Bot only
+pricing.plans.0.fit: Full functionality without limits; you provide the server and the subscription.
+pricing.plans.0.features.0: Full functionality without limits
+pricing.plans.0.features.1: Unlimited bots and files up to 500 MB
+pricing.plans.0.features.2: Installation, updates and extensions
+pricing.plans.0.features.3: You arrange the server and the model subscription
+pricing.plans.1.name: Maximum
+pricing.plans.1.action: Choose Maximum
+pricing.plans.1.fit: Everything is on us, including the server and the subscription.
+pricing.plans.1.features.0: Full functionality without limits
+pricing.plans.1.features.1: Server, monitoring and updates
+pricing.plans.1.features.2: The model subscription and access are on us
+pricing.plans.1.features.3: Help creating a bot and daily off-site backups
+pricing.plans.2.name: For business
+pricing.plans.2.action: Leave a request
+pricing.plans.2.price_label: On request
+pricing.plans.2.fit: Rollout and support tailored to your company.
+pricing.plans.2.features.0: Multiple installations and integrations
+pricing.plans.2.features.1: Custom work for your processes
+pricing.plans.2.features.2: Terms and price after we review your task
+pricing.plans.2.features.3: Describe your current situation and tasks in the request
 faq.0.heading: What your agent can do
 faq.0.items.0.question: What can I ask Aide to do?
 faq.0.items.0.answer: Ask Aide to review material, compare options, write a draft or mock up a web page. You can request edits in the same chat and get an updated file.
@@ -360,7 +361,7 @@ faq.1.heading: Getting started
 faq.1.items.0.question: Do I need to install an app?
 faq.1.items.0.answer: You can use Aide in Telegram on your phone or computer. There’s no separate Aide app to install.
 faq.1.items.1.question: What do I need to get started?
-faq.1.items.1.answer: For Start and Full, you’ll need a Telegram bot, an account with a supported hosting provider and access to a model. The setup wizard guides you through it. With Maximum, the Aide team handles the server and model access and can help you create a bot.
+faq.1.items.1.answer: For Bot only, you’ll need a Telegram bot, your own server and a model subscription. The setup wizard guides you through it. With Maximum, the Aide team handles the server and the model subscription and can help you create a bot.
 faq.1.items.2.question: Are there limits on messages and files?
 faq.1.items.2.answer: Aide has no daily message cap. Your model provider may limit demanding requests. Maximum file size depends on your plan.
 faq.1.items.3.question: Can I try Aide before paying?
@@ -393,8 +394,8 @@ ui.noScript: Enable JavaScript to watch the conversation demo.
 ui.firstChat: Sample first conversation in Telegram
 ui.introChat: Meet Aide
 ui.afterPayment: After payment
-ui.setupSelf: On Start and Full, the wizard helps you set up your bot. You provide hosting and model access.
-ui.setupManaged: With Maximum, the Aide team handles the server, model access, updates and monitoring.
+ui.setupSelf: With Bot only, the wizard helps you set up your bot. You provide the server and the model subscription.
+ui.setupManaged: With Maximum, the Aide team handles the server, the model subscription and access, updates and monitoring.
 ui.setupLink: View setup steps
 ui.howToPay: Payment options
 ui.paymentMethods: Pay by card or via the Faster Payments System (SBP) through T-Bank. Your receipt arrives electronically.
@@ -528,5 +529,5 @@ why.scheduleValue: Every Friday at 5 pm
 why.scheduleKey2: What to check
 why.scheduleValue2: Outstanding website edits
 why.planTitle: "What your Aide plan covers"
-why.planBody: "Setup and updates are included. With Start and Full, you connect hosting and access to a supported model. With Maximum, the Aide team handles both."
+why.planBody: "Setup and updates are included. With Bot only, you connect your own server and model subscription. With Maximum, the Aide team handles both."
 why.plans: Compare plans
