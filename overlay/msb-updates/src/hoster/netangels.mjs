@@ -264,6 +264,32 @@ export async function changeNetangelsTariff({ token, serverId, tariff, fetchImpl
   );
 }
 
+// Выключение и включение ВМ (решение В5: наш сервер выключается через 48 ч после конца оплаты, не удаляется).
+// stop и start идемпотентны, поэтому повтор при сбое сети разрешён; занятая ВМ ждёт 10 с — как у остальных вызовов.
+// 404 пробрасывается: вызывающий ставит server_gone. Состояние ВМ — getNetangelsServer (status: Active/Stopped/…).
+async function powerNetangelsServer(action, { token, serverId, fetchImpl = globalThis.fetch, sleepImpl = sleep }) {
+  const bearer = await exchangeNetangelsToken(token, fetchImpl, sleepImpl);
+  const body = await callApi(
+    fetchImpl,
+    bearer,
+    'POST',
+    `/api/v1/cloud/vms/${serverId}/${action}/`,
+    null,
+    [token, bearer],
+    sleepImpl,
+    { retryNetwork: true },
+  );
+  return parseVm(body);
+}
+
+export function stopNetangelsServer(options) {
+  return powerNetangelsServer('stop', options);
+}
+
+export function startNetangelsServer(options) {
+  return powerNetangelsServer('start', options);
+}
+
 export async function readRemoteMemoryMb(runner, host, port) {
   const run = await runner.run(host, {
     port,
