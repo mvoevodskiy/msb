@@ -82,9 +82,14 @@ EOF
     try {
       if (!env.TG_TEST_BOT) throw new Error("нет TG_TEST_BOT в .env");
       const chat = createRemote(e.DEPLOY_HOST, redact).adminTgId();
-      const r = await (await fetch("https://api.telegram.org/bot" + env.TG_TEST_BOT + "/sendMessage", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chat, text: e.TEXT }),
-        signal: AbortSignal.timeout(30000) })).json();
+      // Отправка с сервера деплоя: токен и тело уходят туда через stdin ssh и наружу не печатаются.
+      const { execFileSync } = await import("node:child_process");
+      const body = Buffer.from(JSON.stringify({ chat_id: chat, text: e.TEXT })).toString("base64");
+      const out = execFileSync("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=20", e.DEPLOY_HOST, "bash -s"], {
+        input: "set -eu\nK='" + env.TG_TEST_BOT.replace(/'/g, "") + "'\nprintf %s '" + body + "' | base64 -d | curl -s -m 30 -X POST -H 'content-type: application/json' --data-binary @- \"https://api.telegram.org/bot$K/sendMessage\"\n",
+        encoding: "utf8", timeout: 60000 });
+      let r = {};
+      try { r = JSON.parse(out || "{}"); } catch { r = {}; }
       if (!r.ok) throw new Error("sendMessage: " + (r.description || "ошибка"));
       console.log("запасной путь: доставлено");
     } catch (err) { console.log("запасной путь: НЕ доставлено — " + redact(err.message).slice(0, 200)); process.exit(1); }
