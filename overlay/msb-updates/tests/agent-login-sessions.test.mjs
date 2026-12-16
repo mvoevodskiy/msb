@@ -188,3 +188,32 @@ test('HTTP: same service auth as other /v1/pools, routes and error codes', async
     await sessions.shutdown();
   }
 });
+
+test('HTTP: cancel only by the initiator when actor is passed', async () => {
+  const { store, sessions } = setup({ modes: { cursor: 'hang' } });
+  const ctx = { pools: {}, agentAuth: store, loginSessions: sessions, config: { portalServiceToken: 'svc-token' } };
+  const server = http.createServer(async (req, res) => {
+    if (!(await handlePools(req, res, new URL(req.url, 'http://x'), ctx))) { res.statusCode = 404; res.end(); }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const call = async (method, url, body) => {
+    const r = await fetch(baseUrl + url, { method, headers: { authorization: 'Bearer svc-token', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, json: await r.json() };
+  };
+  try {
+    const started = await call('POST', '/v1/pools/auths/login', { agent: 'cursor', label: 'x', actor: 'op1' });
+    assert.equal(started.status, 201);
+    const sid = started.json.session_id;
+    const foreign = await call('POST', '/v1/pools/auths/login/' + sid + '/cancel', { actor: 'op2' });
+    assert.equal(foreign.status, 403);
+    assert.equal(foreign.json.error, 'forbidden');
+    assert.ok(!terminal(sessions.get(sid, 'op1')));
+    const own = await call('POST', '/v1/pools/auths/login/' + sid + '/cancel', { actor: 'op1' });
+    assert.equal(own.status, 200);
+    assert.equal(own.json.state, 'cancelled');
+  } finally {
+    server.close();
+    await sessions.shutdown();
+  }
+});

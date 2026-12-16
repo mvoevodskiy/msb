@@ -267,6 +267,8 @@ export function createLoginSessions({
     async cancel(sessionId, actor = null) {
       const s = sessions.get(String(sessionId || ''));
       if (!s) throw coded('not_found', 404);
+      // Отменить может только тот, кто начал вход (как input); без actor — служебный вызов.
+      if (actor && s.created_by && actor !== s.created_by) throw coded('forbidden', 403);
       if (ACTIVE.has(s.state)) {
         s.cancelReason = 'cancelled';
         s.run.kill('cancelled');
