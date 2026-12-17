@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createInstallerActions } from '../src/installer/actions.mjs';
-import { checkHosterServer } from '../src/installer/archive.mjs';
+import { checkHosterServer, checkSshServer } from '../src/installer/archive.mjs';
 import { createSecretBox } from '../src/store/secrets.mjs';
 import { createClientStore } from '../src/store/clients.mjs';
 import { createIntentStore } from '../src/store/intents.mjs';
@@ -85,4 +85,62 @@ test('server_check action goes through the worker and returns the fresh card', a
   assert.equal(out.check.exists, false);
   const bare = await clients.createInstallation({ owner_tg_user_id: 7, origin: 'site', status: 'lead' });
   await assert.rejects(() => actions.run({ action: 'server_check', installationId: bare.id }), /no_server/);
+});
+
+test('checkSshServer probes self-hosted server without hoster and saves structured check', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'msb-ssh-chk-'));
+  const clients = createClientStore(root);
+  const rec = await clients.createInstallation({
+    owner_tg_user_id: 7, origin: 'setup', status: 'ready', host: '192.168.33.204',
+    ssh_user: 'iia-admin', admin_user: 'msb-admin', admin_key_installed: true, bot_unit: 'msb-bot@default',
+  });
+  const okRun = async () => ({
+    ok: true,
+    stdout: 'MSB_SSH_OK=1\nMSB_USER=msb-admin\nMSB_HOST=msb-aov\nMSB_SUDO=1\nMSB_INSTALLED=1\nMSB_BOT_STATE=active\nMSB_BOT_VERSION=0.3.1\n',
+    stderr: '',
+  });
+  const alive = await checkSshServer({ rec, run: okRun, clients });
+  assert.equal(alive.ok, true);
+  assert.equal(alive.mode, 'ssh');
+  assert.equal(alive.reachable, true);
+  assert.equal(alive.state, 'bot_active');
+  assert.equal(alive.ssh.botActive, true);
+  assert.equal(alive.ssh.botVersion, '0.3.1');
+  const saved = await clients.getInstallation(rec.id);
+  assert.equal(saved.server_state, 'bot_active');
+  assert.equal(saved.server_check.hostname, 'msb-aov');
+
+  const failRun = async () => ({ ok: false, stdout: '', stderr: 'Permission denied (publickey).' });
+  const down = await checkSshServer({ rec, run: failRun, clients });
+  assert.equal(down.ok, true);
+  assert.equal(down.reachable, false);
+  assert.equal(down.state, 'ssh_unreachable');
+  assert.match(down.ssh.error, /Permission denied/);
+  assert.equal((await clients.getInstallation(rec.id)).status, 'ready');
+});
+
+test('server_check works for self-hosted installation with host and cards expose active/recent operations', async () => {
+  const { clients, intents, actions } = world({
+    check: async () => ({
+      ok: true, mode: 'ssh', exists: true, reachable: true, state: 'bot_active', checkedAt: 't2', status: 'ready',
+      ssh: { reachable: true, user: 'msb-admin', hostname: 'msb-aov', sudo: true, msbInstalled: true, botUnit: 'msb-bot@default', botState: 'active', botActive: true, botVersion: '0.3.1', error: null },
+    }),
+  });
+  const rec = await clients.createInstallation({ owner_tg_user_id: 7, origin: 'setup', status: 'ready', host: '192.168.33.204' });
+  const intent = await intents.create({ type: 'bot_install', tg_user_id: 7, host: '192.168.33.204', installation_id: rec.id, status: 'applying' });
+  await intents.appendLog(intent.id, 'upload snapshot msb-admin@192.168.33.204 install');
+
+  const out = await actions.run({ action: 'server_check', installationId: rec.id });
+  assert.equal(out.check.mode, 'ssh');
+  assert.equal(out.check.reachable, true);
+  assert.equal(out.check.ssh.botActive, true);
+  assert.equal(out.installation.hasHoster, false);
+  assert.equal(out.installation.activeOperation.id, intent.id);
+  assert.equal(out.installation.activeOperation.type, 'bot_install');
+  assert.match(out.installation.activeOperation.lastLog, /upload snapshot/);
+
+  const listed = await actions.list();
+  const card = listed.find((c) => c.id === rec.id);
+  assert.equal(card.activeOperation.id, intent.id);
+  assert.equal(card.recentOperations.length, 1);
 });

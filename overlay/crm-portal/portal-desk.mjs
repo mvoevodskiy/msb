@@ -101,7 +101,8 @@ const TEXT = {
   bad_provider: 'Площадка должна быть netangels или hetzner.',
   not_found: 'Установка не найдена.',
   no_host: 'У сервера ещё нет адреса.',
-  no_server: 'У записи нет сервера хостера.',
+  no_server: 'У установки нет сервера хостера (для своего сервера эта операция не применяется).',
+  ssh_unavailable: 'SSH-проверка сейчас недоступна в Портале.',
   confirm_required: 'Нужно подтверждение.',
   bad_token: 'Нужен токен Telegram-бота.',
   bad_admin: 'ID админа — целое число Telegram.',
@@ -213,7 +214,8 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
     throw apiError(err.status || 502, code, TEXT[code] || 'Установщик не принял действие.');
   }
 
-  const FOLLOW = new Set(['awaiting_server', 'creating', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready', 'no_auth']);
+  const FOLLOW = new Set(['awaiting_server', 'creating', 'awaiting_ssh', 'awaiting_bot_token', 'awaiting_admin', 'no_server', 'no_model', 'no_bot', 'hoster_error', 'failed', 'ready', 'no_auth']);
+  const SRV_FOLLOWABLE = new Set(['new', 'creating', 'queued', 'waiting', 'awaiting_ssh', 'awaiting_server', 'awaiting_bot_token', 'awaiting_admin', 'ready', 'failed', 'hoster_error', 'no_server', 'no_model', 'no_bot', 'no_auth']);
 
   function setCard(row, status, blocker) {
     db.prepare('UPDATE portal_installations SET status=?, blocker=? WHERE id=?').run(status, blocker, row.id);
@@ -238,7 +240,9 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       setCard(row, 'active', '');
       return;
     }
-    if (!String(row.id).startsWith('site_') || row.status === 'active' || row.status === 'refunded' || row.status === 'lead') return;
+    const isSite = String(row.id).startsWith('site_');
+    if (row.status === 'active' || row.status === 'refunded' || row.status === 'lead') return;
+    if (!isSite && !SRV_FOLLOWABLE.has(row.status)) return;
     let next = item.status || '';
     if (item.origin === 'site' && next === 'ready' && item.botInstalled !== true) next = 'awaiting_bot_token';
     // Бот стоит и срок тарифа открыт — карточка сама переходит в active.

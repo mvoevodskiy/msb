@@ -16,7 +16,26 @@ function fail(code) {
   return Object.assign(new Error(code), { code });
 }
 
-function cardOf(rec) {
+const ACTIVE_INTENT = new Set(['queued', 'awaiting_ssh', 'probing', 'applying']);
+
+function operationOf(intent) {
+  const logs = Array.isArray(intent?.log) ? intent.log : [];
+  const last = logs.length ? logs[logs.length - 1] : null;
+  return {
+    id: intent.id,
+    type: intent.type || '',
+    status: intent.status || '',
+    active: ACTIVE_INTENT.has(intent.status),
+    createdAt: intent.created_at || null,
+    updatedAt: intent.updated_at || null,
+    error: intent.error || null,
+    lastLog: last?.line ? String(last.line) : null,
+    lastLogAt: last?.at || null,
+    log: logs.slice(-8).map((entry) => ({ at: entry?.at || null, line: String(entry?.line || '') })),
+  };
+}
+
+function cardOf(rec, ops = null) {
   return {
     id: rec.id,
     host: rec.host || null,
@@ -26,9 +45,11 @@ function cardOf(rec) {
     error: rec.error || null,
     provider: rec.provider || null,
     providerServerId: rec.provider_server_id || null,
+    hasHoster: Boolean(rec.provider_server_id),
     adminTgUserId: rec.admin_tg_user_id || null,
     adminKeyInstalled: rec.admin_key_installed === true,
     botInstalled: rec.bot_installed === true,
+    botUnit: rec.bot_unit || null,
     warnings: Array.isArray(rec.warnings) ? rec.warnings.map(String) : [],
     seatUser: rec.seat_user || null,
     origin: rec.origin || '',
@@ -39,6 +60,9 @@ function cardOf(rec) {
     ourServer: isOurServer(rec),
     serverCheckedAt: rec.server_checked_at || null,
     serverState: rec.server_state || null,
+    serverCheck: rec.server_check || null,
+    activeOperation: ops ? (ops.active || null) : null,
+    recentOperations: ops ? (ops.recent || []) : [],
     archivedAt: rec.archived_at || null,
     archivedBy: rec.archived_by || null,
     archiveReason: rec.archive_reason || '',
@@ -92,6 +116,22 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
     if ((CONFIRM.has(action) || wipe) && input.confirm !== true) throw fail('confirm_required');
   }
 
+  async function opsOf(installationId) {
+    if (!intents?.listByInstallation) return { active: null, recent: [] };
+    let rows = [];
+    try { rows = await intents.listByInstallation(installationId); } catch { rows = []; }
+    const sorted = (rows || []).slice().sort((a, b) =>
+      String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || ''))
+    );
+    const mapped = sorted.slice(0, 6).map(operationOf);
+    const active = mapped.find((op) => op.active) || null;
+    return { active, recent: mapped };
+  }
+
+  async function cardWithOps(rec) {
+    return cardOf(rec, await opsOf(rec.id));
+  }
+
   async function queue(rec, type, extra = {}) {
     const intent = await intents.create({
       type,
@@ -103,18 +143,19 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
       ...extra,
     });
     if (worker?.enqueue) await worker.enqueue(intent.id);
-    return { intentId: intent.id, installation: cardOf(rec) };
+    return { intentId: intent.id, installation: await cardWithOps(rec) };
   }
 
   return {
     async list() {
-      return (await clients.listInstallations()).map(cardOf);
+      const rows = await clients.listInstallations();
+      return Promise.all(rows.map((rec) => cardWithOps(rec)));
     },
 
     async run(input) {
       const action = String(input?.action || '');
       needConfirm(action, input || {});
-      if (action === 'status') return { installation: cardOf(await need(input.installationId)) };
+      if (action === 'status') return { installation: await cardWithOps(await need(input.installationId)) };
       if (action === 'system_reinstall') {
         const rec = await need(input.installationId);
         needHost(rec);
@@ -196,13 +237,24 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
       }
       if (action === 'server_check') {
         const rec = await need(input.installationId);
-        if (!rec.provider_server_id) throw fail('no_server');
+        if (!rec.provider_server_id && !rec.host) throw fail('no_server');
         if (!worker?.checkServer) throw fail('check_unavailable');
         const result = await worker.checkServer(rec.id);
-        if (!result?.ok) throw fail(result?.error === 'no_platform_token' || result?.error === 'unsupported_hoster' ? result.error : 'hoster_unreachable');
+        if (!result?.ok) {
+          const passthrough = new Set(['no_server', 'no_host', 'ssh_unavailable', 'no_platform_token', 'unsupported_hoster']);
+          throw fail(passthrough.has(result?.error) ? result.error : 'hoster_unreachable');
+        }
         return {
-          installation: cardOf(await need(rec.id)),
-          check: { exists: result.exists, state: result.state || '', checkedAt: result.checkedAt, status: result.status || '' },
+          installation: await cardWithOps(await need(rec.id)),
+          check: {
+            mode: result.mode || (rec.provider_server_id ? 'hoster' : 'ssh'),
+            exists: result.exists === true,
+            reachable: result.reachable === true || (result.mode !== 'ssh' && result.exists === true),
+            state: result.state || '',
+            checkedAt: result.checkedAt,
+            status: result.status || '',
+            ssh: result.ssh || null,
+          },
         };
       }
       if (action === 'server_stop' || action === 'server_start') {

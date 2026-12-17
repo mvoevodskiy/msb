@@ -351,7 +351,9 @@ export function createCustomerDesk({ db, portal, journal, err, now, list, resolv
       let result;
       try { result = await portal.installer({ action: 'server_check', installationId: card.id }); } catch (e) {
         const known = {
-          no_server: [409, 'NO_SERVER', 'У установки нет сервера хостера.'],
+          no_server: [409, 'NO_SERVER', 'У установки не задан ни сервер хостера, ни адрес SSH.'],
+          no_host: [409, 'NO_HOST', 'У установки не задан адрес сервера.'],
+          ssh_unavailable: [503, 'SSH_UNAVAILABLE', 'SSH-проверка сейчас недоступна в Портале.'],
           not_found: [404, 'UNKNOWN_INSTALLATION', 'Установки нет в Портале.'],
           no_platform_token: [409, 'NO_PLATFORM_TOKEN', 'Нет токена площадки хостера для этой установки.'],
           unsupported_hoster: [409, 'UNSUPPORTED_HOSTER', 'Этого хостера проверить нельзя.'],
@@ -362,10 +364,15 @@ export function createCustomerDesk({ db, portal, journal, err, now, list, resolv
       if (check.exists === false && check.status === 'server_gone' && !['deleted', 'closed', 'revoked'].includes(card.status)) {
         db.prepare("UPDATE portal_installations SET status='server_gone', blocker='' WHERE id=?").run(card.id);
       }
-      journal(card.id, 'server_check', '', actor, { exists: check.exists === true, state: check.state || '' });
+      const mode = check.mode || (check.ssh ? 'ssh' : 'hoster');
+      const reachable = check.reachable === true || (mode !== 'ssh' && check.exists === true);
+      journal(card.id, 'server_check', '', actor, {
+        mode, exists: check.exists === true, reachable, state: check.state || '', botState: check.ssh?.botState || '',
+      });
       const fresh = getCard(card.id);
       return {
-        installationId: card.id, exists: check.exists === true, state: check.state || '', checkedAt: check.checkedAt || now(),
+        installationId: card.id, mode, exists: check.exists === true, reachable, state: check.state || '',
+        checkedAt: check.checkedAt || now(), ssh: check.ssh || null,
         status: fresh.status, displayStatus: displayStatus({ ...fresh, installer: result.installation || null }, now()),
         installer: result.installation || null,
       };

@@ -25,6 +25,7 @@ export function displayStatus(row, at = new Date().toISOString()) {
     if (row.periodEnd && String(row.periodEnd) < at) return 'expired';
     return card;
   }
+  if (tech && ['creating', 'queued', 'waiting', 'awaiting_ssh', 'awaiting_server'].includes(card) && tech !== card) return tech;
   if (!card && tech) return tech;
   return card || 'new';
 }

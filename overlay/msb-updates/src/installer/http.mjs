@@ -29,6 +29,7 @@ const STATUS = {
   no_platform_token: 409,
   unsupported_hoster: 409,
   check_unavailable: 503,
+  ssh_unavailable: 503,
   not_our_server: 409,
   archived_readonly: 409,
   server_gone: 409,

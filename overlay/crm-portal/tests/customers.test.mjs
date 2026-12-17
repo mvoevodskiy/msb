@@ -161,3 +161,23 @@ test('server check: hoster failure leaves the status alone and says so in Russia
   await assert.rejects(() => w.desk.checkServer({ installationId: 'srv_x' }), (err) => err.code === 'HOSTER_UNREACHABLE' && /Хостер не ответил/.test(err.message));
   assert.equal(card(w.db, 'srv_x').status, 'active');
 });
+
+test('self-hosted srv_ card follows installer status and returns SSH check details', async () => {
+  const w = world({
+    installer: [{ id: 'srv_own', status: 'ready', host: '192.168.33.204', botInstalled: true, hasHoster: false }],
+    serverCheck: {
+      mode: 'ssh', exists: true, reachable: true, state: 'bot_active', checkedAt: 't3', status: 'ready',
+      ssh: { reachable: true, user: 'msb-admin', hostname: 'msb-aov', sudo: true, msbInstalled: true, botUnit: 'msb-bot@default', botState: 'active', botActive: true, botVersion: '0.3.1', error: null },
+    },
+  });
+  const c = w.desk.openCustomer({ name: 'Свой' }).customerId;
+  w.db.prepare("INSERT INTO portal_installations(id, customer_id, status, created_at) VALUES('srv_own', ?, 'creating', 'x')").run(c);
+  const listed = await w.desk.list({});
+  const item = listed.installations.find((row) => row.id === 'srv_own');
+  assert.equal(item.status, 'ready');
+  assert.equal(item.displayStatus, 'ready');
+  const checked = await w.desk.checkServer({ installationId: 'srv_own', actor: 'op' });
+  assert.equal(checked.mode, 'ssh');
+  assert.equal(checked.reachable, true);
+  assert.equal(checked.ssh.botActive, true);
+});

@@ -14,7 +14,7 @@ import {
 } from '../hoster/netangels.mjs';
 import { readInstallSecret } from '../store/install-secrets.mjs';
 import { redact } from '../util.mjs';
-import { checkHosterServer } from '../installer/archive.mjs';
+import { checkHosterServer, checkSshServer } from '../installer/archive.mjs';
 import { buildAdminBootstrapScript, buildDropAdminKeyScript, hubLogin, nextSetupAction } from './admin-bootstrap.mjs';
 import { buildTelegramEgressScript } from './telegram-egress.mjs';
 import { allowTelegramForward, parseForward, revokeTelegramForward } from './telegram-forward.mjs';
@@ -843,14 +843,32 @@ export function createSshWorker({
         : null;
   }
 
-  // «Проверить сервер» из CRM: есть ли ВМ у хостера. Нет (404) — статус server_gone.
+  // «Проверить сервер» из CRM: ВМ у хостера (если привязан) и/или SSH-проверка хоста и бота.
   async function checkServer(installationId, { getters } = {}) {
     if (!clients) return { ok: false, error: 'not_ready' };
     const rec = await clients.getInstallation(installationId);
     if (!rec) return { ok: false, error: 'unknown_installation' };
-    if (!rec.provider_server_id) return { ok: false, error: 'no_server' };
+    if (!rec.provider_server_id && !rec.host) return { ok: false, error: 'no_server' };
+    if (!rec.provider_server_id) {
+      if (!runner) return { ok: false, error: 'ssh_unavailable' };
+      return checkSshServer({ rec, run: (host, opts) => runner.run(host, opts), clients });
+    }
     const account = await platformAccountFor(rec);
-    return checkHosterServer({ rec, account, clients, ...(getters ? { getters } : {}) });
+    const hoster = await checkHosterServer({ rec, account, clients, ...(getters ? { getters } : {}) });
+    if (!hoster?.ok) return hoster;
+    if (hoster.exists && rec.host && runner) {
+      const sshRes = await checkSshServer({
+        rec,
+        run: (host, opts) => runner.run(host, opts),
+        clients,
+        persist: false,
+      });
+      if (sshRes?.ok && sshRes.ssh) {
+        await clients.updateInstallation(rec.id, { server_check: sshRes.ssh });
+        return { ...hoster, mode: 'hoster+ssh', reachable: sshRes.reachable, ssh: sshRes.ssh };
+      }
+    }
+    return { ...hoster, mode: 'hoster' };
   }
 
   async function deleteServer(installationId, { force = false } = {}) {
