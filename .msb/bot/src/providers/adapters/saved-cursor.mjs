@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { findBin } from './run-cli.mjs';
+import { resolveCursorBin } from './run-cli.mjs';
 import { runOwnedCli } from './owned-cli.mjs';
 import { isCursorSessionId, parseCursorJsonOutput, applyCursorAuthEnv } from './cursor.mjs';
 import { readEnvKey } from '../env.mjs';
@@ -43,7 +43,7 @@ async function writeSession(cwd, actionId, sessionId) {
 }
 
 async function resolveBin(envPath) {
-  let bin = findBin('agent', envPath) || findBin('cursor-agent', envPath);
+  let bin = resolveCursorBin(envPath);
   if (bin) return bin;
   const ensured = await ensureProviderCli('cursor', { env: envPath });
   return ensured.ok ? ensured.bin : null;

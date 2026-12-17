@@ -16,7 +16,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { botDir } from './paths.mjs';
-import { findBin } from './adapters/run-cli.mjs';
+import { findBin, resolveCursorBin } from './adapters/run-cli.mjs';
 import { enrichPath } from './ensure-cli.mjs';
 import { isClaudeModelAlias } from './codex-native.mjs';
 
@@ -98,7 +98,7 @@ async function readJsonModels(file) {
 export async function listLiveModels(providerId, { env = process.env, home = env.HOME || os.homedir(), profileDir } = {}) {
   const childEnv = { ...env, PATH: enrichPath(env, home) };
   if (providerId === 'cursor') {
-    const bin = findBin('agent', childEnv) || findBin('cursor-agent', childEnv);
+    const bin = resolveCursorBin(childEnv);
     if (!bin) return null;
     const ids = parseModelList(await runCapture(bin, ['models'], childEnv) || await runCapture(bin, ['--list-models'], childEnv));
     return ids.length ? ids : null;

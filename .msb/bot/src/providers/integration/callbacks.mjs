@@ -24,6 +24,7 @@ import {
   selectCodexNative, ensureAndReport, connectCodexNative,
   selectCursorNative, connectCursorNative,
   selectGrokNative, connectGrokNative,
+  cancelActiveNativeLogin,
 } from './native-login.mjs';
 import { showLocalAwareSshHome, showSshHelp } from './ssh-screen.mjs';
 import { writeBotPermissionMode } from './actions.mjs';
@@ -279,6 +280,16 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
       : !wake.ok ? '\n\nНе удалось подтвердить снятие паузы. Повтори выбор Claude.' : '';
     await editOrReply(bot, chatId, messageId, `${switchedText(id)}${warning}\n\n${menu.text}`, menu.keyboard);
     console.error(`${EXT_MARKER} active provider → ${id}`);
+    return true;
+  }
+
+  if (data.startsWith('ext:auth:cancel:')) {
+    const id = data.slice('ext:auth:cancel:'.length);
+    if (!isProviderId(id)) return false;
+    const cancelled = cancelActiveNativeLogin(chatId, id, 'user');
+    await bot.api
+      .answerCallbackQuery(cq.id, { text: cancelled ? 'Вход отменён' : 'Активного входа нет' })
+      .catch(() => {});
     return true;
   }
 

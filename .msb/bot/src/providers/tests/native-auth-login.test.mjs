@@ -205,3 +205,170 @@ if (process.argv.includes('--device-auth')) {
   assert.equal(await hasNativeGrokAuth(env, home), true);
   assert.equal((await grokLoginStatus(env, home)).ok, true);
 });
+
+import {
+  runNativeLoginFlow, cancelActiveNativeLogin, waitForActiveNativeLogin,
+} from '../integration/native-login.mjs';
+
+test('runNativeLoginFlow returns immediately while waitAuth runs in background', async () => {
+  const sent = [];
+  const edited = [];
+  const bot = {
+    api: {
+      editMessageText: async (_chat, _id, text) => { edited.push(text); },
+      sendMessage: async (_chat, text, opts) => { sent.push({ text, opts }); },
+    },
+  };
+
+  let releaseWait;
+  let receivedSignal = null;
+  let killed = false;
+  const waitPromise = new Promise((resolve) => { releaseWait = resolve; });
+
+  const startedAt = Date.now();
+  const ok = await runNativeLoginFlow(bot, 777, 10, {
+    providerId: 'cursor',
+    title: 'Cursor',
+    startLabel: '⏳ Starting Cursor...',
+    ensureCli: false,
+    force: true,
+    requireCode: false,
+    initialGuideDelayMs: 100,
+    guidePollMs: 30,
+    startLogin: () => ({
+      ok: true,
+      child: { kill: () => { killed = true; } },
+      extract: () => ({ url: 'https://cursor.com/loginTest' }),
+    }),
+    waitAuth: ({ signal }) => {
+      receivedSignal = signal;
+      return waitPromise;
+    },
+    hasAuth: async () => false,
+    guide: cursorLoginGuide,
+  });
+  const elapsed = Date.now() - startedAt;
+
+  assert.equal(ok, true);
+  assert.ok(elapsed < 500, `expected immediate return, got ${elapsed}ms`);
+  assert.ok(receivedSignal instanceof AbortSignal);
+  assert.equal(receivedSignal.aborted, false);
+  assert.ok(sent.some((m) => m.text.includes('https://cursor.com/loginTest')));
+  assert.equal(
+    sent[0]?.opts?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data,
+    'ext:auth:cancel:cursor',
+  );
+
+  // Background task is still tracked until waitAuth finishes
+  const bgDone = waitForActiveNativeLogin(777, 'cursor');
+  assert.ok(bgDone instanceof Promise);
+
+  releaseWait({ ok: false, error: 'таймаут ожидания входа Cursor' });
+  const bgResult = await bgDone;
+  assert.equal(bgResult, false);
+  assert.equal(killed, true);
+  assert.equal(waitForActiveNativeLogin(777, 'cursor'), null);
+  assert.ok(sent.some((m) => m.text.includes('Вход Cursor не подтверждён')));
+});
+
+test('cancelActiveNativeLogin aborts background waitAuth and notifies user', async () => {
+  const sent = [];
+  const bot = {
+    api: {
+      editMessageText: async () => {},
+      sendMessage: async (_chat, text) => { sent.push(text); },
+    },
+  };
+
+  let killed = false;
+  await runNativeLoginFlow(bot, 888, 11, {
+    providerId: 'cursor',
+    title: 'Cursor',
+    startLabel: '⏳ Starting...',
+    ensureCli: false,
+    force: true,
+    requireCode: false,
+    initialGuideDelayMs: 50,
+    guidePollMs: 30,
+    startLogin: () => ({
+      ok: true,
+      child: { kill: () => { killed = true; } },
+      extract: () => ({ url: 'https://cursor.com/loginCancel' }),
+    }),
+    waitAuth: ({ signal }) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve({ ok: false, aborted: true }), { once: true });
+    }),
+    hasAuth: async () => false,
+    guide: cursorLoginGuide,
+  });
+
+  const bgDone = waitForActiveNativeLogin(888, 'cursor');
+  assert.equal(cancelActiveNativeLogin(888, 'cursor', 'user'), true);
+  assert.equal(await bgDone, false);
+  assert.equal(killed, true);
+  assert.ok(sent.some((t) => t.includes('Вход Cursor отменён')));
+});
+
+test('starting a second login supersedes the first silently', async () => {
+  const sent = [];
+  const bot = {
+    api: {
+      editMessageText: async () => {},
+      sendMessage: async (_chat, text) => { sent.push(text); },
+    },
+  };
+
+  let firstAborted = false;
+  let releaseSecond;
+  await runNativeLoginFlow(bot, 999, 12, {
+    providerId: 'grok',
+    title: 'Grok Build',
+    startLabel: '⏳ First...',
+    ensureCli: false,
+    force: true,
+    requireCode: true,
+    initialGuideDelayMs: 50,
+    guidePollMs: 30,
+    startLogin: () => ({
+      ok: true,
+      child: { kill: () => {} },
+      extract: () => ({ url: 'https://x.ai/cli/auth', code: 'AA11-BB22' }),
+    }),
+    waitAuth: ({ signal }) => new Promise((resolve) => {
+      signal.addEventListener('abort', () => {
+        firstAborted = true;
+        resolve({ ok: false, aborted: true });
+      }, { once: true });
+    }),
+    hasAuth: async () => false,
+    guide: grokLoginGuide,
+  });
+  const firstDone = waitForActiveNativeLogin(999, 'grok');
+
+  await runNativeLoginFlow(bot, 999, 13, {
+    providerId: 'grok',
+    title: 'Grok Build',
+    startLabel: '⏳ Second...',
+    ensureCli: false,
+    force: true,
+    requireCode: true,
+    initialGuideDelayMs: 50,
+    guidePollMs: 30,
+    startLogin: () => ({
+      ok: true,
+      child: { kill: () => {} },
+      extract: () => ({ url: 'https://x.ai/cli/auth', code: 'CC33-DD44' }),
+    }),
+    waitAuth: () => new Promise((resolve) => { releaseSecond = resolve; }),
+    hasAuth: async () => false,
+    guide: grokLoginGuide,
+  });
+  const secondDone = waitForActiveNativeLogin(999, 'grok');
+
+  assert.equal(await firstDone, false);
+  assert.equal(firstAborted, true);
+  assert.ok(!sent.some((t) => t.includes('отменён')), 'superseded login must not send user cancel message');
+
+  releaseSecond({ ok: false, error: 'done' });
+  assert.equal(await secondDone, false);
+});

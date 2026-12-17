@@ -6,7 +6,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findBin } from './adapters/run-cli.mjs';
+import { findBin, resolveCursorBin, isGrokBinary } from './adapters/run-cli.mjs';
+export { resolveCursorBin, isGrokBinary };
 import { extToolsBin, extToolsPrefix } from './paths.mjs';
 import { getProvider } from './providers.mjs';
 import { CODEX_NPM_SPEC } from './codex-native.mjs';
@@ -71,10 +72,13 @@ export function enrichPath(env = process.env, home = env.HOME || os.homedir()) {
 export function cliPresent(providerId, env = process.env) {
   const p = getProvider(providerId);
   if (!p || p.id === 'claude') return { ok: true, bin: profile.envValue(env, 'MSB_REAL_CLAUDE') || 'claude' };
+  if (providerId === 'cursor') {
+    const hit = resolveCursorBin(env);
+    return hit ? { ok: true, bin: hit } : { ok: false, bin: null };
+  }
   const names =
-    providerId === 'cursor' ? ['agent', 'cursor-agent']
-      : providerId === 'grok' ? ['grok', 'grok-build']
-        : [p.bin];
+    providerId === 'grok' ? ['grok', 'grok-build']
+      : [p.bin];
   for (const name of names) {
     const hit = findBin(name, env);
     if (hit) return { ok: true, bin: hit };
@@ -125,7 +129,7 @@ async function installCursor(env, home) {
     };
   }
   childEnv.PATH = enrichPath(childEnv, home);
-  const hit = findBin('agent', childEnv) || findBin('cursor-agent', childEnv);
+  const hit = resolveCursorBin(childEnv);
   if (!hit) {
     return {
       ok: false,

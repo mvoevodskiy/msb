@@ -1,4 +1,4 @@
-import { findBin, runCli } from './run-cli.mjs';
+import { resolveCursorBin, runCli } from './run-cli.mjs';
 import { readEnvKey } from '../env.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import { enrichPath, ensureProviderCli } from '../ensure-cli.mjs';
@@ -55,7 +55,7 @@ async function createCursorChat(bin, env, cwd) {
 
 export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, signal }) {
   const envPath = { ...env, PATH: enrichPath(env) };
-  let bin = findBin('agent', envPath) || findBin('cursor-agent', envPath);
+  let bin = resolveCursorBin(envPath);
   if (!bin) {
     const ensured = await ensureProviderCli('cursor', { env: envPath });
     if (!ensured.ok) {

@@ -1,6 +1,7 @@
 import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 
 /**
@@ -92,6 +93,46 @@ export function findBin(bin, env = process.env) {
       return candidate;
     } catch {
       /* continue */
+    }
+  }
+  return null;
+}
+
+/** Проверяет, ведёт ли путь (или его realpath) на бинарник Grok Build CLI (~/.grok/bin/agent и т.п.). */
+export function isGrokBinary(candidate) {
+  if (!candidate) return false;
+  const matchesGrok = (p) => {
+    const normalized = String(p).replace(/\\/g, '/');
+    if (/(?:^|\/)\.grok(?:\/|$)/i.test(normalized)) return true;
+    const base = path.basename(normalized).toLowerCase();
+    if (/^(?:grok|gork)(?:$|[-_.])/.test(base)) return true;
+    return false;
+  };
+  if (matchesGrok(candidate)) return true;
+  try {
+    const real = fs.realpathSync(candidate);
+    if (matchesGrok(real)) return true;
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+/** Ищет бинарник Cursor CLI (cursor-agent / agent) в PATH, исключая Grok Build CLI (~/.grok/bin/agent). */
+export function resolveCursorBin(env = process.env) {
+  const pathEnv = env.PATH || '';
+  const dirs = pathEnv.split(path.delimiter).filter(Boolean);
+  for (const name of ['cursor-agent', 'agent']) {
+    for (const dir of dirs) {
+      const candidate = path.join(dir, name);
+      if (candidate.includes('/ext/shim/bin/') || candidate.includes('/providers/shim/bin/')) continue;
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+      } catch {
+        continue;
+      }
+      if (isGrokBinary(candidate)) continue;
+      return candidate;
     }
   }
   return null;

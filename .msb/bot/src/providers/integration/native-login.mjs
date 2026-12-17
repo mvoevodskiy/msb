@@ -238,16 +238,47 @@ async function finishNativeLogin(bot, chatId, providerId, navigation) {
     .catch(() => {});
 }
 
+const activeNativeLogins = new Map();
+
+function loginKey(chatId, providerId) {
+  return `${chatId}:${providerId}`;
+}
+
+export function cancelActiveNativeLogin(chatId, providerId, reason = 'user') {
+  const entry = activeNativeLogins.get(loginKey(chatId, providerId));
+  if (!entry) return false;
+  entry.cancelReason = reason;
+  clearInterval(entry.guideTimer);
+  try {
+    entry.controller.abort();
+  } catch {
+    /* ignore */
+  }
+  try {
+    entry.child?.kill('SIGTERM');
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
+
+export function waitForActiveNativeLogin(chatId, providerId) {
+  return activeNativeLogins.get(loginKey(chatId, providerId))?.done ?? null;
+}
+
 /**
- * Общий цикл: CLI печатает URL(/код) → гид в Telegram → poll native auth.
+ * Общий цикл: CLI печатает URL(/код) → гид в Telegram → фоновый poll native auth.
+ * Telegram-обработчик возвращает управление сразу после показа ссылки/кода,
+ * чтобы бот оставался отзывчивым на все команды и сообщения.
  * `force` (кнопка «🔐 Вход») сбрасывает протухшие credentials и всегда запускает login.
- * @param {{ requireCode?: boolean, force?: boolean, clearAuth?: () => Promise<unknown> }} opts
+ * @param {{ requireCode?: boolean, force?: boolean, clearAuth?: () => Promise<unknown>, ensureCli?: boolean, initialGuideDelayMs?: number, guidePollMs?: number }} opts
  */
-async function runNativeLoginFlow(bot, chatId, messageId, {
+export async function runNativeLoginFlow(bot, chatId, messageId, {
   providerId, title, startLabel, startLogin, waitAuth, hasAuth, guide,
   requireCode = true, force = false, clearAuth, navigation,
+  ensureCli = true, initialGuideDelayMs = 1500, guidePollMs = 1000,
 }) {
-  if (!await ensureAndReport(bot, chatId, messageId, providerId)) return false;
+  if (ensureCli && !await ensureAndReport(bot, chatId, messageId, providerId)) return false;
 
   if (!force && await hasAuth()) {
     const activated = await activateExtProvider(providerId, true);
@@ -259,6 +290,9 @@ async function runNativeLoginFlow(bot, chatId, messageId, {
     console.error(`${EXT_MARKER} active provider → ${providerId} (native auth)`);
     return true;
   }
+
+  // Если для этого чата и провайдера уже идёт вход — аккуратно останавливаем прежний.
+  cancelActiveNativeLogin(chatId, providerId, 'superseded');
 
   if (force && clearAuth) {
     await editOrReply(bot, chatId, messageId, `⏳ Сбрасываю прежний вход ${title}…`, undefined);
@@ -287,6 +321,10 @@ async function runNativeLoginFlow(bot, chatId, messageId, {
     return false;
   }
 
+  const cancelKeyboard = {
+    inline_keyboard: [[{ text: '✖ Отменить вход', callback_data: `ext:auth:cancel:${providerId}` }]],
+  };
+
   let guideSent = false;
   let guideSending = false;
   const sendCompleteGuide = async () => {
@@ -296,7 +334,10 @@ async function runNativeLoginFlow(bot, chatId, messageId, {
     if (requireCode && !info.code) return;
     guideSending = true;
     try {
-      await bot.api.sendMessage(chatId, guide(info), { parse_mode: 'HTML' });
+      await bot.api.sendMessage(chatId, guide(info), {
+        parse_mode: 'HTML',
+        reply_markup: cancelKeyboard,
+      });
       guideSent = true;
     } catch {
       /* retry while pending */
@@ -304,40 +345,88 @@ async function runNativeLoginFlow(bot, chatId, messageId, {
       guideSending = false;
     }
   };
-  const guideTimer = setInterval(() => { void sendCompleteGuide(); }, 1000);
-  await new Promise((r) => setTimeout(r, 1500));
+  const guideTimer = setInterval(() => { void sendCompleteGuide(); }, guidePollMs);
+
+  const deadline = Date.now() + initialGuideDelayMs;
+  while (!guideSent && Date.now() < deadline) {
+    await sendCompleteGuide();
+    if (guideSent) break;
+    await new Promise((r) => setTimeout(r, Math.min(50, Math.max(0, deadline - Date.now()))));
+  }
   await sendCompleteGuide();
   if (!guideSent && !guideSending) {
     const info = started.extract?.() || {};
     if (!info.url && !(requireCode && info.code)) {
-      await bot.api.sendMessage(chatId, guide(), { parse_mode: 'HTML' }).catch(() => {});
+      await bot.api
+        .sendMessage(chatId, guide(), { parse_mode: 'HTML', reply_markup: cancelKeyboard })
+        .catch(() => {});
     }
   }
 
-  const waited = await waitAuth();
-  clearInterval(guideTimer);
-  try {
-    started.child?.kill('SIGTERM');
-  } catch {
-    /* ignore */
-  }
+  const controller = new AbortController();
+  const key = loginKey(chatId, providerId);
+  const entry = {
+    controller,
+    child: started.child || null,
+    guideTimer,
+    cancelReason: null,
+    done: null,
+  };
+  activeNativeLogins.set(key, entry);
 
-  if (!waited.ok || !(await hasAuth())) {
-    await bot.api
-      .sendMessage(
-        chatId,
-        `❌ Вход ${title} не подтверждён.\n${waited.error || 'нет native credentials'}\n\nДвижок не переключаю.`,
-      )
-      .catch(() => {});
-    return false;
-  }
+  entry.done = (async () => {
+    try {
+      const waited = await waitAuth({ signal: controller.signal });
+      if (controller.signal.aborted) {
+        if (entry.cancelReason === 'user') {
+          await bot.api
+            .sendMessage(chatId, `Вход ${title} отменён. Движок не переключаю.`)
+            .catch(() => {});
+        }
+        return false;
+      }
 
-  if (!await activateExtProvider(providerId)) {
-    await rejectNativeSelection(bot, chatId, messageId, providerId, title, navigation);
-    return false;
-  }
-  await finishNativeLogin(bot, chatId, providerId, navigation);
-  console.error(`${EXT_MARKER} active provider → ${providerId} (native login ok)`);
+      if (!waited?.ok || !(await hasAuth())) {
+        await bot.api
+          .sendMessage(
+            chatId,
+            `❌ Вход ${title} не подтверждён.\n${waited?.error || 'нет native credentials'}\n\nДвижок не переключаю.`,
+          )
+          .catch(() => {});
+        return false;
+      }
+
+      if (!await activateExtProvider(providerId)) {
+        await rejectNativeSelection(bot, chatId, messageId, providerId, title, navigation);
+        return false;
+      }
+      await finishNativeLogin(bot, chatId, providerId, navigation);
+      console.error(`${EXT_MARKER} active provider → ${providerId} (native login ok)`);
+      return true;
+    } catch (err) {
+      console.error(`${EXT_MARKER} ${providerId} background login error:`, err?.message || err);
+      if (!controller.signal.aborted) {
+        await bot.api
+          .sendMessage(
+            chatId,
+            `❌ Ошибка ожидания входа ${title}.\n${err?.message || String(err)}\n\nДвижок не переключаю.`,
+          )
+          .catch(() => {});
+      }
+      return false;
+    } finally {
+      clearInterval(guideTimer);
+      try {
+        started.child?.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
+      if (activeNativeLogins.get(key) === entry) {
+        activeNativeLogins.delete(key);
+      }
+    }
+  })();
+
   return true;
 }
 
@@ -363,7 +452,7 @@ export async function connectCursorNative(bot, chatId, messageId, navigation) {
     title: 'Cursor',
     startLabel: '⏳ Запускаю штатный вход Cursor (ссылка в браузере)…',
     startLogin: () => startCursorBrowserLogin(),
-    waitAuth: () => waitCursorNativeAuth({ timeoutMs: 300_000 }),
+    waitAuth: ({ signal } = {}) => waitCursorNativeAuth({ timeoutMs: 300_000, signal }),
     hasAuth: async () => (await cursorLoginStatus()).ok,
     guide: cursorLoginGuide,
     requireCode: false,
@@ -393,7 +482,7 @@ export async function connectGrokNative(bot, chatId, messageId, navigation) {
     title: 'Grok Build',
     startLabel: '⏳ Запускаю штатный вход Grok Build (device code)…',
     startLogin: () => startGrokDeviceLogin(),
-    waitAuth: () => waitGrokNativeAuth({ timeoutMs: 300_000 }),
+    waitAuth: ({ signal } = {}) => waitGrokNativeAuth({ timeoutMs: 300_000, signal }),
     hasAuth: () => hasNativeGrokAuth(),
     guide: grokLoginGuide,
     requireCode: true,

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { getProvider } from './providers.mjs';
-import { findBin } from './adapters/run-cli.mjs';
+import { findBin, resolveCursorBin } from './adapters/run-cli.mjs';
 import { enrichPath } from './ensure-cli.mjs';
 
 /** Кураторский список — если CLI/кэш недоступны. */
@@ -128,7 +128,7 @@ function parseCursorModels(text) {
 
 async function listCursorModelsLive(env = process.env, home = os.homedir()) {
   const childEnv = { ...env, PATH: enrichPath(env, home) };
-  const bin = findBin('agent', childEnv) || findBin('cursor-agent', childEnv);
+  const bin = resolveCursorBin(childEnv);
   if (!bin) return [];
   const text =
     (await runCapture(bin, ['models'], childEnv)) ||

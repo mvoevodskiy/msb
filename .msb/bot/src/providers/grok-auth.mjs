@@ -118,20 +118,36 @@ export function startGrokDeviceLogin(env = process.env, home = env.HOME || os.ho
   return { ok: true, child, extract, promise };
 }
 
+function sleepAbortable(ms, signal) {
+  if (!signal) return new Promise((r) => setTimeout(r, ms));
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function waitGrokNativeAuth({
   env = process.env,
   home = env.HOME || os.homedir(),
   timeoutMs = 300_000,
   pollMs = 2_000,
+  signal,
 } = {}) {
   const loginEnv = { ...env, HOME: home };
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
+    if (signal?.aborted) return { ok: false, aborted: true, error: 'вход отменён' };
     if (await hasNativeGrokAuth(loginEnv, home)) {
       const status = await grokLoginStatus(loginEnv, home);
+      if (signal?.aborted) return { ok: false, aborted: true, error: 'вход отменён' };
       if (status.ok) return status;
     }
-    await new Promise((r) => setTimeout(r, pollMs));
+    await sleepAbortable(pollMs, signal);
   }
   return { ok: false, error: 'таймаут ожидания входа Grok Build' };
 }

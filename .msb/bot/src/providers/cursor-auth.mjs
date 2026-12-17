@@ -8,12 +8,25 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { findBin } from './adapters/run-cli.mjs';
+import { resolveCursorBin } from './adapters/run-cli.mjs';
 import { enrichPath } from './ensure-cli.mjs';
 import { extractDeviceLoginInfo } from './device-login-parse.mjs';
 
 function cursorBin(env) {
-  return findBin('agent', env) || findBin('cursor-agent', env);
+  return resolveCursorBin(env);
+}
+
+function sleepAbortable(ms, signal) {
+  if (!signal) return new Promise((r) => setTimeout(r, ms));
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function authJsonPath(home = os.homedir()) {
@@ -160,13 +173,16 @@ export async function waitCursorNativeAuth({
   home = env.HOME || os.homedir(),
   timeoutMs = 300_000,
   pollMs = 2_000,
+  signal,
 } = {}) {
   const loginEnv = { ...env, HOME: home };
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
+    if (signal?.aborted) return { ok: false, aborted: true, error: 'вход отменён' };
     const status = await cursorLoginStatus(loginEnv, home);
+    if (signal?.aborted) return { ok: false, aborted: true, error: 'вход отменён' };
     if (status.ok) return status;
-    await new Promise((r) => setTimeout(r, pollMs));
+    await sleepAbortable(pollMs, signal);
   }
   return { ok: false, error: 'таймаут ожидания входа Cursor' };
 }
