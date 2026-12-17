@@ -139,3 +139,46 @@ for (const [load, scoped] of [['reject', true], ['other', true], ['reject', fals
     assert.deepEqual(methods.slice(2), scoped ? ['session/load'] : ['session/load', 'session/new', 'session/prompt']);
   });
 }
+
+/** Project switch: a never-trusted cwd must not break the ACP turn. */
+const peerTrust = `#!/usr/bin/env node
+const readline = require('node:readline');
+const send = x => process.stdout.write(JSON.stringify(x) + '\\n');
+const session = '${session}';
+const trusted = process.argv.slice(2).some(a => ['--trust', '--yolo', '--force', '-f'].includes(a));
+const reader = readline.createInterface({ input: process.stdin });
+reader.on('line', line => {
+  const m = JSON.parse(line);
+  if (!m.id) return;
+  if (m.method === 'initialize') return send({ jsonrpc:'2.0', id:m.id, result:{ protocolVersion:1, agentCapabilities:{}, authMethods:[{id:'cursor_login'}] } });
+  if (m.method === 'authenticate') return send({ jsonrpc:'2.0', id:m.id, result:{} });
+  if (m.method === 'session/new' || m.method === 'session/load') {
+    if (!trusted) return send({ jsonrpc:'2.0', id:m.id, error:{ code:-32600, message:'Invalid request: Workspace Trust Required: ' + m.params.cwd + ' is not trusted.' } });
+    return send({ jsonrpc:'2.0', id:m.id, result:{ sessionId: session } });
+  }
+  if (m.method === 'session/prompt') {
+    send({ jsonrpc:'2.0', method:'session/update', params:{ sessionId:session, update:{ sessionUpdate:'agent_message_chunk', content:{ type:'text', text:'TRUST_OK' } } } });
+    send({ jsonrpc:'2.0', id:m.id, result:{ stopReason:'end_turn' } });
+  }
+});
+`;
+
+test('Cursor ACP trusts the project cwd after a project switch', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cursor-acp-trust-'));
+  const bin = path.join(dir, 'agent');
+  const project = path.join(dir, 'projects', 'mill');
+  await fs.mkdir(project, { recursive: true });
+  await fs.writeFile(bin, peerTrust, { mode: 0o700 });
+  try {
+    for (const resumeId of [undefined, session]) {
+      const out = await runCursorAcpTurn({
+        bin, cwd: project, childEnv: { ...process.env }, prompt: 'hi', resumeId, timeoutMs: 5000,
+      });
+      assert.equal(out.parsedOut.turnFailed, null);
+      assert.equal(out.parsedOut.turnCompleted, true);
+      assert.match(out.parsedOut.text, /TRUST_OK/);
+    }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

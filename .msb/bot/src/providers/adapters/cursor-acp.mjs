@@ -61,7 +61,10 @@ export async function runCursorAcpTurn({
 
   try {
     signal?.throwIfAborted();
-    const args = ['acp'];
+    // --trust: the cwd follows the topic's project and changes on every project
+    // switch; without it Cursor ACP rejects session/new|load with «Workspace Trust
+    // Required» for any folder never opened interactively. Same as cursor.mjs -p.
+    const args = ['acp', '--trust'];
     child = spawn(bin, args, { cwd, env: childEnv, stdio: ['pipe', 'pipe', 'pipe'] });
     let stderrTail = '';
     child.stderr.setEncoding('utf8');
