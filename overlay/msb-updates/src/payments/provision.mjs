@@ -82,16 +82,37 @@ export function setupLink(siteHost, installationId, tariffId) {
   return url.href;
 }
 
-export function setupLetter(url) {
+// Названия тарифов как на сайте aide.win (content/tariffs.yaml).
+export const TARIFF_NAMES = Object.freeze({ start: 'Старт', full: 'Только бот', max: 'Максимальный' });
+
+export function setupLetter(url, tariffId = '') {
+  const name = TARIFF_NAMES[String(tariffId || '')] || '';
+  const lines = [
+    'Здравствуйте!',
+    '',
+    'Оплата прошла, спасибо, что выбрали Aide.',
+  ];
+  if (name) lines.push('', `Тариф: ${name}`);
+  lines.push(
+    '',
+    'Продолжите настройку по ссылке:',
+    url,
+    '',
+    'По ссылке откроется страница настройки: там видно, как идёт установка, и там же появится кнопка запуска бота.',
+    '',
+    'Если что-то не получится, напишите в поддержку: m@aide.win или в Telegram @aide_assistantbot.',
+    '',
+    'Команда Aide',
+  );
   return {
-    subject: 'Настройка Aide',
-    text: `Оплата прошла. Продолжите настройку по ссылке:\n${url}`,
+    subject: name ? `Настройка Aide — тариф «${name}»` : 'Настройка Aide',
+    text: lines.join('\n'),
   };
 }
 
 async function notifySetupLink(ctx, installationId, tariffId) {
   if (!ctx.bus?.publish) return;
-  const letter = setupLetter(setupLink(ctx.siteHost || ctx.config?.siteHost, installationId, tariffId));
+  const letter = setupLetter(setupLink(ctx.siteHost || ctx.config?.siteHost, installationId, tariffId), tariffId);
   try {
     await ctx.bus.publish({
       id: `${installationId}:setup`,
