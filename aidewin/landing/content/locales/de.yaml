@@ -398,7 +398,7 @@ ui.setupSelf: Bei „Nur Bot“ hilft Ihnen der Einrichtungsassistent beim Bot. 
 ui.setupManaged: Bei „Maximal“ übernimmt das Aide-Team Server, Modell-Abo und -Zugang, Updates und Monitoring.
 ui.setupLink: Einrichtungsschritte ansehen
 ui.howToPay: So läuft die Zahlung
-ui.paymentMethods: Mit Karte oder per SBP über T-Bank. Die Quittung erhalten Sie elektronisch.
+ui.paymentMethods: Mit Karte, SberPay oder AlfaPay über T-Bank. Die Quittung erhalten Sie elektronisch.
 ui.trial: Eine Testphase ist nach Absprache möglich. Verfügbarkeit und Bedingungen klären wir vor dem Kauf.
 ui.chooseAgent: Agent auswählen
 ui.understand: Aufgabe verstehen

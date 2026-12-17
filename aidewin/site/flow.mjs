@@ -57,7 +57,7 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
     <div class="row"><small>${t.plan}</small><img src="/assets/aide-mark.svg" width="42" alt=""></div>
     <h2>${esc(plan.name)}</h2><div class="amount"><strong>${price}</strong> / ${ui.month}</div>
     <details open><summary>${t.included}</summary><ul>${plan.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul></details>
-    ${status ? '' : `<a href="${home}">${t.change} ↗</a>`}
+    ${page !== 'checkout' ? '' : `<a href="${home}">${t.change} ↗</a>`}
   </aside>`;
   const submit = label => `<button type="submit" class="go" disabled>${label} →</button><p role="status"></p>`;
   const botReady = `<p id="bot-ready" hidden><a class="go" id="bot-start" href="https://t.me/" target="_blank" rel="noopener">${t.openBot} <span>→</span></a></p>`;
@@ -110,7 +110,7 @@ export function renderFlow({url, copy, strings, document, support, hosts, banner
       <div class="payment-status"><div class="symbol" aria-hidden="true">${page==='error' ? '↻' : preview ? '✓' : '…'}</div>
       <p id="pay-sync" role="status">${page==='error' ? t.failed : preview ? t.paidInfo : t.wait}</p></div>
       ${page==='success' ? botReady : ''}
-      <div class="actions">${page==='success' ? `<a class="go" id="start-setup" href="${installHref}">${t.begin} <span>→</span></a>` : action(link('checkout'),t.retry)}
+      <div class="actions">${page==='success' ? `<a class="go" id="start-setup" href="${installHref}"${preview ? '' : ' hidden'}>${t.begin} <span>→</span></a>` : action(link('checkout'),t.retry)}
       <a href="${help}">${t.support} ↗</a></div>
       ${page==='success' ? `<div class="actions">${bot}<a href="${link('checkout')}">${t.retry}</a></div>` : ''}
       </section>${ticket}</div>`;

@@ -398,7 +398,7 @@ ui.setupSelf: With Bot only, the wizard helps you set up your bot. You provide t
 ui.setupManaged: With Maximum, the Aide team handles the server, the model subscription and access, updates and monitoring.
 ui.setupLink: View setup steps
 ui.howToPay: Payment options
-ui.paymentMethods: Pay by card or via the Faster Payments System (SBP) through T-Bank. Your receipt arrives electronically.
+ui.paymentMethods: Pay by card, SberPay or AlfaPay through T-Bank. Your receipt arrives electronically.
 ui.trial: A trial may be available by arrangement. We’ll discuss availability and terms before you pay.
 ui.chooseAgent: Choose an agent
 ui.understand: Understand the task

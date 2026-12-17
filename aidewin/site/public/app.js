@@ -115,6 +115,8 @@
     };
     if (submit && !preview) submit.disabled = false;
   }
+  const beginSetup = document.querySelector('#start-setup');
+  if (beginSetup && !preview && currency !== 'RUB') beginSetup.hidden = false;
   if (sync && !preview && currency === 'RUB') {
     let id = params.get('id');
     if (!id) {
@@ -132,9 +134,17 @@
     const hostForm = document.querySelector('#host-token');
     const readyBox = document.querySelector('#bot-ready');
     let polls = 0;
+    let timer = 0;
+    let botAccepted = '';
+    const later = () => {
+      if (polls >= 120 || typeof setTimeout !== 'function') return;
+      polls += 1;
+      clearTimeout(timer);
+      timer = setTimeout(refresh, 15000);
+    };
     const refresh = () => post('/api/orders/' + encodeURIComponent(id) + '/sync').then((result) => {
       const status = result.status;
-      // Возврат из банка в другом браузере (СБП): тариф берём из заказа, а не из запасного full.
+      // Возврат из банка в другом браузере: тариф берём из заказа, а не из запасного full.
       if (!params.has('plan') && /^(start|full|max)$/.test(result.tariffId || '') && result.tariffId !== plan) {
         params.set('plan', result.tariffId);
         params.set('id', id);
@@ -181,16 +191,15 @@
           document.querySelector('.symbol').textContent = ready ? '✓' : '↻';
           const begin = document.querySelector('#start-setup');
           if (begin && ready) begin.hidden = true;
+          else if (begin && broken) begin.hidden = false;
         }
         for (const node of document.querySelectorAll('#host-token, #ssh-offer, #bot-token')) node.hidden = true;
         sync.textContent = text;
         return;
       }
       const again = ['paid', 'creating', 'awaiting_admin', 'no_server', 'no_model'].includes(status) && !(result.missing || []).length;
-      if (again && polls < 120 && typeof setTimeout === 'function') {
-        polls += 1;
-        setTimeout(refresh, 15000);
-      }
+      // Бот только что принят, а статус ещё не сменился: продолжаем опрос без перезагрузки.
+      if (again || botAccepted) later();
       const missing = result.missing || [];
       const needServer = missing.includes('server') || status === 'awaiting_server' || status === 'awaiting_host_token' || status === 'hoster_error';
       const needBot = missing.includes('bot') || status === 'awaiting_bot_token' || status === 'no_bot';
@@ -208,6 +217,9 @@
         document.querySelector('h1').textContent = held ? t.paid : refunded ? t.refunded : failed ? t.error : t.success;
         document.querySelector('.symbol').textContent = held ? '✓' : failed || refunded ? '↻' : '…';
         sync.textContent = held ? t.paidInfo : refunded ? t.refunded : failed ? t.failed : t.wait;
+        // «Начать настройку» показываем только после подтверждения оплаты.
+        const begin = document.querySelector('#start-setup');
+        if (begin) begin.hidden = !held;
         return;
       }
       sync.textContent = held ? (note[status] || t.paidInfo) : refunded ? t.refunded : failed ? t.failed : t.wait;
@@ -253,33 +265,47 @@
       }
       const botForm = document.querySelector('#bot-token');
       if (botForm) {
-        botForm.hidden = !needBot;
+        // После принятого токена или «Оставьте бота нам» форма больше не показывается, пока идёт установка.
+        botForm.hidden = botAccepted ? true : !needBot;
         const skip = botForm.querySelector('#bot-skip');
         if (skip) skip.hidden = (result.tariffId || plan) !== 'max';
+        const lock = (on) => { for (const node of botForm.querySelectorAll('input, button')) node.disabled = on; };
+        const accepted = (message) => {
+          botAccepted = message;
+          botForm.hidden = true;
+          lock(true);
+          sync.textContent = message;
+          polls = 0;
+          refresh();
+        };
         botForm.onsubmit = async event => {
           event.preventDefault();
+          if (botAccepted) return;
           const output = botForm.querySelector('#bot-status');
           if (output) output.textContent = '…';
+          lock(true);
           try {
             await post('/api/orders/' + encodeURIComponent(id) + '/bot-token', { token: new FormData(botForm).get('token') });
-            botForm.hidden = true;
-            sync.textContent = t.botQueued;
-          } catch { if (output) output.textContent = t.unavailable; }
+            accepted(t.botQueued);
+          } catch { lock(false); if (output) output.textContent = t.unavailable; }
         };
         if (skip) skip.onclick = async () => {
+          if (botAccepted) return;
           const output = botForm.querySelector('#bot-status');
           if (output) output.textContent = '…';
+          lock(true);
           try {
             const saved = await post('/api/orders/' + encodeURIComponent(id) + '/bot-token', { skip: true });
             if (saved.status === 'no_bot') {
+              lock(false);
               if (output) output.textContent = t.noBot;
               return;
             }
-            botForm.hidden = true;
-            sync.textContent = t.botQueued;
-          } catch { if (output) output.textContent = t.unavailable; }
+            accepted(t.botSkipQueued || t.botQueued);
+          } catch { lock(false); if (output) output.textContent = t.unavailable; }
         };
       }
+      if (botAccepted && needBot) sync.textContent = botAccepted;
     }).catch(() => sync.textContent = t.unavailable);
     refresh();
   }

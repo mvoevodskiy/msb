@@ -427,3 +427,61 @@ test('business requests need a description and the legacy start plan is refused'
   assert.match(checkout, /15\s000 ₽/);
   assert.match(checkout, /Полный функционал без ограничений/);
 });
+
+test('checkout names card, SberPay and AlfaPay instead of SBP in every locale', async t => {
+  const { server } = createSite();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  for (const [lang, text] of [['ru', 'Картой, SberPay или AlfaPay в Т-Банке'], ['en', 'Pay by card, SberPay or AlfaPay through T-Bank'],
+    ['de', 'Mit Karte, SberPay oder AlfaPay über T-Bank'], ['bg', 'С карта, SberPay или AlfaPay в Т-Банк']]) {
+    const checkout = await (await fetch(base + '/checkout?plan=max&lang=' + lang)).text();
+    assert.ok(checkout.includes(text), lang);
+    assert.equal(/СБП|\bSBP\b/.test(checkout), false, lang);
+    const home = await (await fetch(base + '/?lang=' + lang)).text();
+    assert.equal(/СБП|\bSBP\b/.test(home), false, lang);
+  }
+  assert.deepEqual(parse(readFileSync(path.join(import.meta.dirname, '..', 'content', 'tariffs.yaml'), 'utf8')).payment.methods, ['карта', 'SberPay', 'AlfaPay']);
+});
+
+test('success hides Start setup until payment is confirmed, paid pages omit Change plan', async t => {
+  const { server } = createSite();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const success = await (await fetch(base + '/success?plan=max&id=site_0123456789abcdef')).text();
+  assert.match(success, /<a class="go" id="start-setup"[^>]* hidden>/);
+  assert.equal(success.replace(/<script[\s\S]*?<\/script>/g, '').includes('Сменить тариф'), false);
+  const install = await (await fetch(base + '/install?plan=max&id=site_0123456789abcdef')).text();
+  assert.equal(install.replace(/<script[\s\S]*?<\/script>/g, '').includes('Сменить тариф'), false);
+  const checkout = await (await fetch(base + '/checkout?plan=max')).text();
+  assert.ok(checkout.replace(/<script[\s\S]*?<\/script>/g, '').includes('Сменить тариф'));
+  const app = await (await fetch(base + '/service/app.js')).text();
+  assert.match(app, /if \(begin\) begin\.hidden = !held;/);
+});
+
+test('install resumes polling after the bot token or a prepared bot and shows its own message', async t => {
+  const { server } = createSite();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const install = await (await fetch(base + '/install?plan=max&id=site_0123456789abcdef')).text();
+  const state = JSON.parse(install.match(/<script type="application\/json" id="flow">([^<]+)<\/script>/)[1]);
+  assert.equal(state.t.botSkipQueued, 'Подбираем готового бота. Страница обновится сама.');
+  for (const [lang, text] of [['en', 'Assigning a prepared bot. This page will update automatically.'],
+    ['de', 'Ein vorbereiteter Bot wird zugewiesen. Diese Seite aktualisiert sich automatisch.'],
+    ['bg', 'Подбираме подготвен бот. Страницата ще се обнови автоматично.']]) {
+    const page = await (await fetch(base + '/install?plan=max&lang=' + lang + '&id=site_0123456789abcdef')).text();
+    const localized = JSON.parse(page.match(/<script type="application\/json" id="flow">([^<]+)<\/script>/)[1]);
+    assert.equal(localized.t.botSkipQueued, text, lang);
+  }
+  const app = await (await fetch(base + '/service/app.js')).text();
+  assert.match(app, /accepted\(t\.botQueued\)/);
+  assert.match(app, /accepted\(t\.botSkipQueued \|\| t\.botQueued\)/);
+  assert.match(app, /polls = 0;\s*refresh\(\);/);
+  assert.match(app, /if \(again \|\| botAccepted\) later\(\);/);
+  assert.match(app, /botForm\.hidden = botAccepted \? true : !needBot;/);
+});

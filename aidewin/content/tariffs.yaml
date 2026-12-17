@@ -4,7 +4,7 @@ period: "месяц"
 legal_entity: "ИП Воеводский Михаил Сергеевич"
 payment:
   provider: "Т-Банк"
-  methods: ["карта", "СБП"]
+  methods: ["карта", "SberPay", "AlfaPay"]
   receipt_online: true
 
 trial: false

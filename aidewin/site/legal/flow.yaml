@@ -41,6 +41,7 @@ botField: {"ru":"Токен бота","en":"Bot token","de":"Bot-Token","bg":"Т
 botSend: {"ru":"Сохранить токен","en":"Save token","de":"Token speichern","bg":"Запазване на токена"}
 botSkip: {"ru":"Оставьте бота нам","en":"Use a prepared bot","de":"Einen vorbereiteten Bot nehmen","bg":"Вземете подготвен бот"}
 botQueued: {"ru":"Токен бота принят.","en":"Bot token accepted.","de":"Bot-Token akzeptiert.","bg":"Токенът на бота е приет."}
+botSkipQueued: {"ru":"Подбираем готового бота. Страница обновится сама.","en":"Assigning a prepared bot. This page will update automatically.","de":"Ein vorbereiteter Bot wird zugewiesen. Diese Seite aktualisiert sich automatisch.","bg":"Подбираме подготвен бот. Страницата ще се обнови автоматично."}
 noBot: {"ru":"Свободного бота сейчас нет. Пришлите токен.","en":"No prepared bot is free. Send a token.","de":"Kein vorbereiteter Bot ist frei. Senden Sie ein Token.","bg":"Няма свободен бот. Изпратете токен."}
 wait: {"ru":"Установка начнётся после подтверждения оплаты банком.","en":"Setup starts once your bank confirms payment.","de":"Die Einrichtung beginnt nach Bestätigung durch die Bank.","bg":"Настройката започва след потвърждение от банката."}
 missing: {"ru":"Нет номера заявки. Вернитесь к заказу или напишите в поддержку.","en":"No order reference. Return to checkout or contact support.","de":"Bestellnummer fehlt. Kehren Sie zur Bestellung zurück oder kontaktieren Sie den Support.","bg":"Липсва номер на поръчката. Върнете се към поръчката или се свържете с поддръжката."}
