@@ -10,7 +10,7 @@ import {
 import { readClaudeVersion } from './claude-version.mjs';
 import { claudeAutoTurnModel } from './models.mjs';
 import { runClaudeTurn } from './claude.mjs';
-import { runCodexBootstrap } from './codex-bootstrap.mjs';
+import { introProvider, runCodexBootstrap } from './codex-bootstrap.mjs';
 import { createIntroPendingJournal } from './intro-pending.mjs';
 import { introductionPendingCurrent } from './intro-pending-scope.mjs';
 import { readClaudeQuotaEvent, saveClaudeQuota } from './claude-quota.mjs';
@@ -107,16 +107,16 @@ export async function runAgentTurn({
   if (signal?.aborted) return aborted();
   let bootstrapComplete = false;
   let pendingId = introPending?.status === 'prepared' ? introPending.id : undefined;
-  if (pendingId) { bootstrapComplete = true; requireCodex = true; }
+  if (pendingId) { bootstrapComplete = true; if ((introPending?.providerId || 'codex') === 'codex') requireCodex = true; }
   if (bootstrapScope && !autonomy && !isAutoTurn) {
     const introduction = await runCodexBootstrap({ scope: bootstrapScope, prompt, env, signal, onStatus,
       pending: introPending, pendingCancelled: introPendingCancelled });
     if (introduction?.bootstrapHandoff) {
-      // The already-prepared owner input belongs to Codex and must pass the
-      // normal runner exactly once, with the same cancellation signal.
+      // The already-prepared owner input must pass the normal runner exactly once.
       bootstrapComplete = introduction.bootstrapComplete === true;
       pendingId = introduction.pendingId || pendingId;
-      requireCodex = true;
+      const curState = (await loadState(env)).state;
+      if (introProvider(curState, env) === 'codex') requireCodex = true;
     } else if (introduction) return introduction;
   }
   let state, boundTopic, firstSession, baseWorkspace, contextNow, skillInstall, mcpInstall, mcp, pendingClaimed, pendingWait;

@@ -8,9 +8,12 @@
 import fs from 'node:fs/promises';
 import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
 import { resolveSelectedCodexProfileDir } from '../../shared/codex-profile.mjs';
+import { introProvider } from './codex-bootstrap.mjs';
 
 export async function introductionPendingCurrent(record, state, env) {
-  if (!record || state.engine === 'oc' || state.extAuthBypass !== 'codex' || env.JARVIS_CC_ONLY === '1' ||
+  const provider = introProvider(state, env);
+  const expectedProvider = record?.providerId || 'codex';
+  if (!record || !provider || provider !== expectedProvider ||
       (state.activeProject || null) !== (record.project || null) ||
       (Number.isSafeInteger(state.sessionEpoch) ? state.sessionEpoch : 0) !== record.epoch ||
       projectLocations(env).workspace !== record.workspace) return false;
@@ -20,7 +23,9 @@ export async function introductionPendingCurrent(record, state, env) {
   // slot was empty. An unrelated ordinary session must never take its place.
   if (before ? current !== before : current && current !== record.sessionId) return false;
   try {
-    const profile = await resolveSelectedCodexProfileDir(state, env);
+    const profile = provider === 'codex'
+      ? await resolveSelectedCodexProfileDir(state, env)
+      : 'provider:' + provider;
     const cwd = await fs.realpath(await resolveProjectCwd(state, env, record.workspace));
     return profile === record.profileDir && cwd === record.cwd;
   } catch {

@@ -19,6 +19,7 @@ import {
   startGrokDeviceLogin, waitGrokNativeAuth,
 } from '../grok-auth.mjs';
 import { syncExtAuthGate } from '../setup-bypass.mjs';
+import { maybeStartIntroduction } from '../../agent/codex-bootstrap.mjs';
 import { setActive } from '../store.mjs';
 import { codexHome, hasNativeCodexAuth } from '../codex-native.mjs';
 import { ensureCodexStableTransport } from '../codex-transport.mjs';
@@ -56,7 +57,7 @@ async function showCodexSelection(bot, chatId, messageId, navigation) {
   await editOrReply(bot, chatId, messageId, switchedText('codex') + '\n\n' + menu.text, menu.keyboard);
 }
 
-export async function selectCodexNative(bot, chatId, messageId, navigation) {
+export async function selectCodexNative(bot, chatId, messageId, navigation, introContext = {}) {
   if (!await ensureAndReport(bot, chatId, messageId, 'codex')) return false;
   const profile = await captureCodexLogin().catch(() => null);
   if (!profile || !(await codexLoginStatus(profile.env, profile.home)).ok || !await activateCodex(profile, true)) {
@@ -64,6 +65,7 @@ export async function selectCodexNative(bot, chatId, messageId, navigation) {
     return false;
   }
   await showCodexSelection(bot, chatId, messageId, navigation);
+  await maybeStartIntroduction(bot, { chatId, ...introContext });
   return true;
 }
 
@@ -96,7 +98,7 @@ export async function ensureAndReport(bot, chatId, messageId, providerId) {
   return true;
 }
 
-export async function connectCodexNative(bot, chatId, messageId, navigation) {
+export async function connectCodexNative(bot, chatId, messageId, navigation, introContext = {}) {
   const okCli = await ensureAndReport(bot, chatId, messageId, 'codex');
   if (!okCli) return false;
 
@@ -113,6 +115,7 @@ export async function connectCodexNative(bot, chatId, messageId, navigation) {
         return false;
       }
       await showCodexSelection(bot, chatId, messageId, navigation);
+      await maybeStartIntroduction(bot, { chatId, ...introContext });
       console.error(`${EXT_MARKER} active provider → codex (native auth)`);
       return true;
     }
@@ -196,6 +199,7 @@ export async function connectCodexNative(bot, chatId, messageId, navigation) {
       reply_markup: menu.keyboard,
     })
     .catch(() => {});
+  await maybeStartIntroduction(bot, { chatId, ...introContext });
   console.error(`${EXT_MARKER} active provider → codex (device login ok)`);
   return true;
 }
@@ -275,7 +279,7 @@ export function waitForActiveNativeLogin(chatId, providerId) {
  */
 export async function runNativeLoginFlow(bot, chatId, messageId, {
   providerId, title, startLabel, startLogin, waitAuth, hasAuth, guide,
-  requireCode = true, force = false, clearAuth, navigation,
+  requireCode = true, force = false, clearAuth, navigation, introContext = {},
   ensureCli = true, initialGuideDelayMs = 1500, guidePollMs = 1000,
 }) {
   if (ensureCli && !await ensureAndReport(bot, chatId, messageId, providerId)) return false;
@@ -287,6 +291,7 @@ export async function runNativeLoginFlow(bot, chatId, messageId, {
       return false;
     }
     await showProviderSelection(bot, chatId, messageId, providerId, navigation);
+    await maybeStartIntroduction(bot, { chatId, ...introContext });
     console.error(`${EXT_MARKER} active provider → ${providerId} (native auth)`);
     return true;
   }
@@ -401,6 +406,7 @@ export async function runNativeLoginFlow(bot, chatId, messageId, {
         return false;
       }
       await finishNativeLogin(bot, chatId, providerId, navigation);
+      await maybeStartIntroduction(bot, { chatId, ...introContext });
       console.error(`${EXT_MARKER} active provider → ${providerId} (native login ok)`);
       return true;
     } catch (err) {
@@ -430,24 +436,26 @@ export async function runNativeLoginFlow(bot, chatId, messageId, {
   return true;
 }
 
-export async function selectCursorNative(bot, chatId, messageId, navigation) {
+export async function selectCursorNative(bot, chatId, messageId, navigation, introContext = {}) {
   if (!await ensureAndReport(bot, chatId, messageId, 'cursor')) return false;
   const status = await cursorLoginStatus();
   if (!status.ok) {
     // Протухший auth.json: сразу повторный вход, а не тупик «не подтвердил».
-    return connectCursorNative(bot, chatId, messageId, navigation);
+    return connectCursorNative(bot, chatId, messageId, navigation, introContext);
   }
   if (!await activateExtProvider('cursor', true)) {
     await rejectNativeSelection(bot, chatId, messageId, 'cursor', 'Cursor', navigation);
     return false;
   }
   await showProviderSelection(bot, chatId, messageId, 'cursor', navigation);
+  await maybeStartIntroduction(bot, { chatId, ...introContext });
   return true;
 }
 
-export async function connectCursorNative(bot, chatId, messageId, navigation) {
+export async function connectCursorNative(bot, chatId, messageId, navigation, introContext = {}) {
   return runNativeLoginFlow(bot, chatId, messageId, {
     navigation,
+    introContext,
     providerId: 'cursor',
     title: 'Cursor',
     startLabel: '⏳ Запускаю штатный вход Cursor (ссылка в браузере)…',
@@ -461,23 +469,25 @@ export async function connectCursorNative(bot, chatId, messageId, navigation) {
   });
 }
 
-export async function selectGrokNative(bot, chatId, messageId, navigation) {
+export async function selectGrokNative(bot, chatId, messageId, navigation, introContext = {}) {
   if (!await ensureAndReport(bot, chatId, messageId, 'grok')) return false;
   const status = await grokLoginStatus();
   if (!status.ok) {
-    return connectGrokNative(bot, chatId, messageId, navigation);
+    return connectGrokNative(bot, chatId, messageId, navigation, introContext);
   }
   if (!await activateExtProvider('grok', true)) {
     await rejectNativeSelection(bot, chatId, messageId, 'grok', 'Grok Build', navigation);
     return false;
   }
   await showProviderSelection(bot, chatId, messageId, 'grok', navigation);
+  await maybeStartIntroduction(bot, { chatId, ...introContext });
   return true;
 }
 
-export async function connectGrokNative(bot, chatId, messageId, navigation) {
+export async function connectGrokNative(bot, chatId, messageId, navigation, introContext = {}) {
   return runNativeLoginFlow(bot, chatId, messageId, {
     navigation,
+    introContext,
     providerId: 'grok',
     title: 'Grok Build',
     startLabel: '⏳ Запускаю штатный вход Grok Build (device code)…',

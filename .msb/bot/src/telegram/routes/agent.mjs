@@ -63,8 +63,8 @@ export async function handleSetupRoute({ data, show, bot, pending, chatId, ctx }
   }
   if (data === 'setup:help:codex' && codexAvailable) {
     return show({
-      text: '<b>Codex · инструкция</b>\n\n1. Открой /settings → «🔌 Подключения».\n2. Рядом с Codex нажми «🔐 Вход». При необходимости бот установит Codex CLI.\n3. Открой полученную ссылку, войди в ChatGPT и введи код из сообщения.\n4. Дождись подтверждения бота: после успешного входа он выберет Codex.\n\nПароль и токены не отправляй в чат.',
-      keyboard: new InlineKeyboard().text('« Назад', back),
+      text: '<b>Codex · инструкция</b>\n\n1. Нажми «🔐 Войти в Codex» ниже (или открой /settings → «🔌 Подключения» → «🔐 Вход» рядом с Codex).\n2. При необходимости бот установит Codex CLI.\n3. Открой полученную ссылку, войди в ChatGPT и введи код из сообщения.\n4. Дождись подтверждения бота: после успешного входа он выберет Codex и перейдёт к знакомству.\n\nПароль и токены не отправляй в чат.',
+      keyboard: new InlineKeyboard().text('🔐 Войти в Codex', 'ext:auth:codex').row().text('« Назад', back),
     });
   }
   if (data.startsWith('setup:')) return show(setupScreen({ codexAvailable }));

@@ -14,13 +14,13 @@ import { selectedSessionProvider, isProviderSession } from '../../shared/session
 
 const INTRODUCTION_DESCRIPTION = 'Знакомство';
 
-function validExistingLedgerRow(state, sessionId, capturedProject) {
+function validExistingLedgerRow(state, sessionId, capturedProject, providerId) {
   if (!Array.isArray(state.sessionHistory)) return false;
   const rows = state.sessionHistory.filter(row => row?.id === sessionId);
   if (rows.length !== 1) return false;
   const [row] = rows;
   return (row.engine === undefined || row.engine === 'cc') &&
-    (row.providerId === undefined || row.providerId === 'codex') &&
+    (row.providerId === undefined || row.providerId === providerId) &&
     row.project === capturedProject;
 }
 
@@ -29,8 +29,8 @@ function hasLedgerId(state, sessionId) {
     state.sessionHistory.some(row => row?.id === sessionId);
 }
 
-function hasCodexSlot(map) {
-  return map && typeof map === 'object' && !Array.isArray(map) && Object.hasOwn(map, 'codex');
+function hasProviderSlot(map, providerId) {
+  return map && typeof map === 'object' && !Array.isArray(map) && Object.hasOwn(map, providerId);
 }
 
 /**
@@ -40,6 +40,7 @@ function hasCodexSlot(map) {
  */
 export function retainIntroductionSession(state, {
   sessionId,
+  providerId = 'codex',
   capturedProject,
   capturedEpoch,
   sameProfile,
@@ -48,16 +49,16 @@ export function retainIntroductionSession(state, {
 } = {}) {
   void _prompt;
 
-  if (!isProviderSession(sessionId, 'codex')) return { recorded: false, activated: false };
+  if (!isProviderSession(sessionId, providerId)) return { recorded: false, activated: false };
 
   let recorded = false;
   if (hasLedgerId(state, sessionId)) {
     // Do not update activity/count or create an ambiguous duplicate on a retry.
-    recorded = validExistingLedgerRow(state, sessionId, capturedProject);
+    recorded = validExistingLedgerRow(state, sessionId, capturedProject, providerId);
   } else {
     recorded = recordSessionMetadata(state, {
       id: sessionId,
-      providerId: 'codex',
+      providerId,
       project: capturedProject,
       prompt: INTRODUCTION_DESCRIPTION,
     });
@@ -67,11 +68,11 @@ export function retainIntroductionSession(state, {
 
   const stateEpoch = Number.isSafeInteger(state.sessionEpoch) ? state.sessionEpoch : 0;
   const pending = state.pendingCcSessionStarts;
-  const canActivate = state.engine !== 'oc' && selectedSessionProvider(state) === 'codex' &&
+  const canActivate = state.engine !== 'oc' && selectedSessionProvider(state) === providerId &&
     sameProfile === true && sameWorkspace === true &&
     state.activeProject === capturedProject &&
     Number.isSafeInteger(capturedEpoch) && stateEpoch === capturedEpoch &&
-    !state.ccSessionId && !hasCodexSlot(state.parkedCcSessions) && !hasCodexSlot(pending);
+    !state.ccSessionId && !hasProviderSlot(state.parkedCcSessions, providerId) && !hasProviderSlot(pending, providerId);
 
   if (!canActivate) return { recorded: true, activated: false };
 

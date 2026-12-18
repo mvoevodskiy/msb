@@ -16,6 +16,7 @@ import { getPendingAuth, clearPendingAuth, setPendingAuth } from '../auth.mjs';
 import { ensureProviderCli, enrichPath } from '../ensure-cli.mjs';
 import { wireProviderAuth } from '../auth-wire.mjs';
 import { syncExtAuthGate } from '../setup-bypass.mjs';
+import { maybeStartIntroduction } from '../../agent/codex-bootstrap.mjs';
 import { saveOpenaiCompatConfig, normalizeOpenaiBaseUrl } from '../openai-compat.mjs';
 import { setLocalSshHost, getPendingLocalIp, clearPendingLocalIp, isValidLocalSshHost, isValidIpv4 } from '../local-ssh.mjs';
 import { execFile } from 'node:child_process';
@@ -187,6 +188,7 @@ export async function handleAuthMessage(bot, msg) {
       `${savedKeyText(pending.providerId)}${extra}\n\n${menu.text}`,
       { parse_mode: 'HTML', reply_markup: menu.keyboard },
     );
+    await maybeStartIntroduction(bot, { chatId, userId, threadId: msg.message_thread_id });
     console.error(`${EXT_MARKER} saved+wired ${pending.providerId}`);
   } catch (err) {
     clearPendingAuth(userId, { chatId });
@@ -267,6 +269,7 @@ async function handleOpenaiWizard(bot, msg, pending) {
           `Модель: <code>${saved.model}</code>\n\n${menu.text}`,
         { parse_mode: 'HTML', reply_markup: menu.keyboard },
       );
+      await maybeStartIntroduction(bot, { chatId, userId, threadId: msg.message_thread_id });
       console.error(`${EXT_MARKER} openai-compat ready model=${saved.model}`);
     } catch (err) {
       clearPendingAuth(userId, { chatId });

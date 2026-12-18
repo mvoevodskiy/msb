@@ -141,18 +141,36 @@ export async function connScreen(state, env = process.env, back = 'menu:agent') 
 
 export function setupScreen({ codexAvailable = false } = {}) {
   const keyboard = new InlineKeyboard()
-    .text('🔑 Новый токен Claude', 'setup:subscription')
-    .row()
-    .text('❔ Инструкция Claude', 'setup:help');
-  if (codexAvailable) keyboard.row().text('❔ Инструкция Codex', 'setup:help:codex');
+    .text('🔑 Новый токен Claude', 'setup:subscription');
+  if (codexAvailable) {
+    keyboard
+      .row()
+      .text('🧠 Codex', 'ext:auth:codex')
+      .text('🖱 Cursor', 'ext:conn:set:cursor')
+      .row()
+      .text('⚡ Grok Build', 'ext:conn:set:grok')
+      .text('🐉 Qwen', 'ext:conn:set:qwen')
+      .row()
+      .text('🌐 OpenAI-совместимый', 'ext:conn:set:openai')
+      .row()
+      .text('❔ Инструкция Claude', 'setup:help')
+      .text('❔ Инструкция Codex', 'setup:help:codex');
+  } else {
+    keyboard.row().text('❔ Инструкция Claude', 'setup:help');
+  }
   return {
     text: `<b>Сначала подключи AI</b>
 
-<b>Claude Code</b> — нажми «🔑 Новый токен Claude» и пришли токен подписки или API-ключ Anthropic.${codexAvailable ? `
+Выбери движок для подключения — после входа сразу перейдём к знакомству и первичной настройке:
 
-<b>Codex</b> — вход через ChatGPT: /settings → «🔌 Подключения» → «🔐 Вход» рядом с Codex. Токен в чат отправлять не нужно.
+<b>👾 Claude Code</b> — нажми «🔑 Новый токен Claude» и пришли токен подписки или API-ключ Anthropic.${codexAvailable ? `
+<b>🧠 Codex</b> — вход через ChatGPT (код в браузере, без токена в чат).
+<b>🖱 Cursor</b> — вход в аккаунт Cursor по ссылке в браузере.
+<b>⚡ Grok Build</b> — вход в аккаунт xAI (код в браузере).
+<b>🐉 Qwen</b> — API-ключ Token Plan или DashScope.
+<b>🌐 OpenAI-совместимый</b> — свой ключ, URL и модель (OpenRouter, Groq и др.).
 
-Другие подключения доступны в /settings → «🔌 Подключения».` : ''}
+Также всё это доступно в /settings → «🔌 Подключения».` : ''}
 ${BLANK}`,
     keyboard,
   };

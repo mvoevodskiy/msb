@@ -155,7 +155,8 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   await press(sent().at(-1), 'settings:auth');
   await press(edited().at(-1), 'ext:auth:codex');
   assert.ok(sent().some(call => call.payload.text.includes('A7QD-XP402')));
-  assert.match(sent().at(-1).payload.text, /Агент теперь на.*Codex/);
+  assert.ok(sent().some(call => /Агент теперь на.*Codex/.test(call.payload.text)));
+  assert.equal(sent().at(-1).payload.text, greeting, 'initial Codex connection immediately starts the introduction wizard');
   const selected = (await loadState()).state;
   assert.equal(selected.extAuthBypass, 'codex');
   assert.equal(selected.ccSessionId, undefined);

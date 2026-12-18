@@ -85,3 +85,36 @@ test('Claude-only mode hides Codex setup and handles its saved callback without 
   await f.callback('setup:help:codex');
   assert.doesNotMatch(f.edits.at(-1), /Codex/);
 });
+
+
+test('first start lists all bundled providers with direct connect buttons and routes them to setup', async t => {
+  const f = await fixture(t);
+  await clearAuth();
+  await f.message('/start');
+  const text = f.messages.at(-1);
+  assert.match(text, /Claude Code/);
+  assert.match(text, /Codex/);
+  assert.match(text, /Cursor/);
+  assert.match(text, /Grok Build/);
+  assert.match(text, /Qwen/);
+  assert.match(text, /OpenAI-совместимый/);
+
+  const initialButtons = buttons(f.messageOptions.at(-1));
+  for (const cb of [
+    'setup:subscription',
+    'ext:auth:codex',
+    'ext:conn:set:cursor',
+    'ext:conn:set:grok',
+    'ext:conn:set:qwen',
+    'ext:conn:set:openai',
+  ]) {
+    assert.ok(initialButtons.some(b => b.callback_data === cb), `missing welcome button: ${cb}`);
+  }
+
+  // Clicking Qwen from the welcome screen opens its API key prompt directly.
+  await f.callback('ext:conn:set:qwen');
+  assert.match(f.edits.at(-1), /Qwen/i);
+  // Clicking OpenAI-compatible opens its wizard directly.
+  await f.callback('ext:conn:set:openai');
+  assert.match(f.edits.at(-1), /OpenAI/i);
+});

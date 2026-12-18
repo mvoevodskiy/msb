@@ -15,6 +15,7 @@ import { setPendingAuth } from '../auth.mjs';
 import { openaiCompatConfigured } from '../openai-compat.mjs';
 import { updateBotState } from '../state-update.mjs';
 import { syncExtAuthGate, hasClaudeCreds } from '../setup-bypass.mjs';
+import { maybeStartIntroduction } from '../../agent/codex-bootstrap.mjs';
 import { applyProviderModel, applyProviderEffort } from '../apply-model.mjs';
 import { setLocalSshHost, setPendingLocalIp, clearPendingLocalIp } from '../local-ssh.mjs';
 import { setPendingSshGrant, clearPendingSshGrant } from '../ssh-allow.mjs';
@@ -201,18 +202,19 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     const p = getProvider(id);
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
 
+    const introContext = { userId, threadId: cq.message?.message_thread_id };
     if (id === 'codex') {
-      await selectCodexNative(bot, chatId, messageId, navigation);
+      await selectCodexNative(bot, chatId, messageId, navigation, introContext);
       return true;
     }
     if (id === 'cursor') {
       const { hasNativeCursorAuth } = await import('../cursor-auth.mjs');
       if (!(await providerConfigured(p))) {
-        await connectCursorNative(bot, chatId, messageId, navigation);
+        await connectCursorNative(bot, chatId, messageId, navigation, introContext);
         return true;
       }
       if (await hasNativeCursorAuth()) {
-        await selectCursorNative(bot, chatId, messageId, navigation);
+        await selectCursorNative(bot, chatId, messageId, navigation, introContext);
         return true;
       }
       // Остался только CURSOR_API_KEY — обычный setActive ниже.
@@ -220,11 +222,11 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     if (id === 'grok') {
       const { hasNativeGrokAuth } = await import('../grok-auth.mjs');
       if (!(await providerConfigured(p))) {
-        await connectGrokNative(bot, chatId, messageId, navigation);
+        await connectGrokNative(bot, chatId, messageId, navigation, introContext);
         return true;
       }
       if (await hasNativeGrokAuth()) {
-        await selectGrokNative(bot, chatId, messageId, navigation);
+        await selectGrokNative(bot, chatId, messageId, navigation, introContext);
         return true;
       }
     }
@@ -278,7 +280,20 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     }
     const warning = wake.stale ? '\n\nПауза изменилась во время переключения; сохранил новую метку.'
       : !wake.ok ? '\n\nНе удалось подтвердить снятие паузы. Повтори выбор Claude.' : '';
+    if (id === 'claude') {
+      const { projectLocations } = await import('../../projects/paths.mjs');
+      const { bootstrapWorkspaceReady } = await import('../../agent/bootstrap-workspace.mjs');
+      const { hasOrdinaryConversation } = await import('../../agent/codex-bootstrap.mjs');
+      const wsReady = await bootstrapWorkspaceReady(projectLocations(process.env).workspace).catch(() => true);
+      if (!wsReady) {
+        await updateBotState((s) => {
+          if (!hasOrdinaryConversation(s) && s.engine !== 'oc') s.claudeIntroPending = true;
+          return s;
+        }).catch(() => {});
+      }
+    }
     await editOrReply(bot, chatId, messageId, `${switchedText(id)}${warning}\n\n${menu.text}`, menu.keyboard);
+    await maybeStartIntroduction(bot, { chatId, ...introContext });
     console.error(`${EXT_MARKER} active provider → ${id}`);
     return true;
   }
@@ -298,17 +313,18 @@ export async function handleCallback(bot, cq, closedCore = false, pauseCapture) 
     if (!isProviderId(id) || getProvider(id)?.authViaStock) return false;
     await bot.api.answerCallbackQuery(cq.id).catch(() => {});
 
+    const introContext = { userId, threadId: cq.message?.message_thread_id };
     if (id === 'codex') {
       // Перелогин / первый вход — без запроса секрета в чат.
-      await connectCodexNative(bot, chatId, messageId, navigation);
+      await connectCodexNative(bot, chatId, messageId, navigation, introContext);
       return true;
     }
     if (id === 'cursor') {
-      await connectCursorNative(bot, chatId, messageId, navigation);
+      await connectCursorNative(bot, chatId, messageId, navigation, introContext);
       return true;
     }
     if (id === 'grok') {
-      await connectGrokNative(bot, chatId, messageId, navigation);
+      await connectGrokNative(bot, chatId, messageId, navigation, introContext);
       return true;
     }
 

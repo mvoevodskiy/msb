@@ -5,7 +5,7 @@
  * and [forms](./forms.mjs); the only value writer is [env store](../env/store.mjs).
  * [Old reference and ingress tests](../../tests/codex-bootstrap-services.test.mjs).
  */
-import { codexBootstrapScope } from '../agent/codex-bootstrap.mjs';
+import { codexBootstrapScope, introProvider } from '../agent/codex-bootstrap.mjs';
 import { readEnvMap, setEnvKey } from '../env/store.mjs';
 import { readOwnerServiceDefaults } from '../../shared/service-env.mjs';
 import { resolveSttConfig } from '../media/stt.mjs';
@@ -83,7 +83,7 @@ export async function deliverBootstrapServices(ctx) {
   try {
     const { state } = await loadState();
     if (state.servicesSetupShown || state.codexServiceSetup?.scope !== scope ||
-        state.extAuthBypass !== 'codex' || state.engine === 'oc') return;
+        !introProvider(state) || state.engine === 'oc') return;
     if (sent.get(file) !== scope) {
       await reply(ctx, await serviceCard());
       sent.set(file, scope);

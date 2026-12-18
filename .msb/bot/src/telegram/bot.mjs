@@ -85,7 +85,7 @@ import {prepareSkillRead,skillReadOptions} from './skills-read.mjs';
 import {readOpenClawSkills as nativeOpenClawSkills} from '../skills/openclaw.mjs';
 import { beginTurnHistory } from './history.mjs';
 import { runAgentTurn, supportsCodexAttachments } from '../agent/turn.mjs';
-import { BOOTSTRAP_GREETING, codexBootstrapScope, needsCodexIntroduction } from '../agent/codex-bootstrap.mjs';
+import { BOOTSTRAP_GREETING, codexBootstrapScope, introProvider, maybeStartIntroduction, needsCodexIntroduction } from '../agent/codex-bootstrap.mjs';
 import { createIntroPendingJournal } from '../agent/intro-pending.mjs';
 import { introductionPendingCurrent } from '../agent/intro-pending-scope.mjs';
 import { compactSession } from '../agent/compact.mjs';
@@ -296,6 +296,16 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   bot.start = async (...args) => {
     stopping = false; openCallbackRenders(bot); inbox.open();
     await recoverIntroPending().catch(() => console.error('[msb/bot] introduction recovery unavailable'));
+    let pendingIntro = null;
+    await updateState(s => {
+      if (!s.pendingIntroAfterRestart) return NO_STATE_WRITE;
+      pendingIntro = s.pendingIntroAfterRestart;
+      delete s.pendingIntroAfterRestart;
+      return s;
+    }).catch(() => {});
+    if (pendingIntro) {
+      await maybeStartIntroduction(bot, pendingIntro).catch(() => {});
+    }
     return startPolling(...args);
   };
   const stopPolling = bot.stop.bind(bot);
@@ -1028,7 +1038,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         await deferClaimedLegacyTimerRuns(entry.admittedLegacyRuns, { signal });
         legacyDeferred = true;
       }
-      const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && state.extAuthBypass === 'codex' &&
+      const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && introProvider(state, process.env) &&
         !row?.sessionId
         ? codexBootstrapScope(chatId, reminderOwner, thread) : undefined;
       const introPending = bootstrapScope ? entry.recovery || {

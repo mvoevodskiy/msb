@@ -5,6 +5,9 @@
  * [handler tests](../../../tests/auth-input.test.mjs).
  */
 import { updateState } from '../../state.mjs';
+import { projectLocations } from '../../projects/paths.mjs';
+import { bootstrapWorkspaceReady } from '../../agent/bootstrap-workspace.mjs';
+import { hasOrdinaryConversation } from '../../agent/codex-bootstrap.mjs';
 
 export async function handleAuthInput({ ctx, text, pending, chatId, restart }) {
   const token = text.replace(/\s+/g, '');
@@ -23,9 +26,19 @@ export async function handleAuthInput({ ctx, text, pending, chatId, restart }) {
     await setEnvKey(key, token, process.env, { internal: true });
     process.env[key] = token;
     if (key === 'ANTHROPIC_API_KEY') process.env.MSB_ANTHROPIC_API_KEY = token;
+    const workspace = projectLocations(process.env).workspace;
+    const workspaceReady = await bootstrapWorkspaceReady(workspace).catch(() => true);
     await updateState((s) => {
       s.authMode = 'subscription';
       s.hasSubscriptionAuth = true;
+      if (!workspaceReady && !hasOrdinaryConversation(s) && s.engine !== 'oc') {
+        s.claudeIntroPending = true;
+        s.pendingIntroAfterRestart = {
+          chatId,
+          userId: ctx.from?.id,
+          threadId: ctx.message?.message_thread_id,
+        };
+      }
       return s;
     });
   } catch (err) { await ctx.reply(`Токен не сохранён: ${err.message}`); return; }
