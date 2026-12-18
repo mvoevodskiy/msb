@@ -85,7 +85,7 @@ import {prepareSkillRead,skillReadOptions} from './skills-read.mjs';
 import {readOpenClawSkills as nativeOpenClawSkills} from '../skills/openclaw.mjs';
 import { beginTurnHistory } from './history.mjs';
 import { runAgentTurn, supportsCodexAttachments } from '../agent/turn.mjs';
-import { BOOTSTRAP_GREETING, codexBootstrapScope, introProvider, maybeStartIntroduction, needsCodexIntroduction } from '../agent/codex-bootstrap.mjs';
+import { codexBootstrapScope, introductionGreeting, introProvider, maybeStartIntroduction, needsCodexIntroduction } from '../agent/codex-bootstrap.mjs';
 import { createIntroPendingJournal } from '../agent/intro-pending.mjs';
 import { introductionPendingCurrent } from '../agent/intro-pending-scope.mjs';
 import { compactSession } from '../agent/compact.mjs';
@@ -361,7 +361,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
     const scope = codexBootstrapScope(ctx.chat.id, ctx.from?.id, ctx.message?.message_thread_id);
     if (await needsCodexIntroduction(state, scope)) {
-      await ctx.reply(BOOTSTRAP_GREETING);
+      await ctx.reply(introductionGreeting());
       return;
     }
     const view = hubScreen();

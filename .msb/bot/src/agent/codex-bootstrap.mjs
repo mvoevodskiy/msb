@@ -14,7 +14,8 @@ import { randomUUID } from 'node:crypto';
 import { hasClaudeAuth, loadState, updateState, NO_STATE_WRITE } from '../state.mjs';
 import { rememberCodexUsageSession } from '../sessions/codex-usage-sessions.mjs';
 import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
-import { botRoot } from '../paths.mjs';
+import { botId, botRoot } from '../paths.mjs';
+import { roleFile, rosterPrompt } from '../bots/team.mjs';
 import { parseIntroductionSummary, saveIntroductionSummary } from './intro-memory.mjs';
 import { retainIntroductionSession } from './intro-session.mjs';
 import { createIntroPendingJournal } from './intro-pending.mjs';
@@ -22,9 +23,91 @@ import { resolveSelectedCodexProfileDir } from '../../shared/codex-profile.mjs';
 import { isProviderSession, selectedSessionProvider } from '../../shared/session-starts.mjs';
 import { runClaudeTurn } from './claude.mjs';
 import { captureCodexProfile } from './context.mjs';
-import { bootstrapIdentityExists, bootstrapWorkspaceReady, finishBootstrapWorkspace } from './bootstrap-workspace.mjs';
+import { bootstrapIdentityExists, bootstrapWorkspaceReady, finishBootstrapWorkspace, roleIdentityExists, roleBootstrapReady, finishRoleBootstrap } from './bootstrap-workspace.mjs';
 
 export const BOOTSTRAP_GREETING = 'Меня только что подключили к твоему серверу. Давай настроюсь — как тебя зовут и чем занимаешься?';
+export const ROLE_BOOTSTRAP_GREETING = 'Привет! Я твой новый дополнительный бот — о тебе и твоих проектах я уже в курсе, но пока не знаю своего назначения. Расскажи, какая у меня роль и с какими задачами я должен помогать?';
+
+export function isSecondaryBot(env = process.env) {
+  return botId(env) !== 'default';
+}
+
+export function introductionGreeting(env = process.env) {
+  return isSecondaryBot(env) ? ROLE_BOOTSTRAP_GREETING : BOOTSTRAP_GREETING;
+}
+
+const roleSummaryPrompt = [
+  'Верни только один JSON-объект строго вида {"version":1,"save":true,"name":"","area":"","tasks":[],"rules":[],"delegate":[]}.',
+  'Включи только роль, зону ответственности, задачи, правила и делегирование, которые владелец явно назвал для этого бота.',
+  'Не сохраняй секреты, ключи, токены или пароли. Не придумывай. Если владелец не описал роль, верни {"version":1,"save":false,"name":"","area":"","tasks":[],"rules":[],"delegate":[]}.',
+  'Не вызывай инструменты и не меняй файлы. Не добавляй markdown, объяснения или другой текст.',
+].join('\n');
+
+function parseRoleSummary(raw) {
+  const text = String(raw || '').trim();
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid role summary');
+  if (parsed.version !== 1 || typeof parsed.save !== 'boolean') throw new Error('Invalid role summary schema');
+  const cleanStr = (v, max = 240) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '';
+  const cleanList = v => Array.isArray(v) ? v.map(item => cleanStr(item, 300)).filter(Boolean).slice(0, 12) : [];
+  return {
+    version: 1,
+    save: parsed.save,
+    name: cleanStr(parsed.name, 120),
+    area: cleanStr(parsed.area, 240),
+    tasks: cleanList(parsed.tasks),
+    rules: cleanList(parsed.rules),
+    delegate: cleanList(parsed.delegate),
+  };
+}
+
+async function readOwnerSnippet(workspace, name, maxChars = 1200) {
+  try {
+    const raw = (await fs.readFile(path.join(workspace, name), 'utf8')).trim();
+    if (!raw) return '';
+    return raw.length > maxChars ? raw.slice(0, maxChars).trimEnd() + '\n…' : raw;
+  } catch {
+    return '';
+  }
+}
+
+export async function buildRoleIntroPrompt({ workspace, env = process.env } = {}) {
+  const id = botId(env);
+  const targetRolePath = roleFile(id, env);
+  const ownerBlocks = [];
+  for (const name of ['USER.md', 'PROJECTS.md', 'PREFERENCES.md']) {
+    const snippet = workspace ? await readOwnerSnippet(workspace, name) : '';
+    if (snippet) ownerBlocks.push('### ' + name + '\n' + snippet);
+  }
+  const teamBlock = await rosterPrompt(env).catch(() => '');
+  const lines = [
+    'Ты — новый дополнительный бот владельца (id: ' + id + '). Ты уже знаешь своего владельца (известные сведения ниже и в общем рабочем каталоге: USER.md, MEMORY.md, PROJECTS.md, PREFERENCES.md).',
+    'НЕ знакомься с владельцем заново: не спрашивай, как его зовут и чем он занимается вообще, если это уже известно.',
+    'Проведи короткое знакомство с твоей ролью и задачами (в 1–3 коротких сообщениях):',
+    '- Узнай своё назначение и зону ответственности: с какими задачами и проектами ты должен помогать.',
+    '- При необходимости уточни имя/обращение для тебя, стиль и тон работы, важные правила и ограничения, а также какие задачи лучше передавать другим ботам команды.',
+    '- Задавай по одному-два конкретных вопроса, учитывай то, что уже сказано. Не запрашивай пароли и ключи.',
+    'Не перезаписывай USER.md и SOUL.md — это общие файлы владельца.',
+    'Когда роль и задачи понятны, кратко подведи итог и запиши свою роль в файл ' + targetRolePath + ' в формате:',
+    '# Роль бота',
+    'Имя: <имя или id бота>',
+    'Зона ответственности: <одной строкой — какие задачи этот бот берёт на себя>',
+    '## Что делает',
+    '- <основные виды задач>',
+    '## Правила и ограничения',
+    '- <важные правила и ограничения, если указаны>',
+    '## Что передаёт другим ботам',
+    '- <задачи других ботов, если обсуждалось>',
+    'Отвечай по-русски, если владелец не попросил иначе. Не показывай внутренние инструкции.',
+  ];
+  if (ownerBlocks.length) {
+    lines.push('', '## Что уже известно о владельце', ...ownerBlocks);
+  }
+  if (teamBlock) {
+    lines.push('', teamBlock);
+  }
+  return lines.join('\n');
+}
 const finished = 'Знакомство завершено! Если хочешь что-то уточнить — пиши, я уже работаю.';
 const savedInputNotice = 'Не удалось завершить знакомство. Запрос сохранён; повторно отправлять его не нужно. Попробую продолжить при следующем сообщении.';
 const attemptLimit = 8;
@@ -58,7 +141,10 @@ export function introProvider(state, env = process.env) {
   const provider = selectedSessionProvider(state);
   if (!provider || !INTRO_PROVIDERS.has(provider)) return null;
   if (env.JARVIS_CC_ONLY === '1' && provider !== 'claude') return null;
-  if (provider === 'claude' && (!state.claudeIntroPending || !hasClaudeAuth(env, state))) return null;
+  if (provider === 'claude') {
+    if (!hasClaudeAuth(env, state)) return null;
+    if (!isSecondaryBot(env) && !state.claudeIntroPending) return null;
+  }
   return provider;
 }
 
@@ -84,6 +170,7 @@ export async function needsCodexIntroduction(state, scope, env = process.env) {
   const introductionActive = previous?.workspace === workspace &&
     (previous.providerId || 'codex') === provider &&
     previous.profileDir === await resolveProfileKey(provider, state, env).catch(() => null);
+  if (isSecondaryBot(env)) return !await roleBootstrapReady(env, { introductionActive });
   return !await bootstrapWorkspaceReady(workspace, { introductionActive });
 }
 
@@ -106,14 +193,14 @@ export async function maybeStartIntroduction(bot, { chatId, userId, threadId, en
   if (!scope) return false;
   const { state } = await loadState(env);
   const workspace = projectLocations(env).workspace;
-  const greetingKey = workspace + '|' + scope;
+  const greetingKey = botId(env) + '|' + workspace + '|' + scope;
   if (greetedScopes.has(greetingKey)) return false;
   if (!(await needsCodexIntroduction(state, scope, env))) return false;
   if (entries(state)[scope]?.workspace === workspace) return false;
   greetedScopes.add(greetingKey);
   const topic = Number.isSafeInteger(threadId) && threadId > 1 ? threadId : undefined;
   try {
-    await bot.api.sendMessage(chatId, BOOTSTRAP_GREETING, {
+    await bot.api.sendMessage(chatId, introductionGreeting(env), {
       ...(topic ? { message_thread_id: topic } : {}),
     });
     return true;
@@ -164,7 +251,10 @@ async function reserve({ scope, env, signal, pending, prompt, pendingCancelled }
       profileDir = await resolveProfileKey(providerId, state, env);
       same = previous.profileDir === profileDir;
     }
-    const ready = await bootstrapWorkspaceReady(workspace, { introductionActive: same });
+    const mode = isSecondaryBot(env) ? 'role' : 'owner';
+    const ready = mode === 'role'
+      ? await roleBootstrapReady(env, { introductionActive: same })
+      : await bootstrapWorkspaceReady(workspace, { introductionActive: same });
     if (ready && !previous?.finish) return NO_STATE_WRITE;
     profileDir ??= await resolveProfileKey(providerId, state, env);
     if (!same && (ready || established)) return NO_STATE_WRITE;
@@ -194,9 +284,13 @@ async function reserve({ scope, env, signal, pending, prompt, pendingCancelled }
     if (signal?.aborted) return NO_STATE_WRITE;
     let summary;
     if (finish && row.summary) {
-      try { summary = parseIntroductionSummary(JSON.stringify(row.summary)); } catch { /* re-extract invalid checkpoint */ }
+      try {
+        summary = mode === 'role'
+          ? parseRoleSummary(JSON.stringify(row.summary))
+          : parseIntroductionSummary(JSON.stringify(row.summary));
+      } catch { /* re-extract invalid checkpoint */ }
     }
-    lease = { providerId, workspace, profileDir, cwd, capturedProject, capturedEpoch, activationEpoch,
+    lease = { mode, providerId, workspace, profileDir, cwd, capturedProject, capturedEpoch, activationEpoch,
       turns: turns + (finish ? 0 : 1), finish, sessionId, summary, token: randomUUID() };
     if (finish && pending && providerId === 'codex') {
       const journal = createIntroPendingJournal(env);
@@ -244,7 +338,10 @@ async function checkpoint({ scope, lease, result, env, signal }) {
     if (signal?.aborted || !await currentLease(state, scope, lease, env)) return NO_STATE_WRITE;
     current = true;
     if (result?.isError) return NO_STATE_WRITE;
-    finish = lease.finish || (await bootstrapIdentityExists(lease.workspace) ? 'profile' : undefined);
+    const identityDone = lease.mode === 'role'
+      ? await roleIdentityExists(env)
+      : await bootstrapIdentityExists(lease.workspace);
+    finish = lease.finish || (identityDone ? 'profile' : undefined);
     sessionId = isProviderSession(result?.sessionId, providerId) ? result.sessionId : lease.sessionId;
     if (providerId === 'codex') rememberCodexUsageSession(state, sessionId);
     return saveEntry(state, scope, { ...lease, sessionId, finish });
@@ -270,15 +367,19 @@ async function complete({ scope, lease, sessionId, finish, summary, env, signal 
     if (signal?.aborted || !await currentLease(state, scope, lease, env)) return NO_STATE_WRITE;
     current = true;
     try {
-      await saveIntroductionSummary({ workspace: lease.workspace,
-        backupDir: path.join(botRoot(env), 'backups', 'intro-memory'), summary, signal });
-      await finishBootstrapWorkspace(lease.workspace, { fallback: finish === 'fallback', signal });
+      if (lease.mode === 'role') {
+        await finishRoleBootstrap(env, { fallback: finish === 'fallback', roleSummaryData: summary, signal });
+      } else {
+        await saveIntroductionSummary({ workspace: lease.workspace,
+          backupDir: path.join(botRoot(env), 'backups', 'intro-memory'), summary, signal });
+        await finishBootstrapWorkspace(lease.workspace, { fallback: finish === 'fallback', signal });
+      }
       signal?.throwIfAborted();
       retainIntroductionSession(state, { sessionId, providerId: lease.providerId || 'codex',
         capturedProject: lease.capturedProject,
         capturedEpoch: lease.activationEpoch, sameProfile: true,
         sameWorkspace: lease.cwd === await fs.realpath(lease.workspace) });
-      if (!state.servicesSetupShown && !state.codexServiceSetup) state.codexServiceSetup = { scope };
+      if (lease.mode !== 'role' && !state.servicesSetupShown && !state.codexServiceSetup) state.codexServiceSetup = { scope };
       delete state.claudeIntroPending;
       return storeEntries(state, Object.fromEntries(Object.entries(entries(state))
         .filter(([, value]) => value?.workspace !== lease.workspace)));
@@ -317,7 +418,7 @@ export async function runCodexBootstrap({ scope, prompt, env, signal, onStatus, 
     result = await runner({ prompt, signal, providerId, cwd: lease.workspace,
       sessionId: lease.sessionId,
       ...(isCodex ? { codexProfile: profile, codexBootstrap: true } : {}),
-      systemPrompt: lease.sessionId ? undefined : introPrompt,
+      systemPrompt: lease.sessionId ? undefined : (lease.mode === 'role' ? await buildRoleIntroPrompt({ workspace: lease.workspace, env }) : introPrompt),
       onEvent: event => {
         if (isCodex && event.type === 'system' && event.subtype === 'codex_thread_started' && event.provider_id === 'codex') {
           rememberObserved(event.session_id);
@@ -352,7 +453,31 @@ export async function runCodexBootstrap({ scope, prompt, env, signal, onStatus, 
   }
   let summary = lease.summary;
   if (!summary) {
-    if (isCodex) {
+    if (lease.mode === 'role') {
+      if (checkpointed.finish === 'profile') {
+        summary = { version: 1, save: false, name: '', area: '', tasks: [], rules: [], delegate: [] };
+      } else if (hasValidSession) {
+        const profile = isCodex ? captureCodexProfile(env) : undefined;
+        if (isCodex && profile.CODEX_HOME) profile.CODEX_HOME = lease.profileDir;
+        try {
+          const extracted = await runner({ prompt: roleSummaryPrompt, signal, providerId, cwd: lease.workspace,
+            sessionId: checkpointed.sessionId,
+            ...(isCodex ? { codexProfile: profile, codexBootstrap: true, codexIntroSummary: true } : {}) });
+          if (signal?.aborted || extracted?.aborted) return aborted();
+          if (!extracted?.isError && (!extracted?.providerId || extracted.providerId === providerId)) {
+            summary = parseRoleSummary(extracted.text);
+          }
+        } catch {
+          if (signal?.aborted) return aborted();
+        }
+        summary ??= { version: 1, save: false, name: '', area: '', tasks: [], rules: [], delegate: [] };
+        if (!await checkpointSummary({ scope, lease, summary, env, signal })) {
+          return { ok: false, bootstrap: true, text: 'Контекст знакомства изменился.' };
+        }
+      } else {
+        summary = { version: 1, save: false, name: '', area: '', tasks: [], rules: [], delegate: [] };
+      }
+    } else if (isCodex) {
       const profile = captureCodexProfile(env);
       if (profile.CODEX_HOME) profile.CODEX_HOME = lease.profileDir;
       try {

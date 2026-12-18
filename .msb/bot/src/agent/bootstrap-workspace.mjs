@@ -10,6 +10,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { botId, botRoot } from '../paths.mjs';
+import { roleFile, ROLE_TEMPLATE } from '../bots/team.mjs';
 
 const marker = '.iia-bootstrapped';
 // bootstrap/workspace-seed/SOUL.md revisions that were ever shipped. Append the
@@ -137,6 +139,78 @@ export async function finishBootstrapWorkspace(workspace, { fallback, signal }) 
   } finally {
     await fs.rm(staging, { recursive: true, force: true }).catch(error => {
       console.error('[msb/bootstrap] could not clean staging:', error.code || error.name);
+    });
+  }
+}
+
+export const ROLE_MARKER = '.role-bootstrapped';
+
+export const roleMarkerExists = (env = process.env) => exists(path.join(botRoot(env), ROLE_MARKER));
+
+export async function roleIdentityExists(env = process.env) {
+  const file = roleFile(botId(env), env);
+  try {
+    const info = await fs.lstat(file);
+    if (!info.isFile()) return true;
+    const text = (await fs.readFile(file, 'utf8')).trim();
+    return text.length > 0 && text !== ROLE_TEMPLATE.trim();
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return false;
+    if (error.code === 'EACCES' || error.code === 'EPERM') return true;
+    throw error;
+  }
+}
+
+export async function roleBootstrapReady(env = process.env, { introductionActive = false } = {}) {
+  if (await roleMarkerExists(env)) return true;
+  if (introductionActive) return false;
+  return roleIdentityExists(env);
+}
+
+export function formatRoleMarkdown(data, id) {
+  const name = (data?.name && String(data.name).trim()) || id;
+  const area = (data?.area && String(data.area).trim()) || 'Дополнительный помощник владельца';
+  const list = (items, fallbackLine) => {
+    const clean = Array.isArray(items) ? items.map(v => String(v || '').trim()).filter(Boolean) : [];
+    return (clean.length ? clean : [fallbackLine]).map(line => '- ' + line);
+  };
+  const lines = [
+    '# Роль бота',
+    '',
+    'Имя: ' + name,
+    'Зона ответственности: ' + area,
+    '',
+    '## Что делает',
+    ...list(data?.tasks, 'Выполняет задачи по своей зоне ответственности'),
+  ];
+  if (Array.isArray(data?.rules) && data.rules.some(v => String(v || '').trim())) {
+    lines.push('', '## Правила и ограничения', ...list(data.rules, ''));
+  }
+  if (Array.isArray(data?.delegate) && data.delegate.some(v => String(v || '').trim())) {
+    lines.push('', '## Что передаёт другим ботам', ...list(data.delegate, ''));
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+export async function finishRoleBootstrap(env = process.env, { fallback = false, roleSummaryData = null, signal } = {}) {
+  signal?.throwIfAborted();
+  const dir = botRoot(env);
+  await fs.mkdir(dir, { recursive: true });
+  const staging = await fs.mkdtemp(path.join(dir, '.role-bootstrap-'));
+  try {
+    if (!(await roleIdentityExists(env)) && (roleSummaryData?.save || fallback)) {
+      signal?.throwIfAborted();
+      const roleTarget = roleFile(botId(env), env);
+      const roleTmp = path.join(staging, 'ROLE.md');
+      await fs.writeFile(roleTmp, formatRoleMarkdown(roleSummaryData, botId(env)), { flag: 'wx', mode: 0o644 });
+      await fs.rename(roleTmp, roleTarget);
+    }
+    signal?.throwIfAborted();
+    await createFile(staging, dir, ROLE_MARKER, new Date().toISOString() + '\n');
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true }).catch(error => {
+      console.error('[msb/bootstrap] could not clean role staging:', error.code || error.name);
     });
   }
 }
