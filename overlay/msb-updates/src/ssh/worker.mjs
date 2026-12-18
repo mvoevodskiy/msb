@@ -29,10 +29,11 @@ import { deliverAuthSlots, pullAuthSlots } from './agent-auth-remote.mjs';
 import { vmSize } from '../jobs/limits.mjs';
 import { driveJobs } from '../jobs/drive.mjs';
 import { telegramUnreachableIsWarning } from './telegram-gate.mjs';
+import { buildBotUpdateScript, buildCoreBundle, buildCoreVersionProbe, parseCoreVersionProbe } from './bot-update.mjs';
 
 export function createSshWorker({
   config, intents, clients = null, secretBox = null, jobs = null, onBotReady = null, onSystemReady = null,
-  poolPlatform = null, agentAuth = null, now = () => Date.now(), installPollMs = 15000,
+  poolPlatform = null, agentAuth = null, now = () => Date.now(), installPollMs = 15000, releases = null,
   isTestInstallation = null, tokenRetryMs = 10000,
 }) {
   let runner = null;
@@ -932,6 +933,86 @@ export function createSshWorker({
     return { ok: true, forwardRevoked: true };
   }
 
+
+  // Версия core на сервере: updates/state.json → applied_core_version, иначе .puller-state.json.
+  async function readCoreVersion(rec) {
+    if (!rec?.host || !runner) return null;
+    const script = buildCoreVersionProbe({ seatUser: rec.seat_user });
+    const primary = hubLogin(rec);
+    let res = await runner.run(rec.host, { port: rec.port || 22, user: primary, command: 'bash -s', stdin: script, timeoutMs: 20000 });
+    if (!res?.ok && rec.admin_key_installed === true && rec.ssh_user && rec.ssh_user !== primary) {
+      const fb = await runner.run(rec.host, { port: rec.port || 22, user: rec.ssh_user, command: 'bash -s', stdin: script, timeoutMs: 20000 });
+      if (fb?.ok) res = fb;
+    }
+    if (!res?.ok) return null;
+    const parsed = parseCoreVersionProbe(res.stdout);
+    const patch = { core_version: parsed.version, core_present: parsed.present, core_checked_at: new Date(now()).toISOString() };
+    if (clients) await clients.updateInstallation(rec.id, patch);
+    return { ...parsed, checkedAt: patch.core_checked_at };
+  }
+
+  async function latestCoreVersion() {
+    try { return (await releases?.getIndex?.('core'))?.latest || null; } catch { return null; }
+  }
+
+  // Лёгкое обновление бота до latest core: бандл из Портала → сервер, бэкап, замена, перезапуск, откат при ошибке.
+  async function updateBot(intent) {
+    const done = async (ok, error, lines = []) => {
+      for (const line of lines) await intents.appendLog(intent.id, line);
+      await intents.setStatus(intent.id, ok ? 'done' : 'failed', { error: ok ? null : error, host: intent.host });
+    };
+    if (!clients || !runner) return done(false, 'not_ready');
+    const rec = intent.installation_id ? await clients.getInstallation(intent.installation_id) : null;
+    if (!rec?.host) return done(false, 'no_host');
+    if (rec.archived_at) return done(false, 'archived_readonly');
+    if (!releases) return done(false, 'no_release');
+    let bundle;
+    try {
+      bundle = await buildCoreBundle({ releases, dataDir: config.dataDir });
+    } catch (err) {
+      return done(false, err?.code === 'no_release' ? 'no_release' : 'bundle_failed', [String(err?.message || err).slice(0, 300)]);
+    }
+    try {
+      const before = await readCoreVersion(rec).catch(() => null);
+      await intents.appendLog(intent.id, 'Выпуск core ' + bundle.version + '; на сервере сейчас ' + (before?.version || 'версия неизвестна'));
+      const user = hubLogin(rec);
+      const remote = '/tmp/msb-core-update-' + String(intent.id).replace(/[^A-Za-z0-9_-]/g, '') + '.tar.gz';
+      let uploaded = { ok: false };
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        uploaded = await runner.uploadFile(rec.host, { port: rec.port || 22, user }, bundle.tarPath, remote);
+        if (uploaded.ok) break;
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+      }
+      if (!uploaded.ok) return done(false, 'bundle_upload_failed', [String(uploaded.stderr || 'upload failed').slice(0, 300)]);
+      await intents.appendLog(intent.id, 'Выпуск загружен на ' + rec.host + ', запуск обновления');
+      await intents.setStatus(intent.id, 'applying', {});
+      const run = await runner.run(rec.host, {
+        port: rec.port || 22,
+        user,
+        command: 'sudo -n bash -s',
+        stdin: buildBotUpdateScript({ seatUser: rec.seat_user, version: bundle.version, bundle: remote }),
+        timeoutMs: 900000,
+      });
+      const out = String(run.stdout || '');
+      const lines = out.split(/\r?\n/).filter((l) => l.startsWith('MSB_LOG=') || l.startsWith('MSB_BACKUP=') || l.startsWith('MSB_ROLLBACK'))
+        .map((l) => l.replace(/^MSB_LOG=/, '').slice(0, 500));
+      const ok = Boolean(run.ok && out.includes('MSB_BOT_UPDATED=' + bundle.version));
+      await readCoreVersion(rec).catch(() => null);
+      if (ok) {
+        await clients.updateInstallation(rec.id, { bot_installed: true, error: null });
+        return done(true, null, [...lines, 'Бот обновлён до ' + bundle.version]);
+      }
+      const marker = ['MSB_BOT_NOT_INSTALLED', 'MSB_BUNDLE_MISSING', 'MSB_BUNDLE_BAD', 'MSB_EXTRACT_FAILED', 'MSB_NPM_FAILED', 'MSB_STATE_FAILED', 'MSB_RESTART_FAILED']
+        .find((m) => out.includes(m));
+      const error = marker ? marker.toLowerCase() : (run.timedOut ? 'bot_update_timeout' : 'bot_update_failed');
+      const rolled = out.includes('MSB_ROLLBACK=');
+      return done(false, error, [...lines, rolled ? 'Обновление не удалось, выполнен откат из бэкапа' : 'Обновление не удалось (' + error + ')',
+        ...(marker ? [] : [String(run.stderr || '').slice(0, 300)])]);
+    } finally {
+      await bundle.cleanup().catch(() => {});
+    }
+  }
+
   async function processIntent(intentId) {
     const intent = await intents.get(intentId);
     if (!intent) return;
@@ -1014,6 +1095,10 @@ export function createSshWorker({
       });
       return;
     }
+    if (intent.type === 'bot_update') {
+      await updateBot(intent);
+      return;
+    }
     if (intent.type === 'bot_remove') {
       const result = await removeBot(intent.installation_id);
       await intents.setStatus(intent.id, result.ok ? 'done' : 'failed', {
@@ -1067,5 +1152,8 @@ export function createSshWorker({
     deleteServer,
     checkServer,
     runAdmin,
+    readCoreVersion,
+    latestCoreVersion,
+    updateBot,
   };
 }

@@ -11,6 +11,7 @@ export const SSH_JOBS = Object.freeze({
   system_reinstall: 'system_setup',
   bot_install: 'bot_install',
   bot_reinstall: 'bot_install',
+  bot_update: 'bot_update',
   bot_remove: 'bot_remove',
   data_wipe: 'data_wipe',
   server_recreate: 'server_recreate',

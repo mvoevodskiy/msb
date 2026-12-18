@@ -15,6 +15,7 @@ export const JOB_TYPES = Object.freeze([
   'server_recreate',
   'bot_install',
   'bot_reinstall',
+  'bot_update',
   'bot_remove',
   'data_wipe',
   'backup_restore',

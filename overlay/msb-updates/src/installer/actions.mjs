@@ -48,7 +48,7 @@ function authViewOf(slot) {
   };
 }
 
-function cardOf(rec, ops = null, auths = null) {
+function cardOf(rec, ops = null, auths = null, latestCore = null) {
   return {
     id: rec.id,
     host: rec.host || null,
@@ -77,6 +77,11 @@ function cardOf(rec, ops = null, auths = null) {
     activeOperation: ops ? (ops.active || null) : null,
     recentOperations: ops ? (ops.recent || []) : [],
     agentAuths: Array.isArray(auths) ? auths.map(authViewOf) : [],
+    coreVersion: rec.core_version || null,
+    corePresent: typeof rec.core_present === 'boolean' ? rec.core_present : null,
+    coreCheckedAt: rec.core_checked_at || null,
+    latestCoreVersion: latestCore || null,
+    updateAvailable: Boolean(latestCore && rec.core_version && rec.core_version !== latestCore),
     archivedAt: rec.archived_at || null,
     archivedBy: rec.archived_by || null,
     archiveReason: rec.archive_reason || '',
@@ -108,7 +113,7 @@ function adminId(raw) {
   return Number.isSafeInteger(owner) && owner > 0 ? owner : 0;
 }
 
-export function createInstallerActions({ clients, intents, worker, secretBox, config, pools = null, agentAuth = null, jobs = null, power = null }) {
+export function createInstallerActions({ clients, intents, worker, secretBox, config, pools = null, agentAuth = null, jobs = null, power = null, releases = null }) {
   function actorId() {
     const id = Number(config.adminIds?.[0]);
     if (!Number.isSafeInteger(id) || id <= 0) throw fail('no_admin');
@@ -147,9 +152,38 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
     try { return await agentAuth.assignedTo(installationId); } catch { return []; }
   }
 
+  async function latestCore() {
+    try { return (await releases?.getIndex?.('core'))?.latest || null; } catch { return null; }
+  }
+
   async function cardWithOps(rec) {
-    const [ops, auths] = await Promise.all([opsOf(rec.id), authsOf(rec.id)]);
-    return cardOf(rec, ops, auths);
+    const [ops, auths, latest] = await Promise.all([opsOf(rec.id), authsOf(rec.id), latestCore()]);
+    return cardOf(rec, ops, auths, latest);
+  }
+
+  // Версия core читается с сервера по SSH; список не ждёт SSH дольше общего предела.
+  async function refreshCore(rec) {
+    if (!rec?.host || rec.archived_at || !worker?.readCoreVersion) return rec;
+    try { await worker.readCoreVersion(rec); } catch { /* версия остаётся прежней */ }
+    return (await clients.getInstallation(rec.id)) || rec;
+  }
+
+  const refreshing = new Set();
+  function refreshCoreInBackground(rows) {
+    if (!worker?.readCoreVersion) return;
+    const stale = Date.now() - 10 * 60 * 1000;
+    for (const rec of rows) {
+      if (!rec.host || rec.archived_at || refreshing.has(rec.id)) continue;
+      const at = Date.parse(rec.core_checked_at || '') || 0;
+      if (at > stale) continue;
+      refreshing.add(rec.id);
+      Promise.resolve(worker.readCoreVersion(rec)).catch(() => {}).finally(() => refreshing.delete(rec.id));
+    }
+  }
+
+  async function hasOpenOperation(installationId) {
+    const ops = await opsOf(installationId);
+    return Boolean(ops.active);
   }
 
   async function queue(rec, type, extra = {}) {
@@ -169,13 +203,52 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
   return {
     async list() {
       const rows = await clients.listInstallations();
+      refreshCoreInBackground(rows);
       return Promise.all(rows.map((rec) => cardWithOps(rec)));
     },
 
     async run(input) {
       const action = String(input?.action || '');
       needConfirm(action, input || {});
-      if (action === 'status') return { installation: await cardWithOps(await need(input.installationId)) };
+      if (action === 'status') {
+        const rec = await need(input.installationId);
+        return { installation: await cardWithOps(await refreshCore(rec)) };
+      }
+      if (action === 'bot_update') {
+        const rec = await need(input.installationId);
+        if (rec.archived_at) throw fail('archived_readonly');
+        needHost(rec);
+        if (await hasOpenOperation(rec.id)) throw fail('operation_running');
+        if (!(await latestCore())) throw fail('no_release');
+        return queue(rec, 'bot_update');
+      }
+      if (action === 'bot_update_all') {
+        const latest = await latestCore();
+        if (!latest) throw fail('no_release');
+        const rows = await clients.listInstallations();
+        const queued = [];
+        const upToDate = [];
+        const skipped = [];
+        for (const rec of rows) {
+          if (rec.archived_at) { skipped.push({ id: rec.id, reason: 'archived' }); continue; }
+          if (!rec.host) { skipped.push({ id: rec.id, reason: 'no_host' }); continue; }
+          if (['deleted', 'server_gone'].includes(rec.status)) { skipped.push({ id: rec.id, reason: 'no_server' }); continue; }
+          const fresh = await refreshCore(rec);
+          const present = fresh.bot_installed === true || fresh.core_present === true;
+          if (!present) { skipped.push({ id: rec.id, reason: 'bot_not_installed' }); continue; }
+          if (fresh.core_version && fresh.core_version === latest) { upToDate.push(rec.id); continue; }
+          if (await hasOpenOperation(rec.id)) { skipped.push({ id: rec.id, reason: 'operation_running' }); continue; }
+          const q = await queue(rec, 'bot_update');
+          queued.push({ id: rec.id, intentId: q.intentId, from: fresh.core_version || null });
+        }
+        return {
+          latestCoreVersion: latest,
+          queued,
+          upToDate,
+          skipped,
+          counts: { queued: queued.length, upToDate: upToDate.length, skipped: skipped.length },
+        };
+      }
       if (action === 'system_reinstall') {
         const rec = await need(input.installationId);
         needHost(rec);
@@ -260,6 +333,9 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
         if (!rec.provider_server_id && !rec.host) throw fail('no_server');
         if (!worker?.checkServer) throw fail('check_unavailable');
         const result = await worker.checkServer(rec.id);
+        if (result?.ok && (result.reachable === true || result.ssh?.reachable === true || result.exists === true)) {
+          await refreshCore(await need(rec.id));
+        }
         if (!result?.ok) {
           const passthrough = new Set(['no_server', 'no_host', 'ssh_unavailable', 'no_platform_token', 'unsupported_hoster']);
           throw fail(passthrough.has(result?.error) ? result.error : 'hoster_unreachable');

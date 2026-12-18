@@ -40,6 +40,8 @@ const STATUS = {
   agent_already_assigned: 409,
   agent_auth_unavailable: 503,
   agent_auth_delivery_failed: 502,
+  operation_running: 409,
+  no_release: 409,
 };
 
 export async function handleInstaller(req, res, url, ctx) {
@@ -58,7 +60,8 @@ export async function handleInstaller(req, res, url, ctx) {
   const actions = createInstallerActions(ctx);
   try {
     if (req.method === 'GET' && pathname === '/v1/install/installations') {
-      sendJson(res, 200, { installations: await actions.list() });
+      const installations = await actions.list();
+      sendJson(res, 200, { installations, latestCoreVersion: installations.find((i) => i.latestCoreVersion)?.latestCoreVersion || null });
       return true;
     }
     if (req.method === 'GET' && pathname === '/v1/install/access-script') {

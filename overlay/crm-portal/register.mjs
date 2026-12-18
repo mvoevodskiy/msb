@@ -171,6 +171,9 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/unbind', auth, async (req, res) => {
     res.json(await portalDesk.unbindCard({ installationId: req.params.id, actor: req.user.name }));
   });
+  app.post('/api/portal/installations/update-all', auth, async (req, res) => {
+    res.json(await portalDesk.updateAllBots({ actor: req.user.name }));
+  });
   app.post('/api/portal/installations/:id/actions', auth, async (req, res, next) => {
     if (ADMIN_ACTIONS.has(String(req.body?.type || '')) && !isAdmin(req)) return next(apiError(403, 'FORBIDDEN', 'Удалить, стереть или пересоздать сервер может только администратор.'));
     res.json(await portalDesk.act({ ...req.body, installationId: req.params.id, actor: req.user.name }));

@@ -114,6 +114,10 @@ const TEXT = {
   no_key: 'У Портала нет публичного ключа SSH. Проверьте сервис установщика.',
   bad_reinstall: 'Переустановка бота: с данными или без данных.',
   bad_action: 'Это действие из CRM не ставится.',
+  operation_running: 'По этой установке уже идёт операция установщика. Дождитесь её окончания.',
+  no_release: 'В Портале нет опубликованного выпуска core.',
+  no_host: 'У установки не задан адрес сервера.',
+  archived_readonly: 'Установка в архиве: сначала верните её из архива.',
   bad_restore: 'Нужен набор копии: проекты, workspace или параметры бота.',
   no_admin: 'В установщике не задан администратор.',
   tbank_off: 'Песочница Т-Банка не настроена.',
@@ -274,6 +278,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         actor, card_payment AS cardPayment, created_at AS createdAt FROM portal_journal ORDER BY id DESC LIMIT 50`).all();
       const paymentRequests = db.prepare('SELECT id, name, body, actor, created_at AS createdAt FROM portal_payment_requests ORDER BY id DESC LIMIT 50').all();
       let installerError = '';
+      let latestCoreVersion = null;
       let notices = [];
       let subscriptions = null;
       if (portal) {
@@ -288,6 +293,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       if (portal) {
         try {
           const remote = await portal.installations();
+          latestCoreVersion = remote.latestCoreVersion || (remote.installations || []).find((i) => i.latestCoreVersion)?.latestCoreVersion || null;
           for (const item of remote.installations || []) {
             const row = installations.find((entry) => entry.id === item.id);
             if (row) {
@@ -351,6 +357,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
         journal: journalRows,
         paymentRequests,
         installerError,
+        latestCoreVersion,
       };
     },
 
@@ -418,6 +425,23 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       if (!title || !textBody) throw apiError(400, 'BAD_REQUEST', 'Нужны имя и текст запроса.');
       db.prepare('INSERT INTO portal_payment_requests(name, body, actor, created_at) VALUES(?, ?, ?, ?)').run(title, textBody, actor, now());
       return { created: true };
+    },
+
+    async updateAllBots(body = {}) {
+      requirePortal();
+      let remote;
+      try { remote = await portal.installer({ action: 'bot_update_all' }); } catch (err) { fail(err); }
+      const queued = Array.isArray(remote.queued) ? remote.queued : [];
+      for (const item of queued) {
+        if (db.prepare('SELECT id FROM portal_installations WHERE id=?').get(item.id)) journal(item.id, 'bot_update', item.intentId || '', body.actor);
+      }
+      return {
+        latestCoreVersion: remote.latestCoreVersion || null,
+        queued,
+        upToDate: remote.upToDate || [],
+        skipped: remote.skipped || [],
+        counts: remote.counts || { queued: queued.length, upToDate: (remote.upToDate || []).length, skipped: (remote.skipped || []).length },
+      };
     },
 
     async openServer(body) {
@@ -545,7 +569,7 @@ export function createPortalDesk({ db, config, fetchImpl, inviteDays }) {
       const row = db.prepare('SELECT id FROM portal_installations WHERE id=?').get(id);
       if (!row) throw apiError(404, 'UNKNOWN_INSTALLATION', 'Установка не найдена.');
       if (type !== 'status') notArchived(id);
-      const allowed = new Set(['status', 'system_reinstall', 'bot_install', 'bot_reinstall', 'change_token', 'change_admin', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'backup_restore', 'server_stop', 'server_start']);
+      const allowed = new Set(['status', 'bot_update', 'system_reinstall', 'bot_install', 'bot_reinstall', 'change_token', 'change_admin', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'backup_restore', 'server_stop', 'server_start']);
       if (!allowed.has(type)) throw apiError(400, 'BAD_JOB', TEXT.bad_action);
       const wipe = type === 'bot_reinstall' && body.reinstall === 'wipe';
       if ((CONFIRM.has(type) || wipe) && body.confirm !== true) throw apiError(400, 'CONFIRM_REQUIRED', TEXT.confirm_required);
