@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { msbRoot, botId as currentBotId } from '../paths.mjs';
+import { inheritDefaultConnection } from '../providers/inherit-default.mjs';
 import { seedFreshInstall } from '../providers/store.mjs';
 import { readTariffLimits } from '../providers/update/limits.mjs';
 
@@ -98,7 +99,11 @@ export async function addBot(token, opts = {}, env = process.env) {
     if (res.code !== 0) {
       return { ok: false, error: (res.stderr || res.stdout || `exit ${res.code}`).slice(0, 400), botId: id };
     }
-    await seedFreshInstall({ ...env, MSB_BOT_ID: id }).catch(() => {});
+    const childEnv = { ...env, MSB_BOT_ID: id };
+    const inh = await inheritDefaultConnection(childEnv).catch(() => ({ inherited: false, reason: 'error' }));
+    if (!inh.inherited && inh.reason !== 'already-initialized') {
+      await seedFreshInstall(childEnv).catch(() => {});
+    }
     return { ok: true, botId: id, detail: res.stdout.trim() };
   } catch (err) {
     try {

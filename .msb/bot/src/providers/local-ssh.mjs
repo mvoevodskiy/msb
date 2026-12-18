@@ -13,6 +13,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { botEnvPath, globalEnvPath, writeEnvKey } from './env.mjs';
 import { msbRoot } from './paths.mjs';
+import { inheritDefaultConnection } from './inherit-default.mjs';
+import { seedFreshInstall } from './store.mjs';
 import profile from '../../shared/profile.cjs';
 import { INPUT_TTL_MS } from '../../shared/input-notices.mjs';
 
@@ -258,6 +260,11 @@ async function localAddBot({ botId, botToken, ownerUserId, env = process.env, ho
       ['-n', '/usr/local/bin/bot-ctl.sh', 'add', botId, tokenFile],
       { timeout: 90000, encoding: 'utf8' },
     );
+    const childEnv = { ...env, MSB_BOT_ID: botId };
+    const inh = await inheritDefaultConnection(childEnv, home).catch(() => ({ inherited: false, reason: 'error' }));
+    if (!inh.inherited && inh.reason !== 'already-initialized') {
+      await seedFreshInstall(childEnv, home).catch(() => {});
+    }
     return { ok: true, botId, detail: String(stdout || stderr || '').trim() };
   } catch (err) {
     try {

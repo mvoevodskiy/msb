@@ -5,6 +5,7 @@
  */
 import { Bot } from 'grammy';
 import { enrichPath } from '../ensure-cli.mjs';
+import { inheritDefaultConnection } from '../inherit-default.mjs';
 import { syncExtAuthGate } from '../setup-bypass.mjs';
 import { hydrateLocalSshHost, installLocalSshFetchPatch } from '../local-ssh.mjs';
 import { loadLocalExt, MSB_LOCAL_API } from '../local-ext.mjs';
@@ -25,6 +26,12 @@ export async function prepare() {
     installLocalSshFetchPatch();
   } catch (err) {
     console.error(`${EXT_MARKER} local-ssh boot:`, err?.message || err);
+  }
+
+  try {
+    await inheritDefaultConnection();
+  } catch (err) {
+    console.error(`${EXT_MARKER} inherit-default boot:`, err?.message || err);
   }
 
   try {
