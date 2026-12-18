@@ -291,6 +291,28 @@ export function createAgentAuthStore(dataDir) {
       });
     },
 
+    /** Назначить конкретный слот установке. Повтор того же слота возвращает { slot, reused: true }. */
+    claimSlot(slotId, installationId, info = {}) {
+      const idText = String(installationId || '');
+      if (!idText) throw coded('no_installation');
+      return locked(async () => {
+        const meta = await readMeta(slotId);
+        if (meta.status === 'assigned' && meta.installation_id === idText) {
+          return { slot: publish(meta), reused: true };
+        }
+        if (meta.status !== 'available') throw coded('slot_unavailable', 409);
+        const rows = await allMetas();
+        const other = rows.find((row) => row.agent === meta.agent && row.status === 'assigned' && row.installation_id === idText);
+        if (other) throw coded('agent_already_assigned', 409);
+        Object.assign(meta, {
+          status: 'assigned', installation_id: idText, host: info.host || null,
+          provider_server_id: info.provider_server_id || null, assigned_at: nowIso(),
+          delivered_at: null, error: null, uses: Number(meta.uses || 0) + 1,
+        });
+        await writeMeta(meta);
+        return { slot: publish(meta), reused: false };
+      });
+    },
     async assignedTo(installationId) {
       const idText = String(installationId || '');
       return (await allMetas()).filter((row) => row.status === 'assigned' && row.installation_id === idText).map(publish);

@@ -9,6 +9,7 @@ import { isTelegramBotToken } from '../store/clients.mjs';
 import { archiveBlockers, isOurServer } from './archive.mjs';
 import { createNetangelsPower, manualPower } from '../jobs/expiry.mjs';
 import { refReserveKey } from '../pools/ref.mjs';
+import { AGENT_AUTH, agentOf } from '../pools/agent-auth.mjs';
 
 const CONFIRM = new Set(['system_reinstall', 'bot_remove', 'server_delete', 'drop_admin_key', 'data_wipe', 'server_recreate', 'server_stop', 'server_start']);
 
@@ -35,7 +36,19 @@ function operationOf(intent) {
   };
 }
 
-function cardOf(rec, ops = null) {
+function authViewOf(slot) {
+  return {
+    id: slot.id,
+    agent: slot.agent,
+    label: slot.label || null,
+    status: slot.status,
+    assignedAt: slot.assigned_at || null,
+    deliveredAt: slot.delivered_at || null,
+    error: slot.error || null,
+  };
+}
+
+function cardOf(rec, ops = null, auths = null) {
   return {
     id: rec.id,
     host: rec.host || null,
@@ -63,6 +76,7 @@ function cardOf(rec, ops = null) {
     serverCheck: rec.server_check || null,
     activeOperation: ops ? (ops.active || null) : null,
     recentOperations: ops ? (ops.recent || []) : [],
+    agentAuths: Array.isArray(auths) ? auths.map(authViewOf) : [],
     archivedAt: rec.archived_at || null,
     archivedBy: rec.archived_by || null,
     archiveReason: rec.archive_reason || '',
@@ -128,8 +142,14 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
     return { active, recent: mapped };
   }
 
+  async function authsOf(installationId) {
+    if (!agentAuth?.assignedTo) return [];
+    try { return await agentAuth.assignedTo(installationId); } catch { return []; }
+  }
+
   async function cardWithOps(rec) {
-    return cardOf(rec, await opsOf(rec.id));
+    const [ops, auths] = await Promise.all([opsOf(rec.id), authsOf(rec.id)]);
+    return cardOf(rec, ops, auths);
   }
 
   async function queue(rec, type, extra = {}) {
@@ -255,6 +275,83 @@ export function createInstallerActions({ clients, intents, worker, secretBox, co
             status: result.status || '',
             ssh: result.ssh || null,
           },
+        };
+      }
+      if (action === 'agent_auth_apply') {
+        const rec = await need(input.installationId);
+        if (rec.archived_at) throw fail('archived_readonly');
+        needHost(rec);
+        if (!agentAuth) throw fail('agent_auth_unavailable');
+        if (!worker?.deliverAgentAuth) throw fail('ssh_unavailable');
+        const requestedSlotId = String(input.slotId || '').trim();
+        let requestedAgent = '';
+        if (input.agent !== undefined && input.agent !== null && String(input.agent).trim() !== '') {
+          try { requestedAgent = agentOf(input.agent); } catch { throw fail('bad_agent'); }
+        }
+        if (!requestedSlotId && !requestedAgent) throw fail('bad_agent');
+        let slot = null;
+        let reused = false;
+        const info = { host: rec.host, provider_server_id: rec.provider_server_id || null };
+        if (requestedSlotId) {
+          const claimed = await agentAuth.claimSlot(requestedSlotId, rec.id, info);
+          slot = claimed.slot;
+          reused = claimed.reused === true;
+          if (requestedAgent && slot.agent !== requestedAgent) {
+            if (!reused) await agentAuth.giveBack(slot.id, null).catch(() => {});
+            throw fail('bad_agent');
+          }
+        } else {
+          const existing = (await agentAuth.assignedTo(rec.id)).find((row) => row.agent === requestedAgent) || null;
+          slot = await agentAuth.claim(requestedAgent, rec.id, info);
+          if (!slot) throw fail('no_auth_slot');
+          reused = Boolean(existing && existing.id === slot.id);
+        }
+        const stamp = () => new Date().toISOString();
+        const log = [
+          { at: stamp(), line: (reused ? 'Повторная доставка слота ' : 'Выделен слот пула ') + slot.id + ' (' + slot.agent + (slot.label ? ' · ' + slot.label : '') + ')' },
+          { at: stamp(), line: 'Доставка файлов авторизации на ' + rec.host + ' (пользователь ' + (rec.seat_user || 'client') + ')' },
+        ];
+        const delivered = await worker.deliverAgentAuth(rec.id, [slot]);
+        if (!delivered?.ok) {
+          const errCode = delivered?.error || 'agent_auth_delivery_failed';
+          if (!reused) {
+            await agentAuth.giveBack(slot.id, null).catch(() => {});
+            log.push({ at: stamp(), line: 'Доставка не удалась (' + errCode + '), слот ' + slot.id + ' возвращён в пул' });
+          } else {
+            log.push({ at: stamp(), line: 'Повторная доставка не удалась (' + errCode + ')' });
+          }
+          await intents.create({
+            type: 'agent_auth_apply',
+            tg_user_id: actorId(),
+            host: rec.host,
+            port: rec.port || 22,
+            ssh_user: hubLogin(rec),
+            installation_id: rec.id,
+            status: 'failed',
+            error: errCode,
+            log,
+          }).catch(() => {});
+          throw fail(errCode);
+        }
+        log.push({ at: stamp(), line: 'Авторизация ' + slot.agent + ' доставлена на сервер' });
+        const intent = await intents.create({
+          type: 'agent_auth_apply',
+          tg_user_id: actorId(),
+          host: rec.host,
+          port: rec.port || 22,
+          ssh_user: hubLogin(rec),
+          installation_id: rec.id,
+          status: 'done',
+          log,
+        }).catch(() => null);
+        const freshSlot = agentAuth.get ? await agentAuth.get(slot.id).catch(() => slot) : slot;
+        return {
+          intentId: intent?.id || '',
+          installation: await cardWithOps(await need(rec.id)),
+          slot: freshSlot,
+          reused,
+          delivered: delivered.delivered || [slot.id],
+          agents: Object.keys(AGENT_AUTH),
         };
       }
       if (action === 'server_stop' || action === 'server_start') {

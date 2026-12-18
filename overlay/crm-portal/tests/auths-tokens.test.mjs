@@ -56,3 +56,60 @@ test('tokens: issue passes tg, kind and scopes; the plaintext is not journaled; 
   assert.deepEqual(journal(w.db), ['token_issue:tok_2', 'token_revoke:tok_2']);
   assert.equal(JSON.stringify(w.db.prepare('SELECT * FROM portal_journal').all()).includes('PLAINTEXT'), false);
 });
+
+test('installationAgentAuths returns summary and slots without secrets; applyAgentAuth proxies, journals, and blocks archived', async () => {
+  const w = desk({
+    'GET /v1/pools/auths': [200, {
+      records: [
+        { id: 'auth_cur1', agent: 'cursor', label: 'Cursor A', status: 'available', fingerprint: 'aaaa1111bbbb', uses: 0, secret: 'DO_NOT_LEAK' },
+        { id: 'auth_cod1', agent: 'codex', label: 'Codex B', status: 'assigned', installation_id: 'srv_1', delivered_at: '2026-12-18T01:00:00Z', fingerprint: 'cccc2222dddd', uses: 2 },
+      ],
+      summary: {
+        cursor: { total: 1, available: 1, assigned: 0, dirty: 0 },
+        codex: { total: 1, available: 0, assigned: 1, dirty: 0 },
+      },
+    }],
+    'POST /v1/install/actions': (body) => {
+      if (body.agent === 'grok') return [409, { error: 'no_auth_slot' }];
+      return [200, {
+        slot: { id: 'auth_cur1', agent: body.agent || 'cursor', label: 'Cursor A', status: 'assigned', delivered_at: '2026-12-18T02:00:00Z' },
+        reused: false,
+        installation: { id: body.installationId, host: '10.0.0.10', agentAuths: [{ id: 'auth_cur1', agent: 'cursor' }] },
+      }];
+    },
+  });
+  w.db.prepare("INSERT INTO portal_customers(name, created_at) VALUES('Клиент', '2026-12-18T00:00:00Z')").run();
+  w.db.prepare("INSERT INTO portal_installations(id, customer_id, tariff_id, period_end, status, created_at) VALUES('srv_1', 1, 'full', '', 'ready', '2026-12-18T00:00:00Z')").run();
+
+  const view = await w.desk.installationAgentAuths({ installationId: 'srv_1' });
+  assert.deepEqual(view.agents, ['cursor', 'grok', 'codex', 'claude']);
+  assert.equal(view.summary.cursor.available, 1);
+  assert.equal(view.summary.grok.available, 0);
+  assert.equal(view.assigned.length, 1);
+  assert.equal(view.assigned[0].id, 'auth_cod1');
+  assert.equal(view.available.length, 1);
+  assert.equal(view.available[0].id, 'auth_cur1');
+  assert.equal(JSON.stringify(view).includes('DO_NOT_LEAK'), false);
+
+  const applied = await w.desk.applyAgentAuth({ installationId: 'srv_1', agent: 'cursor', actor: 'mihail' });
+  assert.equal(applied.slot.id, 'auth_cur1');
+  assert.equal(applied.reused, false);
+  assert.equal(applied.installer.agentAuths[0].id, 'auth_cur1');
+  assert.deepEqual(journal(w.db), ['agent_auth_apply:auth_cur1']);
+
+  await assert.rejects(
+    () => w.desk.applyAgentAuth({ installationId: 'srv_1', agent: 'grok', actor: 'mihail' }),
+    (e) => e.status === 409 && /нет свободных слотов/.test(e.message)
+  );
+  await assert.rejects(
+    () => w.desk.applyAgentAuth({ installationId: 'srv_1', agent: 'vim', actor: 'mihail' }),
+    (e) => e.status === 400 && e.code === 'BAD_AGENT'
+  );
+
+  w.db.prepare("UPDATE portal_installations SET archived_at='2026-12-18T03:00:00Z' WHERE id='srv_1'").run();
+  await assert.rejects(
+    () => w.desk.applyAgentAuth({ installationId: 'srv_1', agent: 'cursor', actor: 'mihail' }),
+    (e) => e.status === 409 && e.code === 'ARCHIVED_READONLY'
+  );
+});
+

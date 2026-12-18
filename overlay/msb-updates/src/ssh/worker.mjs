@@ -809,13 +809,27 @@ export function createSshWorker({
   }
 
   function sudoRun(rec) {
-    return (script) => runner.run(rec.host, {
-      port: rec.port || 22,
-      user: hubLogin(rec),
-      command: 'sudo -n bash -s',
-      stdin: script,
-      timeoutMs: 90000,
-    });
+    return async (script) => {
+      const primary = hubLogin(rec);
+      const first = await runner.run(rec.host, {
+        port: rec.port || 22,
+        user: primary,
+        command: 'sudo -n bash -s',
+        stdin: script,
+        timeoutMs: 90000,
+      });
+      if (!first?.ok && rec.admin_key_installed === true && rec.ssh_user && rec.ssh_user !== primary) {
+        const fallback = await runner.run(rec.host, {
+          port: rec.port || 22,
+          user: rec.ssh_user,
+          command: 'sudo -n bash -s',
+          stdin: script,
+          timeoutMs: 90000,
+        });
+        if (fallback?.ok) return fallback;
+      }
+      return first;
+    };
   }
 
   // Авторизации агентов из хранилища владельца: в HOME пользователя установки (общий для её ботов).

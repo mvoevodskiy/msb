@@ -378,6 +378,98 @@ export function createCustomerDesk({ db, portal, journal, err, now, list, resolv
       };
     },
 
+    async installationAgentAuths({ installationId }) {
+      const card = needCard(installationId);
+      if (!portal) throw err(503, 'PORTAL_OFF', 'Сервис заданий не подключён.');
+      let data;
+      try { data = await portal.auths(); } catch (e) {
+        if (e.code === 'pool_off') throw err(503, 'POOL_OFF', 'Пул авторизаций агентов не подключён в Портале.');
+        throw err(502, 'PORTAL_UNREACHABLE', 'Не удалось получить сводку пула авторизаций из Портала.');
+      }
+      const agents = ['cursor', 'grok', 'codex', 'claude'];
+      const records = Array.isArray(data?.records) ? data.records : [];
+      const rawSummary = data?.summary && typeof data.summary === "object" ? data.summary : {};
+      const summary = {};
+      for (const name of agents) {
+        const s = rawSummary[name];
+        const mine = records.filter((r) => r.agent === name);
+        summary[name] = s ? {
+          total: Number(s.total || 0),
+          available: Number(s.available || 0),
+          assigned: Number(s.assigned || 0),
+          dirty: Number(s.dirty || 0),
+        } : {
+          total: mine.length,
+          available: mine.filter((r) => r.status === 'available').length,
+          assigned: mine.filter((r) => r.status === 'assigned').length,
+          dirty: mine.filter((r) => r.status === 'dirty').length,
+        };
+      }
+      const safeSlot = (row) => ({
+        id: row.id,
+        agent: row.agent,
+        label: row.label || null,
+        status: row.status,
+        assignedAt: row.assigned_at || null,
+        deliveredAt: row.delivered_at || null,
+        addedAt: row.added_at || null,
+        uses: Number(row.uses || 0),
+        fingerprint: row.fingerprint || null,
+        error: row.error || null,
+      });
+      const assigned = records.filter((row) => row.status === 'assigned' && row.installation_id === card.id).map(safeSlot);
+      const available = records.filter((row) => row.status === 'available').map(safeSlot);
+      return { installationId: card.id, agents, summary, assigned, available };
+    },
+
+    async applyAgentAuth({ installationId, agent, slotId, actor }) {
+      const card = needCard(installationId);
+      if (card.archivedAt) throw err(409, 'ARCHIVED_READONLY', 'Установка в архиве: сначала верните её из архива.');
+      if (!portal) throw err(503, 'PORTAL_OFF', 'Сервис заданий не подключён.');
+      const allowedAgents = new Set(['cursor', 'grok', 'codex', 'claude']);
+      const cleanAgent = String(agent || '').trim().toLowerCase();
+      const cleanSlotId = String(slotId || '').trim();
+      if (cleanAgent && !allowedAgents.has(cleanAgent)) throw err(400, 'BAD_AGENT', 'Неизвестный агент. Доступны: Cursor, Grok, Codex, Claude.');
+      if (cleanSlotId && !/^auth_[A-Za-z0-9_-]{4,64}$/.test(cleanSlotId)) throw err(400, 'UNKNOWN_AUTH', 'Некорректный идентификатор слота пула.');
+      if (!cleanAgent && !cleanSlotId) throw err(400, 'BAD_AGENT', 'Выберите агента или слот из пула.');
+      let result;
+      try {
+        result = await portal.installer({
+          action: 'agent_auth_apply',
+          installationId: card.id,
+          ...(cleanAgent ? { agent: cleanAgent } : {}),
+          ...(cleanSlotId ? { slotId: cleanSlotId } : {}),
+        });
+      } catch (e) {
+        const known = {
+          bad_agent: [400, 'BAD_AGENT', 'Неизвестный агент. Доступны: Cursor, Grok, Codex, Claude.'],
+          bad_seat: [400, 'BAD_SEAT', 'Некорректный пользователь сервера установки.'],
+          not_found: [404, 'UNKNOWN_INSTALLATION', 'Установка или слот пула не найдены в Портале.'],
+          no_host: [409, 'NO_HOST', 'У установки не задан адрес сервера.'],
+          no_auth_slot: [409, 'NO_AUTH_SLOT', 'В пуле нет свободных слотов для этого агента.'],
+          slot_unavailable: [409, 'SLOT_UNAVAILABLE', 'Выбранный слот пула уже занят или недоступен.'],
+          agent_already_assigned: [409, 'AGENT_ALREADY_ASSIGNED', 'К этой установке уже привязан другой слот этого агента.'],
+          archived_readonly: [409, 'ARCHIVED_READONLY', 'Установка в архиве: сначала верните её из архива.'],
+          agent_auth_unavailable: [503, 'POOL_OFF', 'Пул авторизаций агентов не подключён в Портале.'],
+          ssh_unavailable: [503, 'SSH_UNAVAILABLE', 'SSH-доставка сейчас недоступна в Портале.'],
+          agent_auth_delivery_failed: [502, 'AGENT_AUTH_DELIVERY_FAILED', 'Не удалось доставить авторизацию на сервер по SSH. Проверьте доступность сервера и ключ Портала.'],
+        }[e.code] || [502, 'AGENT_AUTH_APPLY_FAILED', 'Не удалось применить авторизацию из пула. Повторите позже.'];
+        throw err(...known);
+      }
+      const slot = result.slot || null;
+      journal(card.id, 'agent_auth_apply', slot?.id || '', actor || 'crm', {
+        agent: slot?.agent || cleanAgent || null,
+        slotId: slot?.id || cleanSlotId || null,
+        label: slot?.label || null,
+        reused: result.reused === true,
+      });
+      return {
+        installationId: card.id,
+        slot,
+        reused: result.reused === true,
+        installer: result.installation || null,
+      };
+    },
     addNote({ customerId, installationId, body, actor }) {
       const text = String(body || '').trim().slice(0, 2000);
       if (!text) throw err(400, 'BAD_NOTE', 'Пустая заметка.');

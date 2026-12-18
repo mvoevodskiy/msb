@@ -66,6 +66,17 @@ export async function register(app, ctx) {
   app.post('/api/portal/installations/:id/close', auth, (req, res) => {
     res.json(portalDesk.closeInstallation({ installationId: req.params.id, reason: req.body?.reason, actor: req.user.name }));
   });
+  app.get('/api/portal/installations/:id/agent-auth', auth, async (req, res) => {
+    res.json(await portalDesk.installationAgentAuths({ installationId: req.params.id }));
+  });
+  app.post('/api/portal/installations/:id/agent-auth', auth, async (req, res) => {
+    res.json(await portalDesk.applyAgentAuth({
+      installationId: req.params.id,
+      agent: req.body?.agent,
+      slotId: req.body?.slotId,
+      actor: req.user.name,
+    }));
+  });
   app.post('/api/portal/installations/:id/server-check', auth, async (req, res) => {
     res.json(await portalDesk.checkServer({ installationId: req.params.id, actor: req.user.name }));
   });

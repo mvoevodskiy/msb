@@ -33,6 +33,13 @@ const STATUS = {
   not_our_server: 409,
   archived_readonly: 409,
   server_gone: 409,
+  bad_agent: 400,
+  bad_seat: 400,
+  no_auth_slot: 409,
+  slot_unavailable: 409,
+  agent_already_assigned: 409,
+  agent_auth_unavailable: 503,
+  agent_auth_delivery_failed: 502,
 };
 
 export async function handleInstaller(req, res, url, ctx) {
