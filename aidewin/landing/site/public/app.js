@@ -153,9 +153,10 @@
       ]),
       {view: 'topics', botId: item.id},
     ];
-  });
+  }).slice(0, -1); // Leave the last result on screen instead of closing its topic.
   let tourIndex = 0;
   let tourTime = 0;
+  let tourFinished = false;
   let showHint = false;
   let pointerKey = '';
   const tourStep = () => tour[tourIndex];
@@ -263,6 +264,7 @@
   }
   function takeOver() {
     tourIndex = null;
+    tourFinished = false;
     pause('interaction');
     stopVoice();
   }
@@ -270,6 +272,7 @@
     sound.stop('hero');
     tourIndex = index;
     tourTime = 0;
+    tourFinished = false;
     const step = tourStep();
     view = step.view;
     selectedBotId = step.botId;
@@ -299,6 +302,10 @@
       if (previous < time && cursor >= time) sound.cue('hero', name);
     }
   }
+  function finishDemo() {
+    pause('complete');
+    announce(`${L.resultReady}. ${scenario().file}.`);
+  }
   function tick(timestamp) {
     if (!playing) return;
     const delta = lastFrame === null ? 0 : Math.min(100, timestamp - lastFrame);
@@ -307,7 +314,13 @@
       tourTime += delta;
       const delay = view === 'chat' ? T.tourResultMs : T.tourNavigationMs;
       if (tourTime >= delay) {
-        showTourStep((tourIndex + 1) % tour.length);
+        if (tourIndex + 1 === tour.length) {
+          tourIndex = null;
+          tourFinished = true;
+          finishDemo();
+          return;
+        }
+        showTourStep(tourIndex + 1);
         playRecording();
       }
     } else {
@@ -316,11 +329,8 @@
       soundHeroStep(previous);
     }
     render();
-    if (!tourStep() && cursor >= endAt()) {
-      pause('complete');
-      savedCursors.set(scenarioId, endAt());
-      announce(`${L.resultReady}. ${scenario().file}.`);
-    } else frameId = requestAnimationFrame(tick);
+    if (!tourStep() && cursor >= endAt()) finishDemo();
+    else frameId = requestAnimationFrame(tick);
   }
   function resumePlayback() {
     claimPlayback('hero');
@@ -334,7 +344,8 @@
     frameId = requestAnimationFrame(tick);
   }
   function startOrResumeTour() {
-    if (!tourStep()) {
+    if (tourFinished) showTourStep(0);
+    else if (!tourStep()) {
       const topicId = view === 'chat' || scenario().botId === selectedBotId
         ? scenarioId
         : config.scenarios.find(s => s.botId === selectedBotId)?.id;
@@ -1206,7 +1217,13 @@
     clearInterval(revisionAnimationTimer);
     revisionAnimationTimer = null;
     revisionDeadline = performance.now() + revisionRemaining;
-    revisionTimer = setTimeout(() => playRevisionStep((revisionTourIndex + 1) % revisionTour.length), revisionRemaining);
+    revisionTimer = setTimeout(() => {
+      if (revisionTourIndex + 1 < revisionTour.length) playRevisionStep(revisionTourIndex + 1);
+      else {
+        revisionTourIndex = null;
+        pauseRevision();
+      }
+    }, revisionRemaining);
     if (revisionCue() === 'compose') {
       revisionAnimationTimer = setInterval(updateRevisionTyping, 50);
     } else if (revisionCue() === 'status') {
