@@ -193,7 +193,7 @@
   let lastFrame = null;
   let autoplayId = null;
   let inViewport = true;
-  let autoResume = false;
+  let initialAutoplayPending = false;
   let lastRenderKey = '';
   let lastControlKey = '';
   let lastAnnouncement = '';
@@ -236,6 +236,10 @@
   }
   function cancelAutoplay() {
     if (autoplayId !== null) { clearTimeout(autoplayId); autoplayId = null; }
+    initialAutoplayPending = false;
+  }
+  function startInitialAutoplay() {
+    if (initialAutoplayPending && inViewport && !document.hidden) resumePlayback();
   }
   function setVoiceState(message, state) {
     if (!message) return;
@@ -252,13 +256,11 @@
       sound.stop('hero');
       publishDelivery(main, null, $('phone'), $('result-window'), 'courier');
     }
-    const wasPlaying = playing;
     playing = false;
     lastFrame = null;
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
-    if (reason !== 'environment') { cancelAutoplay(); autoResume = false; }
-    else if (wasPlaying) autoResume = true;
+    if (reason !== 'environment') cancelAutoplay();
     savedCursors.set(scenarioId, cursor);
     main.dataset.paused = 'true';
     showHint = reason === 'manual';
@@ -338,7 +340,6 @@
   function resumePlayback() {
     claimPlayback('hero');
     cancelAutoplay();
-    autoResume = false;
     playing = true;
     showHint = false;
     lastFrame = null;
@@ -1316,12 +1317,12 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { pause('environment'); voicePlayer.pause(); }
-    else if (autoResume && inViewport) resumePlayback();
+    else startInitialAutoplay();
   });
   observeScene(main, visible => {
     inViewport = visible;
     if (!visible && playing) pause('environment');
-    else if (visible && autoResume && !document.hidden) resumePlayback();
+    else if (visible) startInitialAutoplay();
   });
   reducedMotion.addEventListener('change',()=>{
     if(reducedMotion.matches){pause();stopVoice();cursor=endAt();lastRenderKey='';render();}
@@ -1378,8 +1379,9 @@
   if (config.autoplay && !reducedMotion.matches) {
     autoplayId = setTimeout(() => {
       autoplayId = null;
-      if (inViewport && !document.hidden) resumePlayback();
-      else autoResume = true;
+      // The first configured start may wait for visibility; paused runs never do.
+      initialAutoplayPending = true;
+      startInitialAutoplay();
     }, T.startDelayMs);
   }
 })();

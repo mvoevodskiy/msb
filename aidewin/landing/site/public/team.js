@@ -56,8 +56,6 @@
   let lastPaint = 0;
   let contentKey = '';
   let headerKey = '';
-  let resumeWhenVisible = false;
-  let inViewport = true;
   let showHint = false;
   let pointerTarget = null;
 
@@ -220,13 +218,11 @@
     pointerTarget = target;
   }
 
-  function pause(automatic = false) {
+  function pause() {
     P.stopSound();
     showDelivery(null);
     cancelAnimationFrame(frame);
     frame = 0;
-    if (automatic && playing) resumeWhenVisible = true;
-    else if (!automatic) resumeWhenVisible = false;
     playing = false;
     controls();
     positionPointer();
@@ -296,16 +292,9 @@
   }
 
   function resume() {
-    if (stepIndex < 0) return;
+    if (stepIndex < 0 || document.hidden) return;
     P.claimPlayback();
     showHint = false;
-    if (!inViewport || document.hidden) {
-      resumeWhenVisible = true;
-      playing = false;
-      controls();
-      return;
-    }
-    resumeWhenVisible = false;
     playing = true;
     lastTick = performance.now();
     controls();
@@ -380,12 +369,8 @@
     if (playing) { showHint = true; pause(); }
     else if (stepIndex >= 0) resume();
     else start();
-    if (resumeWhenVisible) $('team-phone').scrollIntoView({behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center'});
   });
-  $('team-replay').addEventListener('click', () => {
-    start(true);
-    if (resumeWhenVisible) $('team-phone').scrollIntoView({behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center'});
-  });
+  $('team-replay').addEventListener('click', () => start(true));
   chatsButton.addEventListener('click', () => {
     selectRole(roleId, 'bots');
     chat.focus({preventScroll: true});
@@ -450,13 +435,10 @@
   chat.addEventListener('wheel', () => { if (playing) pause(); }, {passive: true});
   chat.addEventListener('touchstart', () => { if (playing) pause(); }, {passive: true});
   P.observeScene(section, visible => {
-    inViewport = visible;
-    if (!visible && playing) pause(true);
-    else if (visible && resumeWhenVisible && !document.hidden) resume();
+    if (!visible && playing) pause();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pause(true);
-    else if (resumeWhenVisible && inViewport) resume();
+    if (document.hidden) pause();
   });
   reducedMotion.addEventListener('change', () => {
     if (!reducedMotion.matches) return;

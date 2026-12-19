@@ -143,11 +143,10 @@ function visiblePixels(page, section) {
 }
 
 for (const scene of scenes) {
-  test(`${scene.name}: only a full section exit pauses its timeline`, {
+  test(`${scene.name}: a full section exit pauses until the play button is pressed`, {
     skip: !browserTests, timeout: 30_000,
   }, async t => {
     const page = await fixture(t);
-    const auto = ['hero', 'team'].includes(scene.name);
     const runState = () => state(page, scene);
     for (const direction of scene.name === 'hero' ? ['down'] : ['down', 'up']) {
       await scrollTo(page, scene.play);
@@ -165,11 +164,10 @@ for (const scene of scenes) {
       await page.clock.runFor(2900);
       assert.deepEqual(await runState(), paused, 'nothing advances off-screen');
       await scrollTo(page, scene.play);
-      if (auto) await until(runState, value => value.playing, 'resume on return');
-      else {
-        assert.deepEqual(await runState(), paused, 'manual continue stays available');
-        await click(page, scene.play);
-      }
+      await delay(120);
+      await page.clock.runFor(1200);
+      assert.deepEqual(await runState(), paused, 'return alone must leave the scene paused');
+      await click(page, scene.play);
       assert.deepEqual(await runState(), { ...paused, playing: true }, 'continues the same step');
     }
     await click(page, scene.play);
@@ -258,13 +256,28 @@ for (const scene of [scenes[0], scenes[3]]) {
     await page.clock.runFor(1600);
     assert.equal((await recordings()).length, 1, 'no background playback');
     await scrollTo(page, scene.play);
-    if (scene.name === 'onboarding') {
-      assert.equal((await runningState()).playing, false);
-      await click(page, scene.play);
-    }
+    await delay(120);
+    await page.clock.runFor(1000);
+    assert.equal((await runningState()).playing, false);
+    assert.equal((await recordings()).length, 1, 'no automatic sound after return');
+    await click(page, scene.play);
     const resumed = await until(recordings, list => list.length === 2, 'scripted source continued');
     assert.ok(resumed[1].offset > .8, 'resume begins near the frozen cursor, not at zero');
     await click(page, '#demo-sound');
     assert.equal((await recordings())[1].stopped, true);
   });
 }
+
+test('hero keeps its one-time initial autoplay when first seen after page load', {
+  skip: !browserTests, timeout: 20_000,
+}, async t => {
+  const page = await fixture(t);
+  const hero = scenes[0];
+  await scrollTo(page, '#team-play');
+  await delay(120);
+  assert.equal(await visiblePixels(page, hero.section), 0);
+  await page.clock.runFor(1200);
+  assert.equal((await state(page, hero)).playing, false);
+  await scrollTo(page, hero.play);
+  await until(() => state(page, hero), value => value.playing, 'original autoplay on first appearance');
+});
