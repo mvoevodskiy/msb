@@ -720,7 +720,7 @@ img.image-unavailable { visibility: hidden; }
 .revision-status { margin-inline-start: auto; }
 .revision[data-playing="true"] .revision-chat-log .message.enter { animation-duration: .38s; }
 .revision .transcription-wave { animation: none; }
-.revision[data-playing="false"] .thought-emoji { animation-play-state: paused; }
+.revision[data-playing="false"] :is(.thought-emoji, .transcription-wave) { animation-play-state: paused; }
 .voice-play[aria-busy="true"] { opacity: .55; }
 .voice-error { margin: .5em 0 0; color: #394f37; font-size: .82em; }
 .revision-chat-log {

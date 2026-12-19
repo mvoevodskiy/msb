@@ -128,6 +128,7 @@
   transform: none;
   font-size: clamp(12.5px, 1.04vw, 25px);
 }
+.onboarding[data-playing="false"] :is(.thought-emoji, .transcription-wave),
 .onboarding[data-playing="false"] .stream-caret::after { animation-play-state: paused; }
 .onboarding .onboarding-pointer { left: 0; }
 .onboarding .onboarding-header { justify-content: space-between; }

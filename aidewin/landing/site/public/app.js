@@ -58,6 +58,22 @@
   const L = config.labels;
   const T = config.timing;
   const sound = window.createAideSound(config.assets.keyboard);
+  const voicePlayer = window.createAideVoicePreview({ showState: setVoiceState, unavailable: voiceUnavailable });
+  const {stop: stopVoice} = voicePlayer;
+  // Watch the whole section, not just its phone. An edge touching the viewport
+  // with zero visible pixels is not a visible scene.
+  const sceneVisibility = new Map();
+  const sceneObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const visible = entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+      if (!visible) voicePlayer.pause(entry.target);
+      sceneVisibility.get(entry.target)?.(visible);
+    }
+  }, {threshold: Number.EPSILON}) : null;
+  function observeScene(section, onVisibility) {
+    sceneVisibility.set(section, onVisibility);
+    sceneObserver?.observe(section);
+  }
   let pauseTeam = () => {};
   let pauseOnboarding = () => {};
   function claimPlayback(owner) {
@@ -183,10 +199,6 @@
   let lastAnnouncement = '';
   let currentDownload = null;
   let documentRequest = 0;
-  let voiceAudio = null;
-  let voiceLoadTimer = null;
-  let activeVoiceMessage = null;
-  let voiceRequest = 0;
   const savedCursors = new Map();
   const scenario = () => scenarios.get(scenarioId);
   const bot = () => bots.get(selectedBotId);
@@ -225,18 +237,6 @@
   function cancelAutoplay() {
     if (autoplayId !== null) { clearTimeout(autoplayId); autoplayId = null; }
   }
-  function stopVoice() {
-    voiceRequest++;
-    clearTimeout(voiceLoadTimer);
-    voiceLoadTimer = null;
-    if (voiceAudio) {
-      voiceAudio.pause();
-      voiceAudio.remove();
-      voiceAudio = null;
-    }
-    setVoiceState(activeVoiceMessage, 'idle');
-    activeVoiceMessage = null;
-  }
   function setVoiceState(message, state) {
     if (!message) return;
     const control = message.querySelector('.voice-play');
@@ -248,7 +248,10 @@
     else control.removeAttribute('aria-busy');
   }
   function pause(reason = 'manual') {
-    if (reason !== 'complete') sound.stop('hero');
+    if (reason !== 'complete') {
+      sound.stop('hero');
+      publishDelivery(main, null, $('phone'), $('result-window'), 'courier');
+    }
     const wasPlaying = playing;
     playing = false;
     lastFrame = null;
@@ -818,58 +821,26 @@
       if (documentIsOpen(request)) $('dialog-content').innerHTML = `${title}<p role="status">${esc(ui.failed)}</p>`;
     }
   }
+  function voiceUnavailable(message) {
+    const notice = document.createElement('p');
+    notice.className = 'voice-error';
+    notice.textContent = L.voiceUnavailable;
+    message.append(notice);
+    announce(L.voiceUnavailable);
+  }
+
   function voicePreview(s = scenario(), revisionVoice = null) {
     if (!sound.enabled) {
       $('sound-status').textContent = ui.hint;
       return;
     }
     claimPlayback('voice');
-    if (activeVoiceMessage) {
-      const toggled = activeVoiceMessage === (revisionVoice ?? phoneContent.querySelector('.voice-message'));
-      stopVoice();
-      if (toggled) return;
+    if (!revisionVoice && cursor < voiceAt() + T.transcriptAfterMs) {
+      cursor = voiceAt() + T.transcriptAfterMs + 100;
+      lastRenderKey = '';
+      render();
     }
-    if(!revisionVoice && cursor<voiceAt()+T.transcriptAfterMs){cursor=voiceAt()+T.transcriptAfterMs+100;lastRenderKey='';render();}
-    const message = revisionVoice ?? phoneContent.querySelector('.voice-message');
-    message.querySelector('.voice-error')?.remove();
-    const request = ++voiceRequest;
-    const finish = () => { if (request === voiceRequest) stopVoice(); };
-    const fail = () => {
-      if (request !== voiceRequest) return;
-      finish();
-      const notice = document.createElement('p');
-      notice.className = 'voice-error';
-      notice.textContent = L.voiceUnavailable;
-      message.append(notice);
-      announce(L.voiceUnavailable);
-    };
-    const loading = () => {
-      if (request !== voiceRequest) return;
-      clearTimeout(voiceLoadTimer);
-      setVoiceState(message, 'loading');
-      voiceLoadTimer = setTimeout(fail, 8000);
-    };
-    const started = () => {
-      if (request !== voiceRequest) return;
-      clearTimeout(voiceLoadTimer);
-      setVoiceState(message, 'playing');
-    };
-    activeVoiceMessage = message;
-    loading();
-    if (!s.voiceAudio) {
-      fail();
-      return;
-    }
-    voiceAudio = document.createElement('audio');
-    voiceAudio.hidden = true;
-    voiceAudio.src = s.voiceAudio;
-    document.body.append(voiceAudio);
-    voiceAudio.addEventListener('playing', started);
-    voiceAudio.addEventListener('waiting', loading);
-    voiceAudio.addEventListener('pause', finish, {once: true});
-    voiceAudio.addEventListener('ended', finish, {once: true});
-    voiceAudio.addEventListener('error', fail, {once: true});
-    voiceAudio.play().catch(fail);
+    voicePlayer.play(revisionVoice ?? phoneContent.querySelector('.voice-message'), s.voiceAudio);
   }
   const soundToggles = [...document.querySelectorAll('[data-sound-toggle]')];
   function syncSoundControls() {
@@ -1197,6 +1168,7 @@
 
   function pauseRevision(showHint = false) {
     sound.stop('revision');
+    publishDelivery(revision, null, revisionDevice, $('revision-result'), 'jump');
     clearInterval(revisionAnimationTimer);
     revisionAnimationTimer = null;
     if (revisionTimer !== null) {
@@ -1330,12 +1302,9 @@
     if (document.hidden) pauseRevision();
   });
   window.addEventListener('pagehide', () => pauseRevision());
-  if ('IntersectionObserver' in window) {
-    const revisionVisibility = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting && revisionTimer !== null) pauseRevision();
-    }, {threshold: .08});
-    revisionVisibility.observe(revisionDevice);
-  }
+  observeScene(revision, visible => {
+    if (!visible && revisionTimer !== null) pauseRevision();
+  });
   const revisionLayoutObserver = new ResizeObserver(positionRevisionPointer);
   revisionLayoutObserver.observe(revisionDevice);
   renderRevision();
@@ -1345,18 +1314,15 @@
   layoutObserver.observe($('phone'));
   positionDemoPointer();
 
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){pause('environment');stopVoice();}
-    else if(autoResume&&inViewport){resumePlayback();}
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { pause('environment'); voicePlayer.pause(); }
+    else if (autoResume && inViewport) resumePlayback();
   });
-  if('IntersectionObserver' in window){
-    const observer=new IntersectionObserver(entries=>{
-      inViewport=entries[0].isIntersecting;
-      if(!inViewport)pause('environment');
-      else if(autoResume&&!document.hidden)resumePlayback();
-    },{threshold:.08});
-    observer.observe($('hero-visual'));
-  }
+  observeScene(main, visible => {
+    inViewport = visible;
+    if (!visible && playing) pause('environment');
+    else if (visible && autoResume && !document.hidden) resumePlayback();
+  });
   reducedMotion.addEventListener('change',()=>{
     if(reducedMotion.matches){pause();stopVoice();cursor=endAt();lastRenderKey='';render();}
   });
@@ -1384,6 +1350,7 @@
     openHtmlPage,
     playVoice: (id, element) => voicePreview(scenarios.get(id), element),
     stopVoice,
+    observeScene,
     claimPlayback: () => claimPlayback('team'),
     registerTeamPause: handler => { pauseTeam = handler; },
     onboardingPlayback: Object.freeze({

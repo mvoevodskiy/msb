@@ -449,13 +449,11 @@
   // User scrolling or opening a file must never race an automatic page change.
   chat.addEventListener('wheel', () => { if (playing) pause(); }, {passive: true});
   chat.addEventListener('touchstart', () => { if (playing) pause(); }, {passive: true});
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
-      inViewport = entry.isIntersecting;
-      if (!inViewport) pause(true);
-      else if (resumeWhenVisible && !document.hidden) resume();
-    }, {threshold: 0.1}).observe($('team-phone'));
-  }
+  P.observeScene(section, visible => {
+    inViewport = visible;
+    if (!visible && playing) pause(true);
+    else if (visible && resumeWhenVisible && !document.hidden) resume();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause(true);
     else if (resumeWhenVisible && inViewport) resume();
