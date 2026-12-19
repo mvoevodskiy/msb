@@ -71,7 +71,6 @@
 
     function mute() {
       enabled = false;
-      if (spokenChannel) stop(spokenChannel);
       for (const channel of new Set([...sources.keys(), ...voiceRequests.keys()])) stop(channel);
     }
 
