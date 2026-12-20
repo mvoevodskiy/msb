@@ -2,6 +2,7 @@
  * Local date and time for [registration](./reminder-protocol.mjs) and
  * [task cards](../telegram/screens/reminders.mjs). Next cron slot uses the
  * same [owner clock](./reminder-schedule.mjs) as the local scheduler.
+ * [DST and year boundaries](../../tests/reminder-local-date.test.mjs).
  */
 import { nextReminderCronAt } from './reminder-schedule.mjs';
 
@@ -29,32 +30,37 @@ const zoneNames = {
 };
 const dayMs = 86_400_000;
 
-function localTime(timeZone, shortDate = false) {
+function localTime(timeZone) {
   const format = new Intl.DateTimeFormat('ru-RU', {
-    timeZone, year: 'numeric', month: shortDate ? '2-digit' : 'long', day: shortDate ? '2-digit' : 'numeric',
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset',
   });
   return time => Object.fromEntries(format.formatToParts(time).map(({ type, value }) => [type, value]));
 }
 
-function sameDate(a, b) {
-  return a.year === b.year && a.month === b.month && a.day === b.day;
+// Map a civil date to a UTC calendar index, not to an instant in the owner's zone.
+function civilDay({ year, month, day }) {
+  const calendar = new Date(0);
+  return calendar.setUTCFullYear(Number(year), Number(month) - 1, Number(day)) / dayMs;
 }
 
 export function reminderDateClock(target, now, timezone, { shortDate = false } = {}) {
   let zone = timezone || 'Europe/Moscow';
   let parts;
   try {
-    parts = localTime(zone, shortDate);
+    parts = localTime(zone);
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     zone = 'Europe/Moscow';
-    parts = localTime(zone, shortDate);
+    parts = localTime(zone);
   }
   const time = parts(target);
+  const daysAhead = civilDay(time) - civilDay(parts(now));
+  const date = shortDate ? time.day + '.' + time.month :
+    new Intl.DateTimeFormat('ru-RU', { timeZone: zone, day: 'numeric', month: 'long' }).format(target);
   return {
-    today: sameDate(time, parts(now)), tomorrow: sameDate(time, parts(now + dayMs)),
-    date: time.day + (shortDate ? '.' : ' ') + time.month, clock: time.hour + ':' + time.minute,
+    today: daysAhead === 0, tomorrow: daysAhead === 1,
+    date, clock: time.hour + ':' + time.minute,
     zone: Object.hasOwn(zoneNames, zone) ? zoneNames[zone] : time.timeZoneName.replace('GMT', 'UTC'),
   };
 }

@@ -231,3 +231,16 @@ test('a failed post-write pause read cannot turn a saved reminder into an unqual
   await scheduler.tickNow();
   assert.equal(f.delivered().length, 0);
 });
+
+for (const now of ['2026-03-08T04:30Z', '2026-11-01T04:15Z']) {
+  test('28-day load advice counts local dates across the clock change: ' + now, async t => {
+    // 16 unaffected daytime slots on Sun/Mon/Tue, four of each weekday in 28 days.
+    const cron = '0 8-23 * * 0,1,2';
+    const f = await reminderFixture(t, { output: marker(recurring(cron)) });
+    await saveState({ ...(await loadState()).state, timezone: 'America/New_York' });
+    f.setTime(Date.parse(now));
+    await f.request('По воскресеньям, понедельникам и вторникам напоминай каждый час с 8 до 23');
+    assert.match(await f.final(), /Эта задача сработает 6,9 раза в сутки/);
+    assert.deepEqual((await f.records())[0].trigger, { kind: 'cron', cron, timezone: 'America/New_York' });
+  });
+}
