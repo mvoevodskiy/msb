@@ -210,3 +210,24 @@ test('new-format duration fallback uses only its own request when trace is missi
   ]);
   assert.equal(r?.durationMin, 1);
 });
+
+test('Pult sees the common runner, Cursor and Grok, without counting the launcher twice',async t=>{
+  const fs=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const root=await fs.mkdtemp(join(tmpdir(),'pult-proc-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const runner='node\0/opt/bot/src/providers/shim/run-turn.mjs\0-p';
+  for(const cmd of [runner,'agent\0acp\0--trust','agent\0-p\0--force\0--trust','grok\0--no-auto-update\0agent\0stdio','grok-build\0--always-approve\0--output-format\0json'])
+    assert.equal(isAgentCmdline(cmd),true,cmd);
+  for(const cmd of ['agent\0login','grok\0login','node\0/tmp/run-turn.mjs','cat\0/opt/bot/src/providers/shim/run-turn.mjs'])
+    assert.equal(isAgentCmdline(cmd),false,cmd);
+  await fs.writeFile(join(root,'cgroup.procs'),'11\n12\n13\n');
+  for(const [pid,parent,cmd] of [[11,1,runner],[12,11,'agent\0acp\0--trust'],[13,1,runner]] as const){
+    const dir=join(root,String(pid));
+    await fs.mkdir(dir);
+    await fs.writeFile(join(dir,'cmdline'),cmd);
+    await fs.writeFile(join(dir,'stat'),[pid,'(node)','S',parent,...Array(17).fill(0),123].join(' '));
+  }
+  const procs=agentProcesses({procRoot:root,cgroupRoot:root,controlGroup:'.',bootMs:0,clkTck:100});
+  assert.deepEqual(procs.map(p=>p.pid),[12,13]);
+});

@@ -21,7 +21,15 @@ function agentCommand(raw: string): { provider: string; wrapper: boolean } | nul
   const base = (s: string) => s.slice(s.lastIndexOf('/') + 1);
   const executable = base(args[0]).replace(/\.exe$/i, '').toLowerCase();
   if (['claude', 'codex', 'qwen', 'cursor-agent'].includes(executable)) return { provider: executable, wrapper: false };
+  // Match the actual adapter command signatures, excluding login and model discovery.
+  if (executable === 'agent' && ((args[1] === 'acp' && args[2] === '--trust') ||
+      (args[1] === '-p' && args[2] === '--force' && args[3] === '--trust'))) return { provider: 'cursor', wrapper: false };
+  if (['grok', 'grok-build'].includes(executable) && (
+    (args[1] === '--no-auto-update' && args[2] === 'agent' && args[3] === 'stdio') ||
+    (args[1] === '--always-approve' && args[2] === '--output-format' && args[3] === 'json')
+  )) return { provider: 'grok', wrapper: false };
   if (!/^node(js)?$/.test(executable) || !args[1]) return null;
+  if (args[1].endsWith('/src/providers/shim/run-turn.mjs') && args[2] === '-p') return { provider: 'runner', wrapper: true };
   if (/(^|\/)claude(-code)?(\/|$)|claude-code\/cli\.m?js$/.test(args[1])) return { provider: 'claude', wrapper: true };
   if (/(^|\/)@openai\/codex\/bin\/codex\.js$/.test(args[1])) return { provider: 'codex', wrapper: true };
   if (/(^|\/)@qwen-code\/qwen-code\/bundle\/cli\.js$/.test(args[1])) return { provider: 'qwen', wrapper: true };
@@ -41,17 +49,22 @@ export interface AgentProc { pid: number; startMs: number }
 export function agentProcesses(opts: { procRoot: string; cgroupRoot: string; controlGroup: string; bootMs: number; clkTck: number }): AgentProc[] {
   const pids = readFileSync(join(opts.cgroupRoot, opts.controlGroup, 'cgroup.procs'), 'utf8').split('\n').map(Number).filter(n => n > 0);
   const out: (AgentProc & { provider: string; wrapper: boolean })[] = [];
+  const parents = new Set<number>();
   for (const pid of pids) {
     try {
       const command = agentCommand(readFileSync(join(opts.procRoot, String(pid), 'cmdline'), 'utf8'));
       if (!command) continue;
-      const ticks = procStartTicks(readFileSync(join(opts.procRoot, String(pid), 'stat'), 'utf8'));
+      const stat = readFileSync(join(opts.procRoot, String(pid), 'stat'), 'utf8');
+      const ticks = procStartTicks(stat);
+      if (ticks !== null) parents.add(Number(stat.slice(stat.lastIndexOf(')') + 2).trim().split(/\s+/)[1]));
       if (ticks !== null) out.push({ pid, startMs: opts.bootMs + (ticks / opts.clkTck) * 1000, ...command });
     } catch { /* процесс успел завершиться */ }
   }
   // The npm Codex launcher remains alive beside its native worker; it is not a helper.
   const nativeCodex = out.some(p => p.provider === 'codex' && !p.wrapper);
-  return out.filter(p => !(nativeCodex && p.provider === 'codex' && p.wrapper))
+  // A compatible HTTP turn has no child CLI. Suppress only runners with a known worker.
+  return out.filter(p => !(p.provider === 'runner' && parents.has(p.pid)))
+    .filter(p => !(nativeCodex && p.provider === 'codex' && p.wrapper))
     .map(({ pid, startMs }) => ({ pid, startMs }));
 }
 
