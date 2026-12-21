@@ -27,7 +27,7 @@ import { buildContextDelta, forgetLedger, ledgerEntry, recordLedger, sectionHash
 import { getProvider } from '../providers/providers.mjs';
 import { botDir } from '../providers/paths.mjs';
 import { captureCodexProfile, readSessionContext } from './context.mjs';
-import { claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
+import { selectedSessionProvider, claimFirstSession, releaseFirstSession } from '../../shared/session-starts.mjs';
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
 import {legacyTopicBinding,sharedSessionBelongsToTopic,topicNativeSession,topicProjects,topicRowForAddress,topicSessionScope,withTopicSession} from '../sessions/topic.mjs';
@@ -46,11 +46,15 @@ import { chooseTurnModel, isModelUnavailableError, markModelUnavailable, recordL
 /** Retries on another model after a "model unavailable" error, per turn. */
 export const MODEL_RETRIES = 2;
 
+// telegram/bot.mjs captures this before collecting media. Recheck inside the turn lock.
+export function batchProvider(state, env = process.env) {
+  const id = selectedSessionProvider(state);
+  if (state.engine === 'oc' || (env.JARVIS_CC_ONLY === '1' && id !== 'claude')) return null;
+  return id;
+}
+
 export function supportsCodexAttachments(state, env = process.env) {
-  // The existing provider switch and shim allow an explicitly selected Codex
-  // with MSB_CC_ONLY=1; the strict JARVIS_CC_ONLY guard still disables it.
-  return state.engine !== 'oc' && state.extAuthBypass === 'codex' &&
-    env.JARVIS_CC_ONLY !== '1';
+  return batchProvider(state,env) === 'codex';
 }
 
 /**
@@ -99,6 +103,7 @@ export async function runAgentTurn({
   onIntroPendingClaimed,
   onIntroPendingLaunched,
   requireCodex = false,
+  attachmentProvider,
   intervalShouldDefer,
   telegramTopic,
   env = process.env,
@@ -108,6 +113,11 @@ export async function runAgentTurn({
   let bootstrapComplete = false;
   let pendingId = introPending?.status === 'prepared' ? introPending.id : undefined;
   if (pendingId) { bootstrapComplete = true; if ((introPending?.providerId || 'codex') === 'codex') requireCodex = true; }
+  const changed = {ok:false,error:'provider_changed',text:'Движок сменился. Отправь вложение заново.'};
+  if (attachmentProvider && bootstrapScope) {
+    const {state:current} = await loadState(env);
+    if (batchProvider(withTopicSession(current,topicRowForAddress(current,telegramTopic)),env) !== attachmentProvider) return changed;
+  }
   if (bootstrapScope && !autonomy && !isAutoTurn) {
     const introduction = await runCodexBootstrap({ scope: bootstrapScope, prompt, env, signal, onStatus,
       pending: introPending, pendingCancelled: introPendingCancelled });
@@ -140,6 +150,7 @@ export async function runAgentTurn({
         return NO_STATE_WRITE;
       }
     }
+    if (attachmentProvider && batchProvider(state,env) !== attachmentProvider) return NO_STATE_WRITE;
     if (requireCodex && !supportsCodexAttachments(state, env)) return NO_STATE_WRITE;
     if (pendingId) {
       if (signal?.aborted) return NO_STATE_WRITE;
@@ -167,6 +178,7 @@ export async function runAgentTurn({
   if (intervalDeferred || (autonomy && typeof intervalShouldDefer === 'function' && intervalShouldDefer())) {
     return { ok: false, intervalDeferred: true };
   }
+  if (attachmentProvider && batchProvider(state,env) !== attachmentProvider) return changed;
   if (pendingId && !pendingClaimed) return pendingWait
     ? { ok: false, error: 'intro_pending_wait', text: 'Запрос сохранён. Дождусь завершения текущего хода и продолжу при следующем сообщении; повторно отправлять запрос не нужно.' }
     : { ok: false, error: 'intro_pending_changed',

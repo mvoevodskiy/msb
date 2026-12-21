@@ -84,7 +84,7 @@ import { registerProjectCommands } from './project-commands.mjs';
 import {prepareSkillRead,skillReadOptions} from './skills-read.mjs';
 import {readOpenClawSkills as nativeOpenClawSkills} from '../skills/openclaw.mjs';
 import { beginTurnHistory } from './history.mjs';
-import { runAgentTurn, supportsCodexAttachments } from '../agent/turn.mjs';
+import { runAgentTurn, batchProvider } from '../agent/turn.mjs';
 import { codexBootstrapScope, introductionGreeting, introProvider, maybeStartIntroduction, needsCodexIntroduction } from '../agent/codex-bootstrap.mjs';
 import { createIntroPendingJournal } from '../agent/intro-pending.mjs';
 import { introductionPendingCurrent } from '../agent/intro-pending-scope.mjs';
@@ -886,7 +886,8 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
   async function executeTurn(ctx, text, turn, voice = false, entry = {}) {
     const chatId = ctx.chat.id;
     const signal = turn.controller.signal;
-    const requireCodex = entry.recovered || entry.items?.some(item => item.batchAttachment) === true;
+    const attachmentProvider = entry.items?.find(item => item.batchAttachment)?.attachmentProvider;
+    const requireCodex = entry.recovered ? (entry.recovery?.providerId || 'codex') === 'codex' : attachmentProvider === 'codex';
     let status;
     let progress;
     let transcription;
@@ -967,8 +968,12 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
         progress.beginThinking();
       }
       if (entry.items) {
-        if (requireCodex && !supportsCodexAttachments((await loadState()).state)) {
-          throw Error('Движок сменился. Выбери Codex и отправь вложение заново.');
+        if (attachmentProvider) {
+          const current = (await loadState()).state;
+          if (entry.items.some(item => item.batchAttachment && (item.attachmentProvider !== attachmentProvider ||
+              attachmentTarget(current,item.ctx) !== attachmentProvider))) {
+            throw Error('Движок сменился. Отправь вложение заново.');
+          }
         }
         text = await prepareBatch(entry, cfg.botToken, signal);
         signal.throwIfAborted();
@@ -1065,6 +1070,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
           turn.steer = handle;
           refreshSteerButtons();
         } } : {}),
+        ...(attachmentProvider ? { attachmentProvider } : {}),
         ...(requireCodex ? { requireCodex: true } : {}),
         ...(reminderOwner ? { reminderOwner, checkSavedCodex, checkSavedCursor } : {}),
         ...(bootstrapScope ? { bootstrapScope } : {}),
@@ -1314,6 +1320,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     inbox.push({ ctx, text: '', voice: true });
   }
 
+  function attachmentTarget(state,ctx) {
+    const address = routedTopicInput(ctx)?.address ?? privateDialogueAddress(state,ctx);
+    return batchProvider(withTopicSession(state,topicRowForAddress(state,address)));
+  }
+
   async function acceptAttachment(ctx, kind, build) {
     const { state } = await loadState();
     if (isSetupMode(state)) {
@@ -1323,9 +1334,10 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     if (stopping) return;
     await recoverIntroPending().catch(() => console.error('[msb/bot] introduction recovery unavailable'));
     // Reserve each forwarded photo/document in arrival order, including Telegram groups.
-    if ((kind === 'document' || kind === 'photo') && supportsCodexAttachments(state) &&
+    const attachmentProvider = attachmentTarget(state,ctx);
+    if ((kind === 'document' || kind === 'photo') && attachmentProvider &&
         (isForwarded(ctx.message) || inbox.isCollecting(ctx))) {
-      inbox.push({ ...build(false), batchAttachment: kind });
+      inbox.push({ ...build(false), batchAttachment: kind, attachmentProvider });
       return;
     }
     const groupId = ctx.message?.media_group_id;

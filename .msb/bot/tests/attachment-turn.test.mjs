@@ -62,7 +62,7 @@ test('/stop cancels an album still collecting and updates its status', async t =
   assert.equal(calls, 0);
 });
 
-test('Codex receives one forwarded voice/document batch with its reply in arrival order', async t => {
+for (const provider of ['codex','cursor','grok','qwen','openai','claude']) test(provider+' receives one forwarded voice/document batch with its reply in arrival order', async t => {
   const turns = [], downloads = [];
   let release;
   const held = new Promise(resolve => { release = resolve; });
@@ -71,6 +71,8 @@ test('Codex receives one forwarded voice/document batch with its reply in arriva
     if (turns.length === 1) await held;
     return { ok: true, text: 'Готово.' };
   }, { overlay: false });
+  if (provider !== 'codex') await saveState({engine:'cc',extAuthBypass:provider === 'claude' ? undefined : provider,
+    authMode:'subscription',hasSubscriptionAuth:true});
   process.env.DEEPGRAM_API_KEY = 'test-stt';
   delete process.env.STT_COMMAND;
   t.mock.method(f.bot.api, 'getFile', async fileId => {
@@ -109,7 +111,8 @@ test('Codex receives one forwarded voice/document batch with its reply in arriva
   assert.match(prompt, /#1 [^\n]*голосовое[\s\S]*Фиолетовый компас 428[\s\S]*#2 [^\n]*файл doc\.txt[^\n]*\/\.media\/[\s\S]*Подпись документа[\s\S]*Код документа: DOC-QUEUE-428[\s\S]*#3 [^\n]*комментарий пользователя[\s\S]*Контрольная цитата[\s\S]*Проверь пачку/);
   assert.doesNotMatch(prompt, /Полное сообщение/);
   assert.deepEqual(downloads, ['voice.ogg', 'doc.txt']);
-  assert.equal(requireCodex, true);
+  assert.equal(Boolean(requireCodex), provider === 'codex');
+  assert.equal(turns[1].attachmentProvider,provider);
   assert.ok([...f.messages, ...f.edits].some(text => text.includes('загружаю медиа (2)')));
 });
 
@@ -263,4 +266,13 @@ test('Codex attachment turn sends a relative file from the captured project', as
   assert.equal(f.mediaSends.length, 1);
   assert.equal(f.mediaSends[0].method, 'sendDocument');
   assert.equal(f.mediaSends[0].media.filename, 'project-only.txt');
+});
+
+test('a queued attachment cannot cross a provider switch or claim a new session', async t => {
+  await fixture(t, undefined, {overlay:false});
+  await saveState({engine:'cc',extAuthBypass:'grok'});
+  const before = (await loadState()).state;
+  const result = await runAgentTurn({prompt:'private attachment',attachmentProvider:'qwen'});
+  assert.equal(result.error,'provider_changed');
+  assert.deepEqual((await loadState()).state,before);
 });
