@@ -180,14 +180,13 @@ test('invalid team input receives the old specific errors without saving a task'
   await assert.rejects(fs.stat(f.actionFile), { code: 'ENOENT' });
 });
 
-test('advanced and explicitly routed requests are refused instead of being saved as an ordinary collection', async t => {
+test('advanced requests are refused instead of being saved as an ordinary collection', async t => {
   const output = [
     promptAction(once, { shell: true }),
     promptAction(once, {}, { memory: 'continuous' }),
     promptAction(once, { bashAllow: { command: 'fixture' } }),
     promptAction(once, { sources: { path: 'fixture' } }),
     promptAction(once, { freshness: { paths: ['/fixture'], maxAgeHours: 2 } }),
-    promptAction(once, { provider: 'codex', model: 'gpt-fixture' }),
     promptAction(once, {}, { output: { store: true } }),
     promptAction(once, {}, { authority: { profile: 'narrow' }, capability: 'none' }),
     promptAction({ kind: 'when', check: { kind: 'service', unit: 'fixture' } }),
@@ -261,4 +260,13 @@ test('API-only native Codex is not offered or confirmed as a saved subscription 
   assert.ok(f.messages.some(text => text.includes('сбор на выбранном движке недоступен')));
   await assert.rejects(fs.stat(path.join(actionRoot(), 'actions.json')), { code: 'ENOENT' });
   assert.equal(await fs.readFile(auth, 'utf8'), original);
+});
+
+test('recurring registration drops route hints without changing the work instruction', async t => {
+  const f = await reminderFixture(t, {output: marker(promptAction(daily, {provider:'codex', model:'gpt-fixture'}))});
+  await setClaude();
+  await f.request('Каждый день в 20:00 собери сводку');
+  await f.final();
+  const [entry] = await f.records();
+  assert.deepEqual(entry.task, {kind:'prompt', prompt:clause});
 });

@@ -63,8 +63,10 @@ test('Telegram registration and scheduler preserve the text-only boundary',async
   assert.deepEqual(savedPromptPlan(entry,{engine:'cc',extAuthBypass:'codex',authMode:'subscription',hasSubscriptionAuth:true},{},true).tools,[]);
   assert.equal(entry.capability,'none');
   assert.equal(savedPromptPlan(entry,{engine:'cc',extAuthBypass:'cursor'},{},false,true),undefined);
+  await setSelectedModel('openai','new-model');
   let called=0;
-  t.mock.method(globalThis,'fetch',async ()=>{
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    assert.equal(JSON.parse(options.body).model,'new-model');
     called++;
     return Response.json({choices:[{message:{content:'quiz answer'}}]});
   });

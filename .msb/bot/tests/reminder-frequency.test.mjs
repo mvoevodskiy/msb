@@ -262,17 +262,18 @@ test('if a posted question cannot be saved, it has no live buttons and the next 
 test('only prompts supported by the selected route get a local frequency decision', async t => {
   const own = record('claude', every(15), { lastRunAt: at(initial),
     task: { kind: 'prompt', prompt: 'fixture Claude action', provider: 'claude' } });
-  const unsupported = [
-    record('codex', every(15), { task: { kind: 'prompt', prompt: 'fixture Codex action', provider: 'codex' } }),
-    record('shell', every(15), { task: { kind: 'prompt', prompt: 'fixture shell action', shell: true } }),
-  ];
-  const f = await profile(t, [own, ...unsupported], {
+  const migrated = record('codex', every(15), { lastRunAt: at(initial),
+    task: { kind: 'prompt', prompt: 'fixture Codex action', provider: 'codex' } });
+  const shell = record('shell', every(15), { task: { kind: 'prompt', prompt: 'fixture shell action', shell: true } });
+  const f = await profile(t, [own, migrated, shell], {
     state: { extAuthBypass: 'claude', authMode: 'subscription', hasSubscriptionAuth: true },
   });
-  await f.decisions({ [subject('codex')]: { value: 'hourly' }, [subject('shell')]: { value: 'turn_off' } });
+  await f.decisions({ [subject('shell')]: { value: 'turn_off' } });
   await f.scheduler.tickNow();
-  assert.deepEqual(await f.rows(), [{ ...own, disabledReason: 'frequency' }, ...unsupported]);
-  assert.equal(questions(f).length, 1);
+  assert.deepEqual(await f.rows(), [{ ...own, disabledReason: 'frequency' },
+    { ...migrated, disabledReason: 'frequency' }, shell]);
+  assert.equal(questions(f).length, 2);
   assert.match(questions(f)[0].text, /Сохранено claude/);
-  assert.deepEqual((await f.runs()).map(row => [row.actionId, row.status]), [['claude', 'skipped']]);
+  assert.match(questions(f)[1].text, /Сохранено codex/);
+  assert.deepEqual((await f.runs()).map(row => [row.actionId, row.status]), [['claude', 'skipped'], ['codex', 'skipped']]);
 });

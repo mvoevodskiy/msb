@@ -395,10 +395,16 @@ test('adapter cleanup error after a rejected paused prelaunch keeps the cron occ
   assert.equal(calls, 1);
 });
 
-test('spend pause after claim defers an early model error until resume', async t => {
+test('spend pause after claim defers a legacy Opus job until resume on Cursor', async t => {
   const original = action('model-error', { kind: 'cron', cron: '0 12 * * *' }, 'prompt');
   original.task.model = 'opus';
-  const f = await profile(t, [original], { paused: false, provider: 'cursor' });
+  const launches = [];
+  const f = await profile(t, [original], { paused: false, provider: 'cursor',
+    runCursorPrompt: async ({canLaunch, model}) => {
+      if (!await canLaunch()) return;
+      launches.push(model);
+      return {providerId:'cursor', text:'Cursor result', assistantTextObserved:true};
+    } });
   const rename = fs.rename.bind(fs);
   let changed = false;
   t.mock.method(fs, 'rename', async (from, to, ...args) => {
@@ -416,8 +422,9 @@ test('spend pause after claim defers an early model error until resume', async t
   f.setTime(now + 2 * 60_000);
   await f.callback('settings:cost:resume');
   await f.scheduler.tickNow();
-  assert.equal((await f.actions())[0].lastStatus, 'error');
-  assert.ok(f.messages.some(text => text.includes('модель не совместима с Cursor')));
+  assert.equal((await f.actions())[0].lastStatus, 'ok');
+  assert.deepEqual(launches, [undefined]);
+  assert.ok(f.messages.some(text => text.includes('Cursor result')));
 });
 
 test('owner disabling a claimed deferred cron keeps its pending occurrence until re-enabled', async t => {

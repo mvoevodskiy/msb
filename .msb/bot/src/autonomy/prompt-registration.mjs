@@ -48,7 +48,7 @@ export function parsePromptRegistration(marker) {
   // The original marker derives authority and delivery itself. Refuse explicit
   // modes the ordinary runner cannot honor instead of saving a weaker substitute.
   const malformedLists = [task.bashAllow, task.sources].some(value => value != null && !Array.isArray(value));
-  if (!ordinarySavedPrompt(marker) || malformedLists || task.followUp || task.provider != null || task.model != null ||
+  if (!ordinarySavedPrompt(marker) || malformedLists || task.followUp ||
       marker.authority != null || (marker.capability != null && marker.capability !== 'read') ||
       marker.budget != null || marker.output?.deliverTo || marker.output?.emptyIsValidOutcome ||
       (marker.runner != null && !['auto', 'cc'].includes(marker.runner)) ||
