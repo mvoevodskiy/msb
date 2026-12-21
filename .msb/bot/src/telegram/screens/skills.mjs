@@ -42,6 +42,7 @@ export function skillsFolderScreen(catalog,state,source) {
 }
 export function skillCardScreen(row,entries) {
   let text=`<b>🧠 ${escapeHtml(row.name)}</b>\n\n`;
+  if(row.providerId==='portable')text+=`Для запуска начни сообщение со слов «Навык ${escapeHtml(row.name)}».\n\n`;
   if(row.description)text+=escapeHtml(row.description)+'\n\n';
   text+=`Расположение: ${row.source==='project'?'проект':'workspace'}\nРазмер: ${(row.size/1024).toFixed(1)} KB\n⠀`;
   return {text,keyboard:new InlineKeyboard().text('📄 Содержимое','skills:content:'+skillReference(row,entries)).row()

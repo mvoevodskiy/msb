@@ -8,13 +8,13 @@ export const SKILL_BLOCKS=/\[INSTALL_SKILL\][\s\S]*?\[\/INSTALL_SKILL\]/g;
 export const INVALID_SKILL='Не понял описание навыка — назови имя латиницей, короткое описание и текст навыка.';
 export const SKILL_WRITE_FAILED='Не получилось сохранить навык — попробуй ещё раз.';
 export function skillInstallPrompt(target) {
-  if(!['claude','codex','oc'].includes(target?.providerId))return '';
+  if(!target?.portableRoot && !['claude','codex','oc'].includes(target?.providerId))return '';
   return `## Навыки
 Ставить навык ты можешь ТОЛЬКО маркером: папку навыков не трогай.
 Навык: [INSTALL_SKILL]{"name":"имя-латиницей","description":"одна строка, когда применять","body":"текст навыка в markdown"}[/INSTALL_SKILL]
 Бот исполнит маркер и подставит результат вместо него. Успех словами НЕ обещай до результата, его подставит бот.
-Если дана ссылка на навык — скачай текст через WebFetch и положи его в поле body.
-Уже установленные навыки работают сами.`;
+${target.portableRoot ? 'Предлагай запуск словами «Навык имя-латиницей» в начале сообщения. Используй только доступные инструменты.' : `Если дана ссылка на навык — скачай текст через WebFetch и положи его в поле body.
+Уже установленные навыки работают сами.`}`;
 }
 export function parseSkillPayload(text) {
   let data;try{data=JSON.parse(text);}catch{return null;}

@@ -5,6 +5,7 @@
  * Path-based checks are not atomic containment against concurrent parent replacement;
  * primary/mirror have no joint transaction. [Filesystem checks](../../tests/skills-install-files.test.mjs).
  */
+import {portableProvider} from './portable.mjs';
 import fs from 'node:fs/promises';
 import {constants} from 'node:fs';
 import path from 'node:path';
@@ -12,11 +13,12 @@ import {randomUUID} from 'node:crypto';
 import {formatSkillFile} from './install-protocol.mjs';
 async function exists(file,io) {try{return await io.stat(file);}catch(error){if(error.code==='ENOENT')return null;throw error;}}
 export async function writeInstalledSkill(skill,target,{io=fs,signal}={}) {
-  if(!target || !path.isAbsolute(target.home || '') || !['claude','codex','oc'].includes(target.providerId))throw Error('Unsupported native skill target');
-  const roots=[path.join(target.home,target.providerId==='codex'?'.agents':'.claude','skills')];
+  const portable=portableProvider(target?.providerId) && path.isAbsolute(target.portableRoot || '');
+  if(!target || !path.isAbsolute(target.home || '') || !portable && !['claude','codex','oc'].includes(target.providerId))throw Error('Unsupported native skill target');
+  const roots=[portable ? target.portableRoot : path.join(target.home,target.providerId==='codex'?'.agents':'.claude','skills')];
   // Old optional-home stat errors skip only the mirror; backup/source errors stay strict.
   let mirror=false;
-  if(target.providerId!=='codex' && target.mirrorOpenClaw)try{mirror=Boolean(await io.stat(path.join(target.home,'.openclaw')));}catch{}
+  if(!portable && target.providerId!=='codex' && target.mirrorOpenClaw)try{mirror=Boolean(await io.stat(path.join(target.home,'.openclaw')));}catch{}
   if(mirror)roots.push(path.join(target.home,'.openclaw','skills'));
   let replaced=false;const written=[],published=new Set(),body=formatSkillFile(skill);
   for(const root of roots) {

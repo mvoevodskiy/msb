@@ -34,6 +34,7 @@ import {legacyTopicBinding,sharedSessionBelongsToTopic,topicNativeSession,topicP
 import { readTopicTranscriptTail } from '../telegram/topic-native.mjs';
 import {canResumeTopic,TOPIC_RESUME_ERROR} from '../sessions/topic-scope.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
+import {portableInstructions} from '../skills/portable.mjs';
 import {skillInstallPrompt} from '../skills/install-protocol.mjs';
 import {prepareMcpLaunch} from '../mcp/launch.mjs';
 import {captureMcpInstallTarget} from '../mcp/managed.mjs';
@@ -290,7 +291,9 @@ export async function runAgentTurn({
   const delta = delivered ? buildContextDelta({ sections: built.sections, files: built.files, previous: delivered.hashes,
     now: contextNow, timezone: state.timezone || 'UTC' }) : null;
   const contextHashes = sectionHashes(built.sections);
-  const systemPrompt = delta ? delta.text : built.sections.map(section => section.text).join('\n\n');
+  const contextPrompt = delta ? delta.text : built.sections.map(section => section.text).join('\n\n');
+  const requestedSkill = !isAutoTurn && !autonomy ? await portableInstructions(prompt,env) : '';
+  const systemPrompt = requestedSkill ? contextPrompt + '\n\n' + requestedSkill : contextPrompt;
 
   if (signal?.aborted) return aborted();
   mcp=await prepareMcpLaunch(state,providerId,env,cwd);

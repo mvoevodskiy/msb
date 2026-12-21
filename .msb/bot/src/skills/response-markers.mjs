@@ -21,6 +21,7 @@ export async function processSkillMarkers(text,target,{env=process.env,signal,wr
     try {
       const result=await write(skill,target,{signal});signal?.throwIfAborted();
       message=`${result.replaced?'Обновил навык':'Поставил навык'} «${skill.name}»${result.written.length>1?' на обоих движках':''}. Заработает со следующего сообщения.`;
+      if(target.portableRoot) message=message.replace('Заработает со следующего сообщения.',`Для запуска начни сообщение со слов «Навык ${skill.name}».`);
     } catch(error) {if(signal?.aborted)throw error;message=SKILL_WRITE_FAILED;}
   }
   return text.replace(SKILL_BLOCK,()=>message).replace(SKILL_BLOCKS,'').trim();
