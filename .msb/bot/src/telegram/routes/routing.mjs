@@ -138,7 +138,7 @@ export async function handleRoutingRoute({
           aliases: { ...existing.settings.routing.aliases },
         },
       }
-      : defaultRoutingDraft(providers);
+      : defaultRoutingDraft(providers, state.extAuthBypass || 'claude');
     beginWizard(pending, chatId, draft, providers);
     return show(routingWizardDefaultScreen(draft.routing));
   }

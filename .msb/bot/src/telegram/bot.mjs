@@ -91,7 +91,7 @@ import { createIntroPendingJournal } from '../agent/intro-pending.mjs';
 import { introductionPendingCurrent } from '../agent/intro-pending-scope.mjs';
 import { compactSession } from '../agent/compact.mjs';
 import { trySessionOperation } from '../agent/session-operation.mjs';
-import { hasClaudeAuth, loadState, NO_STATE_WRITE, updateState } from '../state.mjs';
+import { hasAgentConnection, loadState, NO_STATE_WRITE, updateState } from '../state.mjs';
 import { addTask, tryParseScheduleMessage } from '../autonomy/store.mjs';
 import { admitLegacyTimerRuns } from '../autonomy/legacy-dispatch.mjs';
 import { cancelPendingLegacyTimerRuns, deferClaimedLegacyTimerRuns } from '../autonomy/legacy-timers.mjs';
@@ -730,7 +730,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     }
 
     // The named OpenClaw runner validates its own native profile.
-    if (state.engine !== 'oc' && !hasClaudeAuth(process.env, state)) {
+    if (state.engine !== 'oc' && !hasAgentConnection(process.env, state)) {
       const view = setupScreen({ codexAvailable: hasCodexSetup(bot) });
       await ctx.reply(view.text, { parse_mode: 'HTML', reply_markup: view.keyboard });
       return;

@@ -34,6 +34,8 @@ async function tree(t) {
 test('routing save: yaml round-trips through parser/schema', async t => {
   const f = await tree(t);
   const draft = defaultRoutingDraft(['claude', 'codex', 'cursor']);
+  draft.routing.types.make.provider = 'codex';
+  draft.routing.types.ask.model = 'sonnet';
   const saved = await saveProjectRouting(f.project, draft);
   assert.match(saved.path, /\.msb\/settings\.yaml$/);
   const loaded = await loadProjectRouting(f.project);

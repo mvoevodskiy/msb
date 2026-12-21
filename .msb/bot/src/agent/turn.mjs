@@ -1,5 +1,5 @@
 import {
-  hasClaudeAuth,
+  hasAgentConnection,
   loadState,
   NO_STATE_WRITE,
   resolveEffort,
@@ -167,7 +167,7 @@ export async function runAgentTurn({
     if(!autonomy)mcpInstall=captureMcpInstallTarget(state,env);
     baseWorkspace = projectLocations(env).workspace;
     contextNow = Date.now();
-    if (telegramTopic || signal?.aborted || !hasClaudeAuth(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
+    if (telegramTopic || signal?.aborted || !hasAgentConnection(env, s) || s.engine === 'oc' || s.ccSessionId) return NO_STATE_WRITE;
     firstSession = claimFirstSession(s);
     return firstSession || detached ? s : NO_STATE_WRITE;
   }, env);
@@ -198,11 +198,11 @@ export async function runAgentTurn({
     const result=await runOpenClawTurn({state,prompt,systemPrompt,cwd,env,signal,onStatus});
     return {...result,cwd,skillInstall,...(reminderRail ? {reminderRail} : {})};
   }
-  if (!hasClaudeAuth(env, state)) {
+  if (!hasAgentConnection(env, state)) {
     return {
       ok: false,
       error: 'setup',
-      text: 'AI ещё не подключён. Открой /start → «🔌 Подключение» или задай CLAUDE_CODE_OAUTH_TOKEN.',
+      text: 'AI ещё не подключён. Открой /start → «🔌 Подключение».',
     };
   }
 
@@ -246,13 +246,12 @@ export async function runAgentTurn({
   }
   const isCodex = providerId === 'codex';
   const cliVersion = providerId === 'claude' ? await readClaudeVersion(env) : undefined;
-  // The Codex adapter owns its preferences. The shared CLI envelope must not
-  // turn an old Claude model into an explicit Codex override.
-  const selectedModel = isCodex ? undefined : resolveModel(state);
+  // Legacy ccModel/ccEffort are native Claude preferences, never overlay defaults.
+  const selectedModel = providerId === 'claude' ? resolveModel(state) : undefined;
   const model = isAutoTurn && providerId === 'claude'
     ? claudeAutoTurnModel(selectedModel, state.ccModel || state.model, env)
     : selectedModel;
-  const effort = isCodex ? undefined : resolveEffort(model === selectedModel ? state : { ...state, ccModel: model }, cliVersion);
+  const effort = providerId !== 'claude' ? undefined : resolveEffort(model === selectedModel ? state : { ...state, ccModel: model }, cliVersion);
   // Every agent gets an explicit model that is available to it now; a Claude alias
   // never silently turns into another agent's default ([model-select](../providers/model-select.mjs)).
   // Pilot metadata (pinned model/endpoint) belongs to the topic's own agent only.

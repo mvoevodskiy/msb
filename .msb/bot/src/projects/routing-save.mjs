@@ -58,23 +58,17 @@ export function formatRoutingSettingsYaml(settings) {
   return lines.join('\n');
 }
 
-export function defaultRoutingDraft(availableProviders = ['claude']) {
-  const primary = availableProviders.includes('claude') ? 'claude' : availableProviders[0] || 'claude';
-  const code = availableProviders.includes('codex') ? 'codex' : primary;
-  const run = availableProviders.includes('cursor') ? 'cursor' : primary;
+export function defaultRoutingDraft(availableProviders = ['claude'], selected) {
+  const primary = availableProviders.includes(selected) ? selected : availableProviders[0] || 'claude';
   return {
     version: 1,
     routing: {
       enabled: true,
       default: 'ask',
       apply: 'sticky',
-      types: {
-        ask: { provider: primary, model: primary === 'claude' ? 'sonnet' : null, effort: primary === 'claude' ? 'medium' : null },
-        make: { provider: code, model: null, effort: code === 'claude' ? 'high' : null },
-        study: { provider: primary, model: primary === 'claude' ? 'opus' : null, effort: primary === 'claude' ? 'high' : null },
-        check: { provider: primary, model: primary === 'claude' ? 'opus' : null, effort: primary === 'claude' ? 'high' : null },
-        run: { provider: run, model: null, effort: null },
-      },
+      types: Object.fromEntries(ROUTING_MODES.map(mode => [mode, {
+        provider: primary, model: null, effort: null,
+      }])),
       aliases: { ...DEFAULT_ROUTING_ALIASES },
     },
   };

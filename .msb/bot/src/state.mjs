@@ -90,12 +90,15 @@ export function updateState(mutator, env = process.env, {signal} = {}) {
   return update;
 }
 
-export function hasClaudeAuth(env = process.env, state = {}) {
+export function hasAgentConnection(env = process.env, state = {}) {
   if (state.extAuthBypass) return true;
   if (state.authMode === 'subscription' && state.hasSubscriptionAuth) return true;
   // Read-only inherit from bots/default for additional bots; no secret copy.
   return resolveClaudeCreds(env).ok;
 }
+
+// Compatibility name for the original core and its callers.
+export const hasClaudeAuth = hasAgentConnection;
 
 export function resolveModel(state = {}) {
   const raw = state.ccModel || state.model || 'opus';

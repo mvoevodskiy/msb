@@ -7,13 +7,8 @@ import { modelShortLabel } from './models.mjs';
 import { effectiveClaudeEffort } from './effort.mjs';
 import { resolveModel } from '../state.mjs';
 
-const TITLES = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  cursor: 'Cursor',
-  qwen: 'Qwen',
-  openai: 'OpenAI-совместимый',
-};
+import { getProvider } from '../providers/providers.mjs';
+import { isProviderSession } from '../../shared/session-starts.mjs';
 
 /**
  * [Agent screen](../telegram/screens/agent.mjs) → read selected provider/model/effort.
@@ -40,9 +35,9 @@ export async function agentDisplay(state, env = process.env) {
       native = await readCodexProfileConfig(directory);
     } catch { /* Native config is optional. */ }
   }
-  const previous = state.lastCcUsage?.sessionId === state.ccSessionId ? state.lastCcUsage : null;
+  const previous = isProviderSession(state.ccSessionId,provider) && state.lastCcUsage?.sessionId === state.ccSessionId ? state.lastCcUsage : null;
   return {
-    engine: TITLES[provider] || provider,
+    engine: getProvider(provider)?.title || provider,
     model: store.models?.[provider] || native?.model || previous?.model || '—',
     effort: store.efforts?.[provider] || native?.modelReasoningEffort || null,
   };
