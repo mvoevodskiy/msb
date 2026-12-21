@@ -39,3 +39,12 @@ test('buildPrompt puts runtime override first', async () => {
   const idxTemplate = prompt.indexOf('Claude Max');
   assert.ok(idxOverride >= 0 && idxOverride < idxTemplate);
 });
+
+test('provider-selected Claude family models survive the envelope without accepting legacy defaults',async()=>{
+  const {providerModelArgument}=await import('../adapters/parse-args.mjs');
+  for (const id of ['cursor','grok','qwen','openai']) {
+    const model='claude-4.6-opus-high';
+    assert.equal(providerModelArgument(id,{model},{MSB_TURN_PROVIDER:id}),model);
+    assert.equal(providerModelArgument(id,{model:'opus'},{}),'');
+  }
+});

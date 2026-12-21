@@ -32,3 +32,22 @@ test('Codex effort menu shows explicit settings without inventing a universal de
   assert.match(menu.text, /Сейчас:<\/b> medium/);
   assert.ok(menu.keyboard.inline_keyboard.flat().some(b => b.text === 'medium ✓'));
 });
+
+test('Cursor offers only listed effort variants and skips a failed variant on fallback',async t=>{
+  const {setSelectedModel}=await import('../store.mjs');
+  const {discoverModels,chooseTurnModel}=await import('../model-select.mjs');
+  const {applyProviderEffort}=await import('../apply-model.mjs');
+  const home=await fs.mkdtemp(path.join(os.tmpdir(),'cursor-effort-'));
+  t.after(()=>fs.rm(home,{recursive:true,force:true}));
+  const env={HOME:home,MSB_BOT_ID:'default'};
+  await setActive('cursor',env,home);
+  await setSelectedModel('cursor','fixture',env,home);
+  await discoverModels('cursor',{env,home,list:async()=>['fixture','fixture-low','fixture-high','other-max']});
+  const menu=await buildEffortMenu(env,home);
+  assert.deepEqual(menu.keyboard.inline_keyboard.flat().map(b=>b.text).filter(x=>!x.includes('Назад')),['low','high']);
+  assert.equal((await applyProviderEffort('cursor','max',env,home)).ok,false);
+  assert.equal((await applyProviderEffort('cursor','high',env,home)).ok,true);
+  const choose=exclude=>chooseTurnModel({providerId:'cursor',env,home,exclude});
+  assert.equal((await choose([])).pass,'fixture-high');
+  assert.notEqual((await choose(['fixture-high'])).pass,'fixture-high');
+});

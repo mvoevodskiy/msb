@@ -152,6 +152,12 @@ export function modelBase(id) {
  * so the variant is chosen from the listed models; agents with a separate flag
  * (Claude, Codex) handle effort in their own adapter; others have none.
  */
+export async function cursorEfforts(model,env,home) {
+  const ids = await discoverModels('cursor',{env,home}).catch(()=>null);
+  return ['minimal','low','medium','high','xhigh','max'].filter(level =>
+    mapEffort('cursor',model,level,ids).effort);
+}
+
 export function mapEffort(providerId, model, effort, available) {
   if (!model || !effort || providerId !== 'cursor' || !Array.isArray(available)) return { model, effort: null };
   const fast = /-fast$/.test(model) ? '-fast' : '';
@@ -226,7 +232,7 @@ export async function chooseTurnModel({ providerId, explicit, pinned, effort, ex
   const unavailable = [...await unavailableModels(providerId, { env, home, now }).catch(() => []), ...exclude];
   const choice = resolveTurnModel({ preferred, fallbacks, available, unavailable });
   const wantEffort = effort || (typeof store.efforts?.[providerId] === 'string' ? store.efforts[providerId].trim() : '');
-  if (choice.model && wantEffort) choice.model = mapEffort(providerId, choice.model, wantEffort, available).model;
+  if (choice.model && wantEffort) choice.model = mapEffort(providerId, choice.model, wantEffort, available?.filter(id=>!unavailable.includes(id))).model;
   // Codex reads its own profile preference; an explicit id is sent only when it must differ.
   // These agents keep their own configured default (profile / endpoint settings).
   if (NO_CATALOG_DEFAULT.has(providerId) && choice.reason === 'not-chosen') { choice.reason = null; choice.fellBack = false; }

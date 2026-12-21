@@ -1,3 +1,4 @@
+import { providerModelArgument } from './parse-args.mjs';
 /**
  * Grok Build CLI (xAI): headless `--single` + JSON, как Cursor-адаптер для бота.
  * Бинарь `grok`; auth — `XAI_API_KEY`. Установка — [ensure-cli](../ensure-cli.mjs).
@@ -7,7 +8,6 @@ import { findBin, runCli } from './run-cli.mjs';
 import { readEnvKey } from '../env.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import { enrichPath, ensureProviderCli } from '../ensure-cli.mjs';
-import { isClaudeModelAlias } from '../codex-native.mjs';
 import { hasNativeGrokAuth } from '../grok-auth.mjs';
 import { runGrokAcpTurn } from './grok-acp.mjs';
 
@@ -81,8 +81,7 @@ export async function runGrokTurn({ prompt, parsed, cwd, env, onSteerReady, sign
   }
 
   const preferred = await getSelectedModel('grok', env);
-  const fromParsed =
-    parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
+  const fromParsed = providerModelArgument('grok',parsed,env);
   // The core resolves an available model per turn and passes it explicitly.
   const model = fromParsed || preferred || null;
   const decoded = parsed.resume ? decodeExtSession(parsed.resume) : null;

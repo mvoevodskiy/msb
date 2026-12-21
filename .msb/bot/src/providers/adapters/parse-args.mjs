@@ -1,3 +1,4 @@
+import { isClaudeModelAlias } from '../codex-native.mjs';
 import fs from 'node:fs/promises';
 import { getProvider } from '../providers.mjs';
 
@@ -63,4 +64,11 @@ export async function buildPrompt(parsed, userText, { providerId } = {}) {
   if (parsed.appendSystemPrompt) parts.push(parsed.appendSystemPrompt);
   parts.push(userText || '');
   return parts.filter(Boolean).join('\n\n---\n\n');
+}
+
+// [turn](../../agent/turn.mjs) resolves a model for a pinned provider. Unpinned
+// legacy envelopes can still contain a stock model unrelated to the destination.
+export function providerModelArgument(id,parsed,env) {
+  const model=String(parsed?.model || '').trim();
+  return env.MSB_TURN_PROVIDER===id || !isClaudeModelAlias(model) ? model : '';
 }

@@ -1,4 +1,3 @@
-import { isClaudeModelAlias } from '../codex-native.mjs';
 /**
  * Ход через произвольный OpenAI-compatible Chat Completions API.
  * Навигация: [openai-compat](../openai-compat.mjs) → [shim](../shim/run-turn.mjs).
@@ -13,7 +12,7 @@ import {
   chatCompletionsEndpoint,
   readOpenaiCompatConfig,
 } from '../openai-compat.mjs';
-import { providerRuntimeOverride } from './parse-args.mjs';
+import { providerModelArgument, providerRuntimeOverride } from './parse-args.mjs';
 
 const MAX_HISTORY = 40;
 
@@ -93,7 +92,7 @@ export async function runOpenaiTurn({
     return { ok: false, text: 'Адрес подключения для этой темы изменился. Проверь настройки провайдера.' };
   }
   const preferred = env.MSB_TOPIC_MODEL?.trim() || await getSelectedModel('openai', env, home);
-  const fromParsed = parsed?.model && String(parsed.model).trim() && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
+  const fromParsed = providerModelArgument('openai',parsed,env);
   // A pinned topic model wins; otherwise the model passed explicitly by the core.
   const model = env.MSB_TOPIC_MODEL?.trim() || fromParsed || preferred || cfg.model;
   if (!model) {

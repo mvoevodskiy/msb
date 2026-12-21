@@ -1,3 +1,4 @@
+import {cursorEfforts} from './model-select.mjs';
 import profile from '../../shared/profile.cjs';
 import { VISIBLE_PERMISSION_MODES } from '../../shared/permission-modes.mjs';
 import os from 'node:os';
@@ -59,7 +60,7 @@ async function currentPreferences(providerId, store, env, home, state) {
 }
 
 export function providerSupportsEffort(providerId) {
-  return providerId === 'codex';
+  return providerId === 'codex' || providerId === 'cursor';
 }
 
 export async function buildConnMenu(env = process.env, home, back = BACK) {
@@ -281,8 +282,8 @@ export async function buildModelMenu(env = process.env, home) {
     `Сейчас отвечает <b>${esc(title)}</b>, модель: <b>${esc(modelLabel(providerId, current) || current || '—')}</b>.`,
     '',
     providerId === 'openai'
-      ? 'Имя модели задаётся строкой endpoint’а (не каталог Claude).'
-      : 'Выбери модель этого провайдера. Список Claude сюда не относится.',
+      ? 'Укажи имя модели, доступной на этом сервере.'
+      : 'Выбери модель этого провайдера.',
     '',
     providerId === 'codex'
       ? '<i>Смена модели сохраняет текущую сессию.</i>'
@@ -382,11 +383,13 @@ export async function buildAgentMenu(env = process.env, home = env.HOME || os.ho
     `Провайдер: <b>${esc(title)}</b>`,
     `Модель: <b>${esc(model)}</b>`,
   );
-  if (providerSupportsEffort(providerId) && effortId) lines.push(`Глубина: <b>${esc(EFFORT_LABELS[effortId] || effortId)}</b>`);
+  const depths = providerId === 'cursor' ? await cursorEfforts(modelId,env,home) : null;
+  const selectable = depths ? depths.length > 0 : providerSupportsEffort(providerId);
+  if (selectable && effortId && (!depths || depths.includes(effortId))) lines.push(`Глубина: <b>${esc(EFFORT_LABELS[effortId] || effortId)}</b>`);
   lines.push(`Режим: <b>${esc(perm)}</b>`, `Подключение: <b>${esc(title)}</b>`, '⠀');
 
   const rows = [];
-  if (providerSupportsEffort(providerId)) {
+  if (selectable) {
     rows.push([
       btn('🧠 Модель', 'settings:model'),
       btn('💭 Глубина', 'settings:effort'),
@@ -432,13 +435,15 @@ export async function buildEffortMenu(env = process.env, home = env.HOME || os.h
 
   const title = providerTitle(providerId);
   const { modelId, effortId: current } = await currentPreferences(providerId, store, env, home);
+  const depths = providerId === 'cursor' ? await cursorEfforts(modelId,env,home) : null;
   const levels = [
+    ...(depths ? [{id:'minimal',desc:'минимальная глубина'}] : []),
     { id: 'low', desc: 'быстро, минимум раздумий' },
     { id: 'medium', desc: 'обычная глубина' },
     { id: 'high', desc: 'углублённо' },
     { id: 'xhigh', desc: 'глубже, для кода и сложных задач' },
     { id: 'max', desc: 'максимальная глубина' },
-  ];
+  ].filter(level=>!depths || depths.includes(level.id));
 
   const lines = [
     `<b>💭 Глубина мыслей</b> · ${esc(title)}`,
@@ -446,11 +451,12 @@ export async function buildEffortMenu(env = process.env, home = env.HOME || os.h
     `Провайдер: <b>${esc(title)}</b>`,
     `Модель: <b>${esc(modelLabel(providerId, modelId) || modelId || '—')}</b>`,
     '',
+    depths ? (depths.length ? 'Выбери вариант модели Cursor.' : 'У текущей модели нет доступных вариантов глубины.') :
     'Насколько глубоко Codex обдумывает ответ (`model_reasoning_effort`).',
     '',
     ...levels.map((z) => `<b>${z.id}</b>: ${z.desc}`),
     '',
-    `<b>Сейчас:</b> ${esc(current || 'по умолчанию CLI')}`,
+    `<b>Сейчас:</b> ${esc((!depths || depths.includes(current)) && current || 'по умолчанию CLI')}`,
   ];
 
   const row = [];

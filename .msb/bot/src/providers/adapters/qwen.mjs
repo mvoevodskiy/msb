@@ -1,9 +1,10 @@
+import { providerModelArgument } from './parse-args.mjs';
 import { findBin, runCli } from './run-cli.mjs';
 import { resolveQwenKey } from '../../../shared/provider-env-inherit.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import { enrichPath, ensureProviderCli } from '../ensure-cli.mjs';
 import { wireQwenAuth } from '../auth-wire.mjs';
-import { isClaudeModelAlias, isCodexSessionSentinel } from '../codex-native.mjs';
+import { isCodexSessionSentinel } from '../codex-native.mjs';
 
 function stripAnsi(s) {
   return String(s || '').replace(/\x1b\[[0-9;]*m/g, '');
@@ -35,8 +36,7 @@ export async function runQwenTurn({ prompt, parsed, cwd, env }) {
   }
 
   const preferred = await getSelectedModel('qwen', env);
-  const fromParsed =
-    parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
+  const fromParsed = providerModelArgument('qwen',parsed,env);
   // The core resolves the model per turn and passes it explicitly.
   const model = fromParsed || preferred || null;
 

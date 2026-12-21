@@ -5,7 +5,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { setSelectedModel, setSelectedEffort, storePath } from './store.mjs';
+import { cursorEfforts } from './model-select.mjs';
+import { resolveDisplayedModel } from './models-catalog.mjs';
+import { getSelectedModel, setSelectedModel, setSelectedEffort, storePath } from './store.mjs';
 import { withCodexConfig } from './codex-config-write.mjs';
 import { physicalFilePath } from '../../shared/physical-file-path.mjs';
 import { resolveSelectedCodexProfileDir } from '../../shared/codex-profile.mjs';
@@ -93,8 +95,16 @@ const CODEX_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
  */
 export async function applyProviderEffort(providerId, effort, env = process.env, home = env.HOME || os.homedir()) {
   const id = String(effort || '').trim();
+  if (providerId === 'cursor') {
+    try {
+      const model = resolveDisplayedModel(providerId,await getSelectedModel(providerId,env,home));
+      if (!(await cursorEfforts(model,env,home)).includes(id)) return {ok:false,error:'У модели нет такого варианта глубины.'};
+      await setSelectedEffort(providerId,id,env,home);
+      return {ok:true};
+    } catch { return {ok:false,error:'Не удалось сохранить глубину.'}; }
+  }
   if (providerId !== 'codex') {
-    return { ok: false, error: 'глубина настраивается только у Codex' };
+    return { ok: false, error: 'Подключение не поддерживает выбор глубины.' };
   }
   if (!CODEX_EFFORTS.has(id)) return { ok: false, error: `неизвестный уровень: ${id}` };
   try {

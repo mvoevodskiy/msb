@@ -1,8 +1,8 @@
+import { providerModelArgument } from './parse-args.mjs';
 import { resolveCursorBin, runCli } from './run-cli.mjs';
 import { readEnvKey } from '../env.mjs';
 import { decodeExtSession, getSelectedModel } from '../store.mjs';
 import { enrichPath, ensureProviderCli } from '../ensure-cli.mjs';
-import { isClaudeModelAlias } from '../codex-native.mjs';
 import { hasNativeCursorAuth } from '../cursor-auth.mjs';
 import { runCursorAcpTurn } from './cursor-acp.mjs';
 
@@ -73,8 +73,7 @@ export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, si
   }
 
   const preferred = env.MSB_TOPIC_MODEL?.trim() || await getSelectedModel('cursor', env);
-  const fromParsed =
-    parsed?.model && !isClaudeModelAlias(parsed.model) ? String(parsed.model).trim() : '';
+  const fromParsed = providerModelArgument('cursor',parsed,env);
   // The core resolves an available model per turn and passes it explicitly; a pinned topic model wins.
   const model = env.MSB_TOPIC_MODEL?.trim() || fromParsed || preferred || null;
   const decoded = parsed.resume ? decodeExtSession(parsed.resume) : null;
