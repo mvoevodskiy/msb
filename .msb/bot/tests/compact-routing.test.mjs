@@ -98,3 +98,30 @@ test('a short Claude history is a no-op, while actual CLI failure remains an err
   assert.equal(result.text, 'Сжимать нечего — контекст не забит: сейчас в нём ~2K токенов. Компакт нужен, когда история большая.');
   assert.equal((await compactSession(state, { readVersion: async () => '2.1.154', runClaude: async () => ({ isError: true }) })).ok, false);
 });
+
+test('portable compact schedules a fresh topic session without destroying native history',async t=>{
+  const {writeTopicHandoff}=await import('../src/telegram/topic-native.mjs');
+  const {saveState,loadState}=await import('../src/state.mjs');
+  const {bindTopicResult}=await import('../src/sessions/topic.mjs');
+  const HOME=await fs.mkdtemp(path.join(os.tmpdir(),'compact-local-'));
+  t.after(()=>fs.rm(HOME,{recursive:true,force:true}));
+  const env={HOME,MSB_BOT_ID:'default'};
+  for (const id of ['cursor','grok','qwen','openai']) {
+    const sessionId='ext:'+id+':'+(id==='openai'?'a'.repeat(24):'11111111-1111-4111-8111-111111111111');
+    const row={name:'topic',providerId:id,sessionId,generation:5};
+    const state={engine:'cc',extAuthBypass:id,privateTopicPilot:true,privateTopics:{chatId:42,topics:{7:row}}};
+    await saveState(state,env);
+    const run=isCurrent=>compactSession({...state,ccSessionId:sessionId},{env,topic:{threadId:7,row},isCurrent});
+    await writeTopicHandoff(7,'',env);
+    assert.equal((await run()).ok,false);
+    await writeTopicHandoff(7,'recent exchange',env);
+    assert.equal((await run(async()=>false)).aborted,true);
+    assert.equal((await run()).ok,true);
+    const latest=(await loadState(env)).state;
+    const current=latest.privateTopics.topics[7];
+    assert.equal(current.compactFrom,sessionId);
+    assert.equal(current.sessionId,sessionId);
+    bindTopicResult(latest,{chatId:42,threadId:7,generation:5,providerId:id},{sessionId:'new'});
+    assert.equal(current.compactFrom,undefined);
+  }
+});

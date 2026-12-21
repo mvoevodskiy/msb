@@ -222,9 +222,10 @@ export async function runAgentTurn({
   const topicProvider = state.extAuthBypass || 'claude';
   const topicProjectList = boundTopic ? topicProjects(boundTopic, state.activeProject ?? null) : [];
   const topicScope = boundTopic ? topicSessionScope({ projects: topicProjectList, cwd }) : undefined;
+  const rotating = Boolean(resumeId && boundTopic?.compactFrom === resumeId);
   if (boundTopic) {
     const native = topicNativeSession(boundTopic, topicProvider);
-    if (resumeId && native?.scope && native.scope !== topicScope) {
+    if (rotating || (resumeId && native?.scope && native.scope !== topicScope)) {
       resumeId = undefined;
       state = { ...state, ccSessionId: undefined };
     }
@@ -288,6 +289,7 @@ export async function runAgentTurn({
   const contextPrompt = delta ? delta.text : built.sections.map(section => section.text).join('\n\n');
   const requestedSkill = !isAutoTurn && !autonomy ? await portableInstructions(prompt,env) : '';
   const continuation = await topicContinuation(boundTopic,providerId,resumeId,telegramTopic,env);
+  if (rotating && !continuation) return {ok:false,error:'topic_history',text:'Не удалось прочитать историю темы для переноса.'};
   const systemPrompt = [contextPrompt,continuation,requestedSkill].filter(Boolean).join('\n\n');
 
   if (signal?.aborted) return aborted();
@@ -317,7 +319,7 @@ export async function runAgentTurn({
             const current = (await loadState(env)).state;
             if (telegramTopic) {
               const row = topicRowForAddress(current, telegramTopic);
-              return Boolean(row) && (topicNativeSession(row, providerId)?.sessionId || undefined) === resumeId &&
+              return Boolean(row) && (topicNativeSession(row, providerId)?.sessionId || undefined) === (rotating ? boundTopic.compactFrom : resumeId) &&
                 (row.generation || 0) === topicGeneration
                 && !signal?.aborted && handle.active;
             }

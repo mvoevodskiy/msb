@@ -1,3 +1,4 @@
+import { queueTopicCompact } from '../sessions/topic-continuation.mjs';
 import { readClaudeVersion } from './claude-version.mjs';
 import { runClaudeTurn } from './claude.mjs';
 import { resolveEffort, resolveModel, resolvePermMode } from '../state.mjs';
@@ -18,8 +19,9 @@ export async function compactSession(state, { signal, isCurrent = async () => tr
     return { ok: false, error: 'Нет активной CC-сессии. Напиши что-нибудь сначала.' };
   }
   const provider = state.extAuthBypass || 'claude';
-  if (provider === 'codex') {
-    if (!compactProvider) return { ok: false, error: 'Сжатие Codex пока не подключено.' };
+  const portable = topic && ['cursor','grok','qwen','openai'].includes(provider);
+  if (provider === 'codex' || portable) {
+    if (!portable && !compactProvider) return { ok: false, error: 'Сжатие Codex пока не подключено.' };
     if (signal?.aborted) return { ok: false, aborted: true };
     try {
       const cwd = await resolveProjectCwd(state, env);
@@ -27,6 +29,7 @@ export async function compactSession(state, { signal, isCurrent = async () => tr
         return { ok: false, error: TOPIC_RESUME_ERROR };
       }
       if (signal?.aborted || !await isCurrent()) return { ok: false, aborted: true };
+      if (portable) return queueTopicCompact(state,topic,{env,signal,isCurrent});
       return compactProvider(state, { signal, isCurrent, cwd });
     } catch (error) {
       if (error?.code !== 'PROJECT_NOT_FOUND') throw error;

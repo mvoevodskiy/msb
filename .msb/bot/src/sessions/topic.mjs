@@ -207,6 +207,7 @@ export function bindTopicResult(state, topic, result) {
     delete row.nativeSessions[next];
     if (!Object.keys(row.nativeSessions).length) delete row.nativeSessions;
   }
+  delete row.compactFrom;
   row.sessionId = result.sessionId;
   if (next) row.providerId = next;
   if (topic.scope) row.sessionScope = topic.scope;
@@ -334,6 +335,7 @@ export function clearTopicSession(state, threadId) {
   delete row.sessionId;
   delete row.sessionScope;
   delete row.nativeSessions;
+  delete row.compactFrom;
   delete row.compactOffered;
   delete row.transcriptPending;
   row.generation = (row.generation || 0) + 1;
