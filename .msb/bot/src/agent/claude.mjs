@@ -1,5 +1,5 @@
 /**
- * Запуск Claude Code CLI в режиме stream-json.
+ * Общий запуск провайдеров через stream-json. Изоляция параметров Claude — [тест](../../tests/steer-envelope.test.mjs).
  * Контракт совместим с закрытым [msb/agent-cc]. Ход запускает [runner](../providers/shim/run-turn.mjs) напрямую.
  * Навигация: [Исполнение](./README.md), [provider runner](../providers/shim/run-turn.mjs).
  * Managed MCP launch metadata comes from [turn preparation](../mcp/launch.mjs).
@@ -197,7 +197,8 @@ export async function runClaudeTurn(opts) {
   );
 
   // Resolve against the endpoint and explicit auth actually supplied to the child.
-  const creds = opts.isolated ? { oauth: resolveSavedClaudeOAuth(sourceEnv), anthropic: '' } : resolveClaudeCreds(toolEnv);
+  const nativeClaude = turnProviderId === 'claude';
+  const creds = !nativeClaude ? {} : opts.isolated ? { oauth: resolveSavedClaudeOAuth(sourceEnv), anthropic: '' } : resolveClaudeCreds(toolEnv);
 
   return new Promise((resolve, reject) => {
     let child;
@@ -237,14 +238,21 @@ export async function runClaudeTurn(opts) {
           MSB_CODEX_INTRO_SCHEMA: opts.codexIntroSummary
             ? fileURLToPath(new URL('./intro-summary.schema.json', import.meta.url)) : undefined,
           CI: '1',
-          ANTHROPIC_BASE_URL: toolEnv.ANTHROPIC_BASE_URL,
-          ANTHROPIC_AUTH_TOKEN: toolEnv.ANTHROPIC_AUTH_TOKEN,
-          CLAUDE_CODE_OAUTH_TOKEN: creds.oauth || toolEnv.CLAUDE_CODE_OAUTH_TOKEN,
-          ...(creds.anthropic && !opts.isolated
-            ? { ANTHROPIC_API_KEY: creds.anthropic, MSB_ANTHROPIC_API_KEY: creds.anthropic }
-            : {}),
-          CLAUDE_CODE_AUTO_COMPACT_WINDOW: compact?.window ?? (process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || '200000'),
-          CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: compact?.percent ?? (process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE || '90'),
+          ...(nativeClaude ? {
+            ANTHROPIC_BASE_URL: toolEnv.ANTHROPIC_BASE_URL,
+            ANTHROPIC_AUTH_TOKEN: toolEnv.ANTHROPIC_AUTH_TOKEN,
+            CLAUDE_CODE_OAUTH_TOKEN: creds.oauth || toolEnv.CLAUDE_CODE_OAUTH_TOKEN,
+            ...(creds.anthropic && !opts.isolated
+              ? { ANTHROPIC_API_KEY: creds.anthropic, MSB_ANTHROPIC_API_KEY: creds.anthropic }
+              : {}),
+            CLAUDE_CODE_AUTO_COMPACT_WINDOW: compact?.window ?? (process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW || '200000'),
+            CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: compact?.percent ?? (process.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE || '90'),
+          } : {
+            ANTHROPIC_BASE_URL: undefined, ANTHROPIC_AUTH_TOKEN: undefined,
+            CLAUDE_CODE_OAUTH_TOKEN: undefined, ANTHROPIC_API_KEY: undefined,
+            MSB_ANTHROPIC_API_KEY: undefined, IIA_ANTHROPIC_API_KEY: undefined,
+            CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined, CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: undefined,
+          }),
         },
         stdio: steerViaFd ? ['pipe', 'pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe'],
         detached: true,

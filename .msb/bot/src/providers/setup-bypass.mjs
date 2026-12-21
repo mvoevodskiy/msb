@@ -92,7 +92,7 @@ export async function syncExtAuthGate(env = process.env, home = env.HOME || os.h
     }
     if (store.active !== 'codex') await setActive('codex', env, home);
   }
-  if (claudeOk === undefined) claudeOk = await hasClaudeCreds(env);
+  if (provider.id === 'claude' && claudeOk === undefined) claudeOk = await hasClaudeCreds(env);
   // A transient loss of the selected CLI's credentials must not discard its
   // conversation. The adapter still reports missing auth on the next turn.
   if (provider.id !== 'claude' && !configured && state[EXT_AUTH_FLAG] === provider.id) {

@@ -10,6 +10,7 @@ const fakeCli = `#!${process.execPath}
 const net = require('node:net');
 const emit = x => process.stdout.write(JSON.stringify(x) + '\\n');
 const provider = process.env.MSB_TURN_PROVIDER || 'claude';
+if (provider === 'qwen' && (process.env.CLAUDE_CODE_OAUTH_TOKEN || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW)) process.exit(13);
 let buf = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => { buf += chunk; });
@@ -116,6 +117,9 @@ test('Cursor overlay turn opens the same steer control fd as Codex', async t => 
 });
 
 test('Qwen does not open a steer control fd', async t => {
+  const before = process.env;
+  process.env = { ...before, CLAUDE_CODE_OAUTH_TOKEN: 'synthetic', ANTHROPIC_API_KEY: 'synthetic' };
+  t.after(() => { process.env = before; });
   const cwd = await withFakeCli(t);
   const notices = [];
   const response = await runClaudeTurn({
