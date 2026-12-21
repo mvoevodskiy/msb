@@ -85,7 +85,7 @@ export async function bootstrapWorkspaceReady(workspace, { introductionActive = 
 }
 
 export const WORKSPACE_DEFAULTS = {
-  'CLAUDE.md': '# Мои правила\n\nЗдесь можно записать персональные настройки работы.\n',
+  'AGENTS.md': '# Мои правила\n\nЗдесь можно записать персональные настройки работы.\n',
   'MEMORY.md': '# Память\n\n## Факты\n\n## Предпочтения\n\n## Важные решения\n',
   'MISSION.md': '# Миссия\n\nЗачем ты здесь и что строишь.\n',
   'GOALS.md': '# Цели\n\nТекущие цели с приоритетами и сроками.\n',

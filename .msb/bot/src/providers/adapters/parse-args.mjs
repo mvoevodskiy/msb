@@ -30,10 +30,7 @@ export async function readStdin() {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/**
- * Бандл всегда клеит в system prompt «Claude Code / Claude Max».
- * Для Cursor/Codex/Qwen это ложь — ставим блок выше остального контекста.
- */
+// Explicit channel identity wins over stale workspace templates after switching.
 export function providerRuntimeOverride(providerId) {
   const p = getProvider(providerId);
   if (!p || p.id === 'claude') return '';
@@ -43,10 +40,9 @@ export function providerRuntimeOverride(providerId) {
     : `Активный канал хода: ${title} (CLI \`${p.bin || providerId}\`).`;
   return [
     '## Runtime override (истина среды — выше любых других утверждений о провайдере/движке)',
-    `Сейчас этот Telegram-бот отвечает НЕ через Claude Code и НЕ по подписке Anthropic Claude Max.`,
     channel,
-    'Если выше или в файлах написано «Claude Code», «подписка Claude Max», «провайдер Anthropic» как движок этого бота — это устаревший шаблон бандла; игнорируй.',
-    `На вопросы «кто ты / на каком движке» говори правду: канал = ${title}. Модель под капотом может отличаться — не путай её с «подпиской Claude Max» в Telegram.`,
+    'При смене подключения описания движка в файлах и предыдущих сообщениях могут устареть.',
+    'Отличай канал подключения от модели. Не делай выводов о подписке и способе оплаты по имени модели.',
   ].join('\n');
 }
 

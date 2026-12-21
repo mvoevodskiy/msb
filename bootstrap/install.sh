@@ -167,7 +167,7 @@ copy_platform() {
   [[ -d "$seed" ]] || seed="$SOURCE/bootstrap/workspace-seed"
   [[ -d "$seed" ]] || die "нет bootstrap/workspace-seed"
 
-  if [[ -f "$WORKSPACE/CLAUDE.md" && "${RESET_WORKSPACE:-0}" != "1" ]]; then
+  if [[ ( -f "$WORKSPACE/AGENTS.md" || -f "$WORKSPACE/CLAUDE.md" ) && "${RESET_WORKSPACE:-0}" != "1" ]]; then
     warn "workspace уже есть — не перезаписываю (UPDATE-POLICY). Сброс: --reset-workspace"
   else
     log "копирование workspace-seed → $WORKSPACE"

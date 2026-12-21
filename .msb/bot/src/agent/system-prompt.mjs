@@ -13,7 +13,7 @@ import { findGitRoot, gitProtocolPrompt, projectKnowledgePrompt, stripChatOnly, 
 /** The routing manual is noise for ordinary turns: include it only when the request is about it. */
 export const ROUTING_RELEVANT = /маршрутиз|routing|settings\.yaml|(?:^|\s)\/type\b|режим\p{L}* задач/iu;
 
-const FILES = ['SOUL.md', 'CLAUDE.md', 'USER.md', 'PREFERENCES.md', 'MEMORY.md', 'TELEGRAM-TOOLS.md'];
+const FILES = ['SOUL.md', 'AGENTS.md', 'CLAUDE.md', 'USER.md', 'PREFERENCES.md', 'MEMORY.md', 'TELEGRAM-TOOLS.md'];
 
 /**
  * Собирает append-system-prompt из workspace (как context-loader закрытого ядра, упрощённо).
@@ -38,6 +38,7 @@ export async function buildSystemPromptSections({ env = process.env, workspace =
   const files = [];
   const add = (key, text, file) => { if (text) sections.push({ key, text }); if (text && file) files.push(file); };
   const workTurn = path.resolve(cwd) !== path.resolve(workspace);
+  let commonRules;
   for (const name of FILES) {
     const file = path.join(workspace, name);
     try {
@@ -45,6 +46,8 @@ export async function buildSystemPromptSections({ env = process.env, workspace =
       const body = name === 'MEMORY.md'
         ? filterMemory(text, { botId: profile.botId(env), projects, file }).text
         : (name === 'SOUL.md' && workTurn ? stripChatOnly(text) : text).trim();
+      if (name === 'AGENTS.md') commonRules = body;
+      if (name === 'CLAUDE.md' && commonRules === body) continue;
       if (body) add('file:' + name, '# ' + name + '\n\n' + body, file);
     } catch {
       /* optional */

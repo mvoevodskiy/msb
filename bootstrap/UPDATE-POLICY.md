@@ -13,7 +13,7 @@
 | Слой | Примеры | При обновлении |
 |------|---------|----------------|
 | **Система / бот** | `.msb/bot/index.js`, `bot/ext/**` (если так задумано), `puller.cjs`, `sync.cjs`, `guard/`, `dialogue-mcp/`, `/usr/local/bin/bot-ctl.sh`, `msb-engine`, unit’ы `msb-*`, package-lock бота | Можно **заменять** целиком (с откатом по политике платформы) |
-| **Владелец / инстанс** | `workspace/CLAUDE.md`, `SOUL.md`, `USER.md`, `MEMORY.md`, `memory/**`, `ops/**` (учёт, реестры), `avatar/**`, `projects/**`, `.msb/.env`, `bots/<id>/.env`, `bots/<id>/state.json`, sessions/transcripts/traces, `ext-providers.json`, **`<root>/local/**`** (локальные пакеты обвязки) | **Не перезаписывать** wholesale. Только seed при *первой* установке или явный запрос владельца |
+| **Владелец / инстанс** | `workspace/AGENTS.md`, `workspace/CLAUDE.md`, `SOUL.md`, `USER.md`, `MEMORY.md`, `memory/**`, `ops/**` (учёт, реестры), `avatar/**`, `projects/**`, `.msb/.env`, `bots/<id>/.env`, `bots/<id>/state.json`, sessions/transcripts/traces, `ext-providers.json`, **`<root>/local/**`** (локальные пакеты обвязки) | **Не перезаписывать** wholesale. Только seed при *первой* установке или явный запрос владельца |
 
 Локальные доработки владельца — только в `<root>/local/ext/<id>/` ([контракт](../.msb/bot/src/providers/local-ext/README.md)).
 Правки файлов релиза «поверх» обновления — неподдерживаемый путь. `applyExt` / deploy
@@ -22,9 +22,9 @@
 `bootstrap/install.sh` на уже живом сервере **не** должен молча делать `rsync --delete` по `workspace/`.  
 Повторный прогон: система — да; workspace — только если передан явный флаг вроде `--reset-workspace` (осознанный сброс).
 
-## Документы workspace (CLAUDE.md и подобные)
+## Документы workspace (AGENTS.md и прежний CLAUDE.md)
 
-Если платформе нужно добавить правила в `CLAUDE.md` / `SOUL.md` / skill:
+Если платформе нужно добавить правила в `AGENTS.md` / `CLAUDE.md` / `SOUL.md` / skill:
 
 1. **Запрещено** подменять файл целиком копией из репо/бандла.
 2. **Разрешено** умное обновление: вставить или обновить только блоки с маркерами:

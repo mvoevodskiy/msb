@@ -17,7 +17,7 @@ SOURCE → TARGET
 .msb/*.md                 → /home/client/.msb/
 
 bootstrap/workspace-seed/ → /home/client/workspace/   # ТОЛЬКО seed
-  CLAUDE.md, SOUL.md — без личности владельца и без продуктов
+  AGENTS.md, SOUL.md — без личности владельца и без продуктов
   SERVICES.md, TELEGRAM-TOOLS.md, tools/, .claude/skills/_always/
   ops/costs.md — пустой шаблон
   НЕ копировать: memory содержимое

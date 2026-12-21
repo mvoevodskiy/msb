@@ -25,7 +25,8 @@ test('parseClaudeArgv extracts model resume and system prompt', () => {
 test('providerRuntimeOverride corrects Claude Max template for cursor', () => {
   const text = providerRuntimeOverride('cursor');
   assert.match(text, /Cursor/);
-  assert.match(text, /НЕ через Claude Code/);
+  assert.doesNotMatch(text, /Claude|Anthropic/);
+  assert.match(text, /описания движка/);
   assert.equal(providerRuntimeOverride('claude'), '');
 });
 

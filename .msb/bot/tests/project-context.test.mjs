@@ -76,3 +76,16 @@ test('project context: decisions log keeps its newest tail within the budget',as
  assert.ok(text.includes('Журнал решений'));assert.ok(text.includes('decision-1999'));
  assert.equal(text.includes('decision-0\n'),false);assert.ok(text.includes('начало журнала опущено'));
 });
+
+test('shared AGENTS rules reach all adapters and do not duplicate legacy instructions',async t=>{
+ const f=await files(t);
+ const read=()=>buildSystemPrompt({env:f.env,workspace:f.base,cwd:f.cwd});
+ await fs.writeFile(path.join(f.base,'AGENTS.md'),'portable fixture rule');
+ assert.match(await read(),/portable fixture rule/);
+ await fs.writeFile(path.join(f.base,'CLAUDE.md'),'portable fixture rule');
+ assert.equal((await read()).split('portable fixture rule').length,2);
+ await fs.writeFile(path.join(f.base,'CLAUDE.md'),'legacy owner rule');
+ const both=await read();
+ assert.match(both,/portable fixture rule/);
+ assert.match(both,/legacy owner rule/);
+});
