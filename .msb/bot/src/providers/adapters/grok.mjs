@@ -98,7 +98,7 @@ export async function runGrokTurn({ prompt, parsed, cwd, env, onSteerReady, sign
     { key, native },
   );
 
-  if (typeof onSteerReady === 'function') {
+  if (typeof onSteerReady === 'function' || childEnv.MSB_TURN_ACP_TEMPLATES) {
     const raw = await runGrokAcpTurn({
       bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal,
     });

@@ -11,6 +11,7 @@ import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { isCursorSessionId } from './cursor.mjs';
 import { createTurnText, isAcpToolUpdate } from './turn-text.mjs';
+import { acpMcpServers, requestAcpSession } from './acp-mcp.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runCursorAcpTurn({
@@ -94,24 +95,25 @@ export async function runCursorAcpTurn({
     signal?.addEventListener('abort', onAbort, { once: true });
     finishTimer = setTimeout(() => finish('Cursor timeout'), timeoutMs);
 
-    await rpc.request('initialize', {
+    const init = await rpc.request('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'msb_cursor', version: '1' },
     });
     await rpc.request('authenticate', { methodId: 'cursor_login' });
 
+    const mcpServers = await acpMcpServers('cursor',init,childEnv);
     if (resumeId && isCursorSessionId(resumeId)) {
       try {
-        const loaded = await rpc.request('session/load', { sessionId: resumeId, cwd, mcpServers: [] });
+        const loaded = await requestAcpSession(rpc,'session/load', { sessionId: resumeId, cwd, mcpServers });
         sessionId = loaded?.sessionId || resumeId;
       } catch {
         if (requireSameSession) throw Error('Не удалось продолжить сессию темы Cursor.');
-        const created = await rpc.request('session/new', { cwd, mcpServers: [] });
+        const created = await requestAcpSession(rpc,'session/new', { cwd, mcpServers });
         sessionId = created?.sessionId;
       }
     } else {
-      const created = await rpc.request('session/new', { cwd, mcpServers: [] });
+      const created = await requestAcpSession(rpc,'session/new', { cwd, mcpServers });
       sessionId = created?.sessionId;
     }
     if (!isCursorSessionId(sessionId)) throw Error('Cursor session ID missing');

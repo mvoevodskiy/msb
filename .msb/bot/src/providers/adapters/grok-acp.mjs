@@ -13,6 +13,7 @@ import { turnTimeoutMs } from '../turn-timeout.mjs';
 import { spawn } from 'node:child_process';
 import { isGrokSessionId } from './grok.mjs';
 import { createTurnText, isAcpToolUpdate } from './turn-text.mjs';
+import { acpMcpServers, requestAcpSession } from './acp-mcp.mjs';
 import { createAcpRpc, acpTextPrompt, allowOncePermission } from './acp-rpc.mjs';
 
 export async function runGrokAcpTurn({
@@ -119,16 +120,17 @@ export async function runGrokAcpTurn({
       // Some builds already have a session from ~/.grok/auth.json.
     }
 
+    const mcpServers = await acpMcpServers('grok',init,childEnv);
     if (resumeId && isGrokSessionId(resumeId)) {
       try {
-        const loaded = await rpc.request('session/load', { sessionId: resumeId, cwd, mcpServers: [] });
+        const loaded = await requestAcpSession(rpc,'session/load', { sessionId: resumeId, cwd, mcpServers });
         sessionId = loaded?.sessionId || resumeId;
       } catch {
-        const created = await rpc.request('session/new', { cwd, mcpServers: [] });
+        const created = await requestAcpSession(rpc,'session/new', { cwd, mcpServers });
         sessionId = created?.sessionId;
       }
     } else {
-      const created = await rpc.request('session/new', { cwd, mcpServers: [] });
+      const created = await requestAcpSession(rpc,'session/new', { cwd, mcpServers });
       sessionId = created?.sessionId;
     }
     if (!isGrokSessionId(sessionId)) throw Error('Grok session ID missing');

@@ -4,6 +4,7 @@
  * [Codex projection](../../../../.msb/bot/src/providers/codex-mcp-launch.mjs).
  * [Launch checks](../../tests/mcp-launch.test.mjs).
  */
+import {acpTemplatesSupported} from '../providers/adapters/acp-mcp.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,10 @@ import {stageCodexMcp} from '../../shared/codex-mcp-profile.mjs';
 import {claudeMcpPermission} from './claude.mjs';
 
 export async function prepareMcpLaunch(state,provider,env=process.env,cwd=process.cwd()) {
+  if(acpTemplatesSupported(provider)) {
+    const acpTemplates=configuredMcpTemplates(state,provider).map(({name,key})=>({name,key}));
+    return acpTemplates.length ? {acpTemplates} : null;
+  }
   if(provider!=='claude' && provider!=='codex')return null;
   const templates=configuredMcpTemplates(state,provider);
   const custom=await configuredCustomMcp(state,provider,env);

@@ -3,6 +3,7 @@
  * [Arm callback](../routes/workspace.mjs), [state writer](../../mcp/managed.mjs),
  * [ingress checks](../../../tests/mcp-setup.test.mjs).
  */
+import {acpTemplatesSupported} from '../../providers/adapters/acp-mcp.mjs';
 import {loadState} from '../../state.mjs';
 import {statePath} from '../../paths.mjs';
 import {mcpTemplate} from '../../../shared/mcp-templates.mjs';
@@ -38,6 +39,7 @@ export async function handleMcpInput({ctx,text,pending,chatId}) {
   if(draft.provider==='oc'){
     const result=await setupOpenClawTemplate({template,value,profile:draft.profile});
     if(result.providerChanged)await ctx.reply(changed);
+    else if(result.ok && acpTemplatesSupported(draft.provider))await ctx.reply('Ключ сохранён. Агент получит шаблон при поддержке HTTP MCP через ACP.');
     else if(result.ok)await ctx.reply('✔ <b>'+template.name+'</b> подключён. Ключ сохранён — можно отправлять задачу.',html);
     else if(result.keySaved)await ctx.reply('✔ Ключ <b>'+template.name+'</b> сохранён.\n\n⚠️ Быстрые инструменты подключить не удалось. Можно повторить позже через /start → 🔌 MCP.',html);
     else await ctx.reply('❌ Ошибка подключения. Проверь настройки бота и попробуй ещё раз.');
@@ -55,6 +57,7 @@ export async function handleMcpInput({ctx,text,pending,chatId}) {
   }
   const result=await enrollMcpTemplate({provider:draft.provider,name:template.name,value});
   if(result.providerChanged)await ctx.reply(changed);
+  else if(result.ok && acpTemplatesSupported(draft.provider))await ctx.reply('Ключ сохранён. Агент получит шаблон при поддержке HTTP MCP через ACP.');
   else if(result.ok)await ctx.reply(`✔ <b>${template.name}</b> подключён. Ключ сохранён — можно отправлять задачу.`,html);
   else if(result.keySaved)await ctx.reply('❌ Не удалось сохранить подключение MCP. Ключ сохранён.');
   else await ctx.reply('❌ Ошибка подключения. Проверь настройки бота и попробуй ещё раз.');

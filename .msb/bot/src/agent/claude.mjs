@@ -221,6 +221,7 @@ export async function runClaudeTurn(opts) {
           ...toolEnv,
           ...opts.mcp?.env,
           ...opts.codexProfile,
+          MSB_TURN_ACP_TEMPLATES: opts.mcp?.acpTemplates ? JSON.stringify(opts.mcp.acpTemplates) : undefined,
           MSB_TURN_MCP_TEMPLATES: opts.mcp?.codexTemplates?.join(','),
           MSB_TURN_MCP_REMOVE: opts.mcp?.codexNativeRemoval?JSON.stringify(opts.mcp.codexNativeRemoval):undefined,
           MSB_TURN_MCP_CUSTOM: opts.mcp?.codexCustom?JSON.stringify(opts.mcp.codexCustom):undefined,

@@ -2,6 +2,7 @@
  * Old template list and token prompts. Input lives in [MCP form](../forms/mcp.mjs).
  * [Callbacks](../routes/workspace.mjs), [ingress checks](../../../tests/mcp-setup.test.mjs).
  */
+import {acpTemplatesSupported} from '../../providers/adapters/acp-mcp.mjs';
 import {InlineKeyboard} from 'grammy';
 import {BLANK} from './shared.mjs';
 import {codexManagedMcpName} from '../../../shared/codex-mcp-name.mjs';
@@ -29,9 +30,12 @@ export function mcpAddScreen({entries=[],provider}={},nativeEntries=entries) {
     keyboard.text(label,'mcp:setup:'+name);
   }
   if(lines.length)keyboard.row();
-  const description=lines.length?`Шаблоны:\n\n${lines.join('\n\n')}\n\nИли скажи агенту:`:'Шаблоны уже подключены.\n\nСкажи агенту:';
+  const description=acpTemplatesSupported(provider)
+    ? [...lines,'Шаблоны доступны, если агент поддерживает HTTP MCP через ACP.'].join('\n\n')
+    : lines.length?`Шаблоны:\n\n${lines.join('\n\n')}\n\nИли скажи агенту:`:'Шаблоны уже подключены.\n\nСкажи агенту:';
+  const custom=acpTemplatesSupported(provider)?'':'\n&gt; <code>подключи MCP сервер [название]</code>';
   return {
-    text:`🔌 <b>Добавить MCP сервер</b>\n\n${description}\n&gt; <code>подключи MCP сервер [название]</code>\n${BLANK}`,
+    text:`🔌 <b>Добавить MCP сервер</b>\n\n${description}${custom}\n${BLANK}`,
     keyboard:keyboard.text('« Назад',provider==='oc'?'menu:mcp':'mcp:folder:workspace'),
     disablePreview:true,
   };

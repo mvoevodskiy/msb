@@ -91,7 +91,7 @@ export async function runCursorTurn({ prompt, parsed, cwd, env, onSteerReady, si
   const childEnv = applyCursorAuthEnv({ ...envPath }, { key, native });
 
   // ACP checks a pinned session before sending the prompt and supports foreground steer.
-  if (pinnedResume || typeof onSteerReady === 'function') {
+  if (pinnedResume || typeof onSteerReady === 'function' || childEnv.MSB_TURN_ACP_TEMPLATES) {
     const raw = await runCursorAcpTurn({
       bin, cwd, childEnv, model, resumeId, prompt, onSteerReady, signal, requireSameSession: pinnedResume,
     });

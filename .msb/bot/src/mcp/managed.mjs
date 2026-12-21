@@ -4,6 +4,7 @@
  * [Telegram setup](../telegram/forms/mcp.mjs), [catalog routes](../telegram/routes/workspace.mjs),
  * [turn preparation](./launch.mjs), [owner/isolated scope checks](../../tests/mcp-setup.test.mjs).
  */
+import {acpTemplatesSupported} from '../providers/adapters/acp-mcp.mjs';
 import {isConfigObject} from '../../shared/mcp-user-entries.mjs';
 import {mcpTemplate} from '../../shared/mcp-templates.mjs';
 import {codexManagedMcpName} from '../../shared/codex-mcp-name.mjs';
@@ -19,8 +20,8 @@ import {recordNativeMcpRemoval,visibleNativeMcp} from './native-removal.mjs';
 import {nativeMcpScope} from '../../shared/mcp-native-scope.mjs';
 
 export const supportsManagedMcp=provider=>provider==='claude' || provider==='codex';
-export const supportsMcpTemplate=provider=>provider==='oc' || supportsManagedMcp(provider);
-const templateProviders=['claude','codex','oc'];
+export const supportsMcpTemplate=provider=>provider==='oc' || acpTemplatesSupported(provider) || supportsManagedMcp(provider);
+const templateProviders=['claude','codex','oc','cursor','grok'];
 
 const scopedEnvKey=(template,provider)=>template.key+'_'+provider.toUpperCase();
 
@@ -52,12 +53,12 @@ export function configuredMcpTemplates(state,provider) {
 
 export function managedMcpRows(state,provider,env=process.env) {
   // An OpenClaw key reference does not establish a native registration.
-  if(!supportsManagedMcp(provider))return [];
+  if(!supportsManagedMcp(provider) && !acpTemplatesSupported(provider))return [];
   const root=statePath(env);
   const templates=configuredMcpTemplates(state,provider).map(({name})=>({name,transport:'http'}));
   const custom=customRecords(state,provider).map(([name,{transport}])=>({name,transport,replacesNative:true}));
   return [...templates,...custom].map(row=>({
-    ...row,root,managed:true,toolName:provider==='codex'?codexManagedMcpName(row.name,env):row.name,
+    ...row,root,managed:true,...(acpTemplatesSupported(provider)?{status:'при поддержке HTTP MCP в ACP'}:{}),toolName:provider==='codex'?codexManagedMcpName(row.name,env):row.name,
   }));
 }
 
