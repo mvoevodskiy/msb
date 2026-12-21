@@ -23,7 +23,7 @@ test('engine view reads canonical CLI selection without modifying settings or as
   const before = await fs.readFile(file, 'utf8');
   const view = await buildEngineProviderView({ engine: 'cc', extAuthBypass: 'cursor' }, env, home);
   assert.equal(view.activeTitle, 'Codex');
-  assert.deepEqual(view.choices, [{ text: '🧠 Codex ✓', callback_data: 'ext:conn:set:codex' }]);
+  assert.deepEqual(view.choices.slice(0,1), [{ text: '🧠 Codex ✓', callback_data: 'ext:conn:set:codex' }]);
   assert.equal(await fs.readFile(file, 'utf8'), before);
   assert.equal(await fs.stat(path.join(home, '.codex')).then(() => true, () => false), false);
   const oc = await buildEngineProviderView({ engine: 'oc' }, env, home);
@@ -56,7 +56,7 @@ test('engine screen preserves baseline controls and renders the optional Codex r
   const base = await enginesScreen(state, env);
   const extended = await enginesScreen(state, env, provider);
   const buttons = extended.keyboard.inline_keyboard.flat();
-  assert.deepEqual(buttons.filter(b => b.callback_data !== 'ext:conn:set:codex'), base.keyboard.inline_keyboard.flat());
+  assert.deepEqual(buttons.filter(b => !b.callback_data.startsWith('ext:conn:set:')), base.keyboard.inline_keyboard.flat());
   assert.equal(buttons.filter(b => b.callback_data === 'ext:conn:set:codex').length, 1);
   assert.match(extended.text, /Сейчас отвечает: <b>Codex<\/b>/);
   assert.ok(buttons.some(b => b.callback_data === 'settings:engine:set:cc'));
@@ -73,4 +73,14 @@ test('core without the extension has no unsupported Codex callback; bridge belon
   assert.equal(await new Installed()[Symbol.for('msb.engineProviderView')]({}), null);
   const view = await enginesScreen({ engine: 'cc' }, env);
   assert.ok(!view.keyboard.inline_keyboard.flat().some(b => b.callback_data === 'ext:conn:set:codex'));
+});
+
+test('engine shortcuts follow provider registry, active bot and disabled list', async t => {
+  const {home,env,file} = await fixture(t,'grok');
+  const view = await buildEngineProviderView({},env,home);
+  assert.deepEqual(view.choices.map(c=>c.callback_data).sort(),
+    ['codex','cursor','grok','openai','qwen'].map(id=>'ext:conn:set:'+id));
+  assert.deepEqual(view.choices.filter(c=>c.text.endsWith('✓')).map(c=>c.callback_data),['ext:conn:set:grok']);
+  await fs.writeFile(file,JSON.stringify({active:'cursor',disabled:['grok','qwen']}));
+  assert.equal((await buildEngineProviderView({},env,home)).choices.length,3);
 });
