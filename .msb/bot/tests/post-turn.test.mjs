@@ -74,3 +74,10 @@ test('turn time limit is configurable and bounded', () => {
   assert.equal(turnTimeoutMs({ MSB_TURN_TIMEOUT_MIN: '1' }), 5 * 60_000);
   assert.equal(turnTimeoutMs({ MSB_TURN_TIMEOUT_MIN: '9999' }), 240 * 60_000);
 });
+
+test('an empty .git directory cannot turn Git diagnostics into a Telegram change summary', async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'empty-git-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  await fs.mkdir(path.join(root,'.git'));
+  assert.equal(await gitSnapshot(root),null);
+});

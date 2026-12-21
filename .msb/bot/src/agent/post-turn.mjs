@@ -43,6 +43,7 @@ export async function gitSnapshot(cwd) {
   if (!root) return null;
   const [status, head] = await Promise.all([run('git', ['status', '--porcelain'], { cwd: root, timeoutMs: 20_000 }),
     run('git', ['rev-parse', 'HEAD'], { cwd: root, timeoutMs: 20_000 })]);
+  if (status.code !== 0) return null;
   return { root, status: status.out.trim(), head: head.code === 0 ? head.out.trim() : '' };
 }
 
@@ -52,7 +53,8 @@ export async function gitChangeSummary(before) {
   if (!after) return null;
   const commits = before.head && after.head && before.head !== after.head
     ? Number((await run('git', ['rev-list', '--count', before.head + '..' + after.head], { cwd: before.root })).out.trim()) || 0 : 0;
-  const stat = (await run('git', ['diff', '--shortstat'], { cwd: before.root, timeoutMs: 20_000 })).out.trim();
+  const diff = await run('git', ['diff', '--shortstat'], { cwd: before.root, timeoutMs: 20_000 });
+  const stat = diff.code === 0 ? diff.out.trim() : '';
   return { after, commits, stat, changed: after.status !== before.status || after.head !== before.head };
 }
 
