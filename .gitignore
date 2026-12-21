@@ -9,3 +9,9 @@ bots-runtime/
 
 __pycache__/
 *.py[cod]
+
+# Local portal watcher state
+/tools/portal-watch/agent.pid
+/tools/portal-watch/restarts.count
+/tools/portal-watch/status.txt
+/tools/portal-watch/watch.lock
