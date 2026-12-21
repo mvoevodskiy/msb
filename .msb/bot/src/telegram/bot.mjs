@@ -45,6 +45,7 @@ import { projectPath } from '../projects/paths.mjs';
 import { resolveProjectDirectory } from '../projects/paths.mjs';
 import { compactDecision, messageThread, privateDialogueAddress, sessionTopicName,
   sharedSessionBelongsToTopic, topicRowForAddress, withTopicSession } from '../sessions/topic.mjs';
+import { currentTopicState } from '../sessions/topic-continuation.mjs';
 import { topicMiddleware } from './topic-menu.mjs';
 import { routedTopicInput } from './topic-delivery.mjs';
 import { appendTopicTranscript, readTopicTranscriptTail } from './topic-native.mjs';
@@ -970,9 +971,11 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       if (entry.items) {
         if (attachmentProvider) {
           const current = (await loadState()).state;
-          if (entry.items.some(item => item.batchAttachment && (item.attachmentProvider !== attachmentProvider ||
-              attachmentTarget(current,item.ctx) !== attachmentProvider))) {
-            throw Error('Движок сменился. Отправь вложение заново.');
+          for (const item of entry.items) {
+            if (item.batchAttachment && (item.attachmentProvider !== attachmentProvider ||
+                await attachmentTarget(current,item.ctx) !== attachmentProvider)) {
+              throw Error('Движок сменился. Отправь вложение заново.');
+            }
           }
         }
         text = await prepareBatch(entry, cfg.botToken, signal);
@@ -1320,9 +1323,9 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     inbox.push({ ctx, text: '', voice: true });
   }
 
-  function attachmentTarget(state,ctx) {
+  async function attachmentTarget(state,ctx) {
     const address = routedTopicInput(ctx)?.address ?? privateDialogueAddress(state,ctx);
-    return batchProvider(withTopicSession(state,topicRowForAddress(state,address)));
+    return batchProvider(await currentTopicState(state,address));
   }
 
   async function acceptAttachment(ctx, kind, build) {
@@ -1334,7 +1337,7 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
     if (stopping) return;
     await recoverIntroPending().catch(() => console.error('[msb/bot] introduction recovery unavailable'));
     // Reserve each forwarded photo/document in arrival order, including Telegram groups.
-    const attachmentProvider = attachmentTarget(state,ctx);
+    const attachmentProvider = await attachmentTarget(state,ctx);
     if ((kind === 'document' || kind === 'photo') && attachmentProvider &&
         (isForwarded(ctx.message) || inbox.isCollecting(ctx))) {
       inbox.push({ ...build(false), batchAttachment: kind, attachmentProvider });

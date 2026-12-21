@@ -31,7 +31,7 @@ import { selectedSessionProvider, claimFirstSession, releaseFirstSession } from 
 import {applySessionResult,beginClaudeResumeRecovery} from './session-result.mjs';
 import {rememberCodexUsageSession} from '../sessions/codex-usage-sessions.mjs';
 import {legacyTopicBinding,sharedSessionBelongsToTopic,topicNativeSession,topicProjects,topicRowForAddress,topicSessionScope,withTopicSession} from '../sessions/topic.mjs';
-import { readTopicTranscriptTail } from '../telegram/topic-native.mjs';
+import { currentTopicState, topicContinuation } from '../sessions/topic-continuation.mjs';
 import {canResumeTopic,TOPIC_RESUME_ERROR} from '../sessions/topic-scope.mjs';
 import {captureSkillInstallTarget} from '../skills/install-target.mjs';
 import {portableInstructions} from '../skills/portable.mjs';
@@ -117,7 +117,7 @@ export async function runAgentTurn({
   const changed = {ok:false,error:'provider_changed',text:'Движок сменился. Отправь вложение заново.'};
   if (attachmentProvider && bootstrapScope) {
     const {state:current} = await loadState(env);
-    if (batchProvider(withTopicSession(current,topicRowForAddress(current,telegramTopic)),env) !== attachmentProvider) return changed;
+    if (batchProvider(await currentTopicState(current,telegramTopic,env),env) !== attachmentProvider) return changed;
   }
   if (bootstrapScope && !autonomy && !isAutoTurn) {
     const introduction = await runCodexBootstrap({ scope: bootstrapScope, prompt, env, signal, onStatus,
@@ -222,14 +222,12 @@ export async function runAgentTurn({
   const topicProvider = state.extAuthBypass || 'claude';
   const topicProjectList = boundTopic ? topicProjects(boundTopic, state.activeProject ?? null) : [];
   const topicScope = boundTopic ? topicSessionScope({ projects: topicProjectList, cwd }) : undefined;
-  let freshTopicSession = false;
   if (boundTopic) {
     const native = topicNativeSession(boundTopic, topicProvider);
     if (resumeId && native?.scope && native.scope !== topicScope) {
       resumeId = undefined;
       state = { ...state, ccSessionId: undefined };
     }
-    freshTopicSession = !resumeId && Boolean(boundTopic.sessionId || boundTopic.nativeSessions);
   }
   const topicView = boundTopic ? { ...boundTopic, providerId: topicProvider, sessionId: resumeId } : null;
   if (boundTopic && !await canResumeTopic(state, topicView, telegramTopic.threadId, cwd, env)) {
@@ -274,10 +272,6 @@ export async function runAgentTurn({
     const results = await takeTopicResults({ threadId: telegramTopic?.threadId ?? null, env }).catch(() => '');
     if (results) extra.push(results);
   }
-  if (freshTopicSession && telegramTopic) {
-    const tail = await readTopicTranscriptTail(telegramTopic.threadId, env).catch(() => '');
-    if (tail) extra.push('## Недавняя переписка этой темы\nСессия начата заново (другой агент, проект или каталог). Ниже конец прежней переписки этой темы: продолжай с учётом его.\n\n' + tail);
-  }
   const reminderRail = reminderOwner && !autonomy && !isAutoTurn && isLocalReminderEngine(state.engine);
   if (reminderRail) extra.push(await reminderPrompt(state, reminderOwner, env, checkSavedCodex, checkSavedCursor));
   const built = await buildSystemPromptSections({ env, workspace: baseWorkspace, cwd, timezone: state.timezone || 'UTC',
@@ -293,7 +287,8 @@ export async function runAgentTurn({
   const contextHashes = sectionHashes(built.sections);
   const contextPrompt = delta ? delta.text : built.sections.map(section => section.text).join('\n\n');
   const requestedSkill = !isAutoTurn && !autonomy ? await portableInstructions(prompt,env) : '';
-  const systemPrompt = requestedSkill ? contextPrompt + '\n\n' + requestedSkill : contextPrompt;
+  const continuation = await topicContinuation(boundTopic,providerId,resumeId,telegramTopic,env);
+  const systemPrompt = [contextPrompt,continuation,requestedSkill].filter(Boolean).join('\n\n');
 
   if (signal?.aborted) return aborted();
   mcp=await prepareMcpLaunch(state,providerId,env,cwd);
@@ -432,7 +427,7 @@ export async function runAgentTurn({
   if (result.sessionId && !result.resumeRejected) {
     await updateState(s=>applySessionResult(s,{snapshot:state,reservation:firstSession,result,prompt,signal,
       ...(telegramTopic ? {topic:{...telegramTopic,generation:topicGeneration,sessionId:resumeId,
-        providerId:state.extAuthBypass || 'claude',project:state.activeProject,scope:topicScope,at:Date.now()}} : {}),
+        providerId:state.extAuthBypass || 'claude',project:state.activeProject,scope:topicScope,at:contextNow}} : {}),
     }),env);
   }
 

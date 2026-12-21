@@ -82,3 +82,26 @@ test('an actual agent switch is stamped in the provider store', async () => {
   await setActive('cursor', env, home);
   assert.equal((await loadStore(env, home)).switchedAt, first, 'the same agent is not a switch');
 });
+
+test('returning to a parked provider keeps resume and receives only this topic tail',async t=>{
+  const fs=await import('node:fs/promises');
+  const os=await import('node:os');
+  const path=await import('node:path');
+  const {setActive}=await import('../src/providers/store.mjs');
+  const {writeTopicHandoff}=await import('../src/telegram/topic-native.mjs');
+  const {currentTopicState,topicContinuation}=await import('../src/sessions/topic-continuation.mjs');
+  const HOME=await fs.mkdtemp(path.join(os.tmpdir(),'topic-switch-'));
+  t.after(()=>fs.rm(HOME,{recursive:true,force:true}));
+  const env={HOME,MSB_BOT_ID:'default'};
+  const row={providerId:'grok',sessionId:GROK,agentAt:1,nativeSessions:{cursor:{sessionId:CURSOR}}};
+  const state=base(row);
+  await setActive('cursor',env,HOME);
+  await writeTopicHandoff(7,'last decision',env);
+  await writeTopicHandoff(8,'unrelated',env);
+  const address={chatId:42,threadId:7};
+  const current=await currentTopicState(state,address,env);
+  assert.equal(current.ccSessionId,CURSOR);
+  assert.match(await topicContinuation(row,'cursor',CURSOR,address,env),/last decision$/);
+  assert.equal(await topicContinuation(row,'grok',GROK,address,env),'');
+  assert.equal(await topicContinuation(row,'cursor',CURSOR,null,env),'');
+});
