@@ -11,7 +11,7 @@ const idle = () => async () => {};
 mock.module(url('autonomy/openclaw-reminder-dispatch.mjs'), {namedExports:{createOpenClawReminderDispatcher:idle}});
 mock.module(url('autonomy/reminder-dispatch.mjs'), {namedExports:{createReminderDispatcher:idle}});
 mock.module(url('autonomy/legacy-dispatch.mjs'), {namedExports:{dispatchLegacyTimers:async()=>{},admitLegacyTimerRuns:async()=>[]}});
-mock.module(url('agent/turn.mjs'), {namedExports:{runAgentTurn:async()=>{throw Error('real turn prohibited');},supportsCodexAttachments:()=>false}});
+mock.module(url('agent/turn.mjs'), {namedExports:{runAgentTurn:async()=>{throw Error('real turn prohibited');},batchProvider:()=>null}});
 const owner=await import(url('autonomy/owner-pause.mjs'));
 let observed,admit;
 const atAdmission=new Promise(resolve=>{observed=resolve;});
