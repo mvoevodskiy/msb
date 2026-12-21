@@ -15,10 +15,10 @@ test('compatible scheduled text uses one stateless request and respects provider
   t.after(()=>fs.rm(HOME,{recursive:true,force:true}));
   const env={HOME,MSB_BOT_ID:'default',OPENAI_COMPAT_API_KEY:'fixture-key',OPENAI_COMPAT_BASE_URL:'https://fixture.invalid/v1'};
   const state={engine:'cc',extAuthBypass:'openai'};
-  const action={id:'sample',capability:'none',task:{kind:'prompt',prompt:'Write a short quiz'}};
+  const action={id:'sample',capability:'none',task:{provider:'codex',model:'old-gpt',kind:'prompt',prompt:'Write a short quiz'}};
   const plan=savedPromptPlan(action,state,env);
   assert.deepEqual(plan?.tools,[]);
-  for(const patch of [{helpers:true},{shell:true},{provider:'grok'},{team:[{}]}])
+  for(const patch of [{helpers:true},{shell:true},{team:[{}]}])
     assert.equal(savedPromptPlan({...action,task:{...action.task,...patch}},state,env),undefined);
   await fs.mkdir(actionRoot(env),{recursive:true});
   await saveState(state,env);
@@ -58,7 +58,9 @@ test('Telegram registration and scheduler preserve the text-only boundary',async
   await f.request('Через 15 минут придумай три вопроса');
   assert.match(await f.final(),/Только текст задания/);
   const [entry]=await f.records();
-  assert.equal(entry.task.provider,'openai');
+  assert.equal(entry.task.provider,undefined);
+  assert.equal(entry.task.textOnly,true);
+  assert.deepEqual(savedPromptPlan(entry,{engine:'cc',extAuthBypass:'codex',authMode:'subscription',hasSubscriptionAuth:true},{},true).tools,[]);
   assert.equal(entry.capability,'none');
   assert.equal(savedPromptPlan(entry,{engine:'cc',extAuthBypass:'cursor'},{},false,true),undefined);
   let called=0;

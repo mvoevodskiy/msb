@@ -105,7 +105,7 @@ export async function runClaudeTurn(opts) {
     ? opts.maxTurns : (opts.autonomy ? 50 : DEFAULT_MAX_TURNS);
 
   const allowed =
-    opts.allowedTools?.length > 0
+    opts.isolated ? opts.isolated.tools.join(',') : opts.allowedTools?.length > 0
       ? opts.allowedTools.join(',')
       : [DEFAULT_ALLOWED_TOOLS, ...(opts.mcp?.claudeAllowedTools ?? [])].join(',');
 
@@ -133,7 +133,7 @@ export async function runClaudeTurn(opts) {
     args.push('--tools', opts.isolated.tools.join(','), '--no-session-persistence', '--no-chrome',
       '--setting-sources', '', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
       '--settings', JSON.stringify({ disableAllHooks: true, disableClaudeAiConnectors: true }),
-      '--add-dir', ...opts.isolated.directories);
+      ...(opts.isolated.directories.length ? ['--add-dir', ...opts.isolated.directories] : []));
     if (opts.isolated.agents) args.push('--agents', JSON.stringify(opts.isolated.agents));
   }
 

@@ -46,9 +46,11 @@ function argv({ model, effort, scope, scratch, helpers, usageArgs }, baseUrl) {
     // On the pinned CLI, V2 replaces the legacy attachment-capable helper tools.
     'features.multi_agent': helpers,
     'features.multi_agent_v2': helpers,
-    'mcp_servers.saved_workspace.command': process.execPath,
-    'mcp_servers.saved_workspace.args': [bridge, JSON.stringify(scope)],
-    'mcp_servers.saved_workspace.required': true,
+    ...(scope.tools.length ? {
+      'mcp_servers.saved_workspace.command': process.execPath,
+      'mcp_servers.saved_workspace.args': [bridge, JSON.stringify(scope)],
+      'mcp_servers.saved_workspace.required': true,
+    } : {}),
   };
   if (model) options.model = model;
   if (effort) options.model_reasoning_effort = effort;

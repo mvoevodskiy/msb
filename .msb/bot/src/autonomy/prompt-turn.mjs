@@ -185,7 +185,7 @@ export async function runSavedPrompt(action, plan, { signal, isCurrent, runCodex
     protectedPaths(env, plan.provider),
     plan.provider === 'claude' && plan.tools.includes('Agent') && savedClaudeHelpersSupported(env),
   ]);
-  const directories = [homeDir(env), os.tmpdir()];
+  const directories = plan.tools.length ? [homeDir(env), os.tmpdir()] : [];
   let costPauseDeferred = false;
   const canLaunch = async () => {
     if (turnSignal.aborted || await fs.realpath(logical) !== cwd || !await isCurrent()) return false;

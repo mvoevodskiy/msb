@@ -70,15 +70,17 @@ export function savedPromptPlan(action, state, env = process.env, codexAvailable
   const admitted = provider === 'cursor' ? legacyCursorSavedPrompt(action) : ordinarySavedPrompt(action);
   if (!admitted) return;
   const { task, authority, capability, output } = action;
-  if (provider === 'openai') {
-    if ((task.provider !== provider && capability !== 'none') || (task.provider && task.provider !== provider) || task.helpers || task.team?.length || task.model != null) return;
-    return {provider,tools:[],timeoutMs:planTimeoutMs(action,{cursor:false}),quiet:output?.emptyIsValidOutcome===true};
-  }
-  // Legacy route hints never override the bot. Text-only jobs must retain their tool boundary.
-  if (task.provider === 'openai') return;
-  // Codex and Cursor read their current per-bot model in the isolated adapter.
+  // Older API jobs stored their no-tools contract as a provider pin.
+  // Cursor's unattended CLI cannot enforce that contract.
+  const textOnly = task.textOnly === true || task.provider === 'openai';
   const model = provider === 'claude' ? resolveModel(state) : undefined;
-
+  if (textOnly || provider === 'openai') {
+    if (provider === 'cursor' || task.helpers || task.team?.length) return;
+    if (!textOnly && capability !== 'none') return;
+    return { provider, model, tools: [], timeoutMs: planTimeoutMs(action),
+      quiet: output?.emptyIsValidOutcome === true };
+  }
+  // Codex and Cursor read their current per-bot model in the isolated adapter.
   const tools = [...baseTools];
   if (authority?.profile === 'standard' || authority?.profile === 'inspect' || (capability ?? 'read') === 'read' || capability === 'scan') {
     tools.push(...editTools);

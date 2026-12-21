@@ -511,3 +511,16 @@ test('saved Claude prompt defers when spend pause is set during workspace prepar
   assert.equal((await f.actions())[0].lastStatus, 'ok');
   assert.equal((await loadState()).state.ccSessionId, beforeState.ccSessionId);
 });
+
+test('legacy compatible API tasks use current Claude without gaining tools', async t => {
+  const f = await profile(t, [action('text', {capability:'none',
+    task:{kind:'prompt', prompt:'Quiz', provider:'openai', model:'old-api'}})], {state:{ccModel:'haiku'}});
+  await f.scheduler.tickNow();
+  const [call] = await f.calls();
+  assert.ok(call);
+  assert.equal(value(call,'--model'),'haiku');
+  assert.equal(value(call,'--tools'),'');
+  assert.equal(value(call,'--allowedTools'),'');
+  assert.ok(!call.argv.includes('--add-dir'));
+  assert.equal((await f.runs())[0].status,'ok');
+});
