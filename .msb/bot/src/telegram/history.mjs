@@ -34,7 +34,7 @@ export async function beginTurnHistory({ input, env = process.env, now = Date.no
     // Only a confirmed acknowledgement appends a user row to this same turn.
     reserveSteer(input) {
       if (completed) return null;
-      const text = historyPreview(input);
+      const text = historyPreview(input), steerProvider = providerId;
       let resolve, settled = false;
       const done = new Promise(r => { resolve = r; });
       pending.add(done);
@@ -46,7 +46,7 @@ export async function beginTurnHistory({ input, env = process.env, now = Date.no
           const at = Math.max(lastAcceptedAt, now());
           lastAcceptedAt = at;
           const ts = new Date(at).toISOString();
-          writes = writes.then(() => transcript(ts, { role: 'user', text, providerId: 'codex' }));
+          writes = writes.then(() => transcript(ts, { role: 'user', text, providerId: steerProvider ?? providerId }));
           writes.then(resolve, resolve);
         } else resolve();
         return true;
