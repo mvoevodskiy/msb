@@ -8,7 +8,6 @@ import {
   updateState,
 } from '../state.mjs';
 import { readClaudeVersion } from './claude-version.mjs';
-import { claudeAutoTurnModel } from './models.mjs';
 import { runClaudeTurn } from './claude.mjs';
 import { introProvider, runCodexBootstrap } from './codex-bootstrap.mjs';
 import { createIntroPendingJournal } from './intro-pending.mjs';
@@ -247,11 +246,8 @@ export async function runAgentTurn({
   const isCodex = providerId === 'codex';
   const cliVersion = providerId === 'claude' ? await readClaudeVersion(env) : undefined;
   // Legacy ccModel/ccEffort are native Claude preferences, never overlay defaults.
-  const selectedModel = providerId === 'claude' ? resolveModel(state) : undefined;
-  const model = isAutoTurn && providerId === 'claude'
-    ? claudeAutoTurnModel(selectedModel, state.ccModel || state.model, env)
-    : selectedModel;
-  const effort = providerId !== 'claude' ? undefined : resolveEffort(model === selectedModel ? state : { ...state, ccModel: model }, cliVersion);
+  const model = providerId === 'claude' ? resolveModel(state) : undefined;
+  const effort = providerId === 'claude' ? resolveEffort(state, cliVersion) : undefined;
   // Every agent gets an explicit model that is available to it now; a Claude alias
   // never silently turns into another agent's default ([model-select](../providers/model-select.mjs)).
   // Pilot metadata (pinned model/endpoint) belongs to the topic's own agent only.

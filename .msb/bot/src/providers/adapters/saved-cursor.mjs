@@ -13,7 +13,6 @@ import { isCursorSessionId, parseCursorJsonOutput, applyCursorAuthEnv } from './
 import { readEnvKey } from '../env.mjs';
 import { getSelectedModel } from '../store.mjs';
 import { enrichPath, ensureProviderCli } from '../ensure-cli.mjs';
-import { isClaudeModelAlias } from '../codex-native.mjs';
 import { hasNativeCursorAuth } from '../cursor-auth.mjs';
 
 function sessionsFile(cwd) {
@@ -92,7 +91,7 @@ export async function runSavedCursorPrompt(options, env = process.env) {
   }
 
   const preferred = model || await getSelectedModel('cursor', env);
-  const resolvedModel = preferred && !isClaudeModelAlias(preferred) ? String(preferred).trim() : null;
+  const resolvedModel = preferred?.trim() || null;
 
   const args = ['-p', '--force', '--trust', '--sandbox', 'disabled', '--output-format', 'json'];
   if (resolvedModel) args.push('--model', resolvedModel);

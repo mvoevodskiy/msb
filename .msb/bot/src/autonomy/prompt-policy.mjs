@@ -9,15 +9,10 @@
  */
 import { resolveSavedClaudeOAuth } from '../../shared/provider-env-inherit.mjs';
 import { resolveModel } from '../state.mjs';
-import { claudeAutoTurnModel, cleanClaudeModelId, getClaudeModel } from '../agent/models.mjs';
 import { isLocalReminderEngine } from './reminder-policy.mjs';
 
 const baseTools = ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch', 'TodoWrite', 'ToolSearch'];
 const editTools = ['Write', 'Edit', 'NotebookEdit'];
-const cursorModelIds = new Set([
-  'auto', 'composer-2', 'grok-4.7', 'claude-4.6-opus', 'gpt-5.6-sol', 'gemini-3.1-pro',
-]);
-
 export function savedPromptProvider(state, env = process.env, codexAvailable = false, cursorAvailable = false) {
   if (!isLocalReminderEngine(state.engine)) return;
   const subscription = state.authMode === 'subscription' && state.hasSubscriptionAuth;
@@ -59,14 +54,6 @@ export function legacyCursorSavedPrompt(action) {
   return true;
 }
 
-export function isCursorSavedModelId(model) {
-  if (typeof model !== 'string') return false;
-  const id = model.trim();
-  if (!id) return false;
-  if (cursorModelIds.has(id)) return true;
-  return /^(auto|composer-[\w.-]+|grok-[\w.-]+|claude-[\w.-]+|gpt-[\w.-]+|gemini-[\w.-]+|o[\d][\w.-]*)$/i.test(id);
-}
-
 function planTimeoutMs(action, { cursor = false } = {}) {
   const declared = action.budget?.maxRunSeconds;
   const fallback = cursor ? 1200 : 1800;
@@ -87,36 +74,10 @@ export function savedPromptPlan(action, state, env = process.env, codexAvailable
     if ((task.provider !== provider && capability !== 'none') || (task.provider && task.provider !== provider) || task.helpers || task.team?.length || task.model != null) return;
     return {provider,tools:[],timeoutMs:planTimeoutMs(action,{cursor:false}),quiet:output?.emptyIsValidOutcome===true};
   }
-  if (task.provider) {
-    if (provider === 'cursor' && task.provider !== 'cursor') return;
-    if (provider === 'codex' && task.provider !== 'codex') return;
-    if (provider === 'claude' && !['anthropic', 'claude'].includes(task.provider)) return;
-  }
-
-  let model;
-  let modelError;
-  if (provider === 'claude') {
-    const explicit = task.model === undefined ? undefined : cleanClaudeModelId(task.model);
-    if (explicit !== undefined && !getClaudeModel(explicit) && !/^claude-[a-z0-9][a-z0-9.-]*$/i.test(explicit)) return;
-    model = explicit ? resolveModel({ ccModel: explicit })
-      : state.ccModel ? claudeAutoTurnModel(resolveModel(state), state.ccModel, env) : undefined;
-  } else if (provider === 'cursor') {
-    if (task.model !== undefined) {
-      if (!isCursorSavedModelId(task.model)) {
-        modelError = 'модель не совместима с Cursor: ' + String(task.model);
-      } else {
-        model = String(task.model).trim();
-      }
-    }
-  } else if (task.model !== undefined) {
-    if (typeof task.model !== 'string') return;
-    if (/^(?:gpt-|o[1-9])[\w.-]+$/i.test(task.model)) model = task.model;
-    else if (task.provider === 'codex') return;
-    else {
-      const legacy = cleanClaudeModelId(task.model);
-      if (!getClaudeModel(legacy) && !/^claude-[a-z0-9][a-z0-9.-]*$/i.test(legacy)) return;
-    }
-  }
+  // Legacy route hints never override the bot. Text-only jobs must retain their tool boundary.
+  if (task.provider === 'openai') return;
+  // Codex and Cursor read their current per-bot model in the isolated adapter.
+  const model = provider === 'claude' ? resolveModel(state) : undefined;
 
   const tools = [...baseTools];
   if (authority?.profile === 'standard' || authority?.profile === 'inspect' || (capability ?? 'read') === 'read' || capability === 'scan') {
@@ -131,7 +92,6 @@ export function savedPromptPlan(action, state, env = process.env, codexAvailable
   return {
     provider,
     model,
-    modelError,
     tools,
     timeoutMs: planTimeoutMs(action, { cursor: provider === 'cursor' }),
     quiet,

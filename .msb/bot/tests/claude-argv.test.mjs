@@ -32,13 +32,14 @@ test('argv shape', () => {
   assert.ok(args.includes('--append-system-prompt'));
 });
 
-test('legacy automatic Claude turn uses the old Sonnet route without replacing the saved choice', async t => {
+test('automatic Claude turns use the active model just like manual turns', async t => {
   const fixture = await mcpFixture(t, 'claude');
   const native = await nativeFixtures(fixture);
   delete process.env.CC_AUTO_TURN_SONNET;
   const scenarios = [
-    { ccModel: 'claude-opus-4-8', isAutoTurn: true, model: 'claude-sonnet-4-6' },
-    { ccModel: 'opus[1m]', isAutoTurn: true, model: 'sonnet[1m]' },
+    { ccModel: 'claude-opus-4-8', isAutoTurn: true, model: 'claude-opus-4-8' },
+    { ccModel: 'opus[1m]', isAutoTurn: true, model: 'opus' },
+    { ccModel: 'opus[1m]', isAutoTurn: false, model: 'opus' },
     { ccModel: 'claude-opus-4-8', isAutoTurn: false, model: 'claude-opus-4-8' },
     { ccModel: 'claude-opus-4-8', isAutoTurn: true, optOut: true, model: 'claude-opus-4-8' },
   ];

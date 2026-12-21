@@ -122,7 +122,7 @@ test('a saved Claude prompt uses the old isolated workspace, native tool boundar
   const [call] = calls;
   assert.equal(call.cwd, await fs.realpath(path.join(f.autonomy, 'cc-workspace')));
   assert.equal(call.provider, 'claude');
-  assert.equal(value(call, '--model'), 'sonnet');
+  assert.equal(value(call, '--model'), 'opus');
   assert.equal(value(call, '--permission-mode'), 'acceptEdits');
   assert.ok(!call.argv.includes('--resume'));
   assert.ok(!call.argv.includes('--agents'), 'Older CLI keeps its native built-in roles');
@@ -264,8 +264,8 @@ test('an explicitly narrow saved prompt keeps quiet without writing or spawning 
   assert.equal((await f.actions())[0].lastOutcome, 'empty');
 });
 
-test('unsupported saved model actions cannot fall back to the owner or another provider', async t => {
-  const rows = [action('default'), action('codex', { task: { kind: 'prompt', prompt: 'fixture', provider: 'codex' } }),
+test('saved prompts follow the current provider and keep unsupported permissions pending', async t => {
+  const rows = [action('default'), action('codex', { task: { kind: 'prompt', prompt: 'fixture', provider: 'codex', model: 'gpt-legacy' } }),
     action('shell', { task: { kind: 'prompt', prompt: 'fixture', shell: true } }),
     action('continuous', { run: { memory: 'continuous' } })];
   const f = await profile(t, rows, { state: { extAuthBypass: 'codex' } });
@@ -274,8 +274,8 @@ test('unsupported saved model actions cannot fall back to the owner or another p
   assert.deepEqual(await f.actions(), rows);
   await saveState({ ...(await loadState()).state, extAuthBypass: undefined });
   await f.scheduler.tickNow();
-  assert.equal((await f.calls()).length, 1);
-  assert.deepEqual((await f.actions()).slice(1), rows.slice(1));
+  assert.deepEqual((await f.calls()).map(call => value(call, '--model')), ['opus', 'opus']);
+  assert.deepEqual((await f.actions()).slice(2), rows.slice(2));
 });
 
 for (const reason of ['owner pause', 'scheduler shutdown']) {

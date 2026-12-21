@@ -115,14 +115,15 @@ test('savedPromptPlan for cursor admits fixtures and respects budget ceiling', (
     { CLAUDE_CODE_OAUTH_TOKEN: 'x' }, false, true), undefined);
 });
 
-test('incompatible cursor task.model becomes modelError, not silent empty plan', () => {
+test('legacy model does not override the selected Cursor model', () => {
   const state = cursorState();
   const plan = savedPromptPlan({
     ...editorial,
     task: { ...editorial.task, model: 'opus' },
   }, state, {}, false, true);
   assert.equal(plan?.provider, 'cursor');
-  assert.match(plan.modelError, /не совместима с Cursor/);
+  assert.equal(plan.model, undefined);
+  assert.equal(plan.modelError, undefined);
 });
 
 test('freshness stale refuses quietly and reports path', async t => {

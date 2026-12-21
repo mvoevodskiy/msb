@@ -167,9 +167,6 @@ function usageMetrics(result, plan, interrupted = false) {
 
 export async function runSavedPrompt(action, plan, { signal, isCurrent, runCodexPrompt, runCursorPrompt }, env = process.env) {
   if (signal.aborted) return stopped;
-  if (plan.modelError) {
-    return earlyPromptError({ status: 'error', error: plan.modelError, text: plan.modelError }, signal, env);
-  }
   const freshness = await checkSavedPromptFreshness(action, { env });
   if (!freshness.ok) {
     const message = 'источник протух: ' + freshness.path;
