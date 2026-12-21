@@ -207,7 +207,8 @@ install_node_deps() {
 
   if ! command -v claude >/dev/null 2>&1 && [[ ! -f /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js ]]; then
     log "установка @anthropic-ai/claude-code (global)"
-    ( umask 022; npm install -g @anthropic-ai/claude-code )
+    ( umask 022; npm install -g @anthropic-ai/claude-code ) \
+      || warn "Claude Code не установлен. Остальные провайдеры доступны для настройки."
   else
     log "claude-code: уже есть"
   fi
