@@ -1,5 +1,5 @@
 /**
- * Durable private journal for a fully prepared Codex introduction handoff.
+ * Durable private journal for a fully prepared provider introduction handoff.
  * No Telegram context, auth token, or polling state is serialized here.
  * Caller obtains destination/update IDs and normalized prompt from the existing
  * inbox/executeTurn path; this module only stages/claims records and never runs them.
@@ -17,6 +17,7 @@ import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { withFileLock } from '../../shared/file-lock.mjs';
 import { botRoot } from '../paths.mjs';
+import { isProviderId } from '../providers/providers.mjs';
 import { isProviderSession } from '../../shared/session-starts.mjs';
 
 const DIR_NAME = 'intro-pending';
@@ -29,7 +30,7 @@ const TEMP_RE = /^\.tmp-[0-9a-f-]{36}\.json$/i;
 const IMMUTABLE_KEYS = [
   'id', 'scope', 'prompt', 'chatId', 'userId', 'threadId', 'incomingMessageId',
   'statusId', 'updateId', 'sourceUpdateIds', 'requireCodex', 'sessionId', 'activeSessionId',
-  'project', 'epoch', 'profileDir', 'workspace', 'cwd',
+  'project', 'epoch', 'profileDir', 'workspace', 'cwd', 'providerId',
 ];
 const STORED_KEYS = new Set([
   'version', ...IMMUTABLE_KEYS, 'fingerprint', 'status', 'createdAt', 'startedAt', 'cancelledAt',
@@ -85,17 +86,21 @@ function normalizeInput(input) {
   if (project !== null && (typeof project !== 'string' || project.length > 256 || project.includes('\0'))) {
     throw fail('INTRO_PENDING_INVALID_RECORD');
   }
+  // An absent field retains the original Codex JSON and fingerprint byte-for-byte.
+  const provider = input.providerId === undefined ? 'codex' : input.providerId;
+  if (!isProviderId(provider) || (input.requireCodex && provider !== 'codex')) throw fail('INTRO_PENDING_INVALID_RECORD');
   const sessionId = input.sessionId === undefined ? null : input.sessionId;
-  if (sessionId !== null && !isProviderSession(sessionId, 'codex')) throw fail('INTRO_PENDING_INVALID_SESSION');
+  if (sessionId !== null && !isProviderSession(sessionId, provider)) throw fail('INTRO_PENDING_INVALID_SESSION');
   const activeSessionId = input.activeSessionId === undefined ? null : input.activeSessionId;
-  if (activeSessionId !== null && !['claude', 'codex'].some(provider => isProviderSession(activeSessionId, provider))) {
+  if (activeSessionId !== null && !isProviderSession(activeSessionId,provider) && !(provider==='codex' && isProviderSession(activeSessionId,'claude'))) {
     throw fail('INTRO_PENDING_INVALID_ACTIVE_SESSION');
   }
 
   const profileDir = requireText(input.profileDir, 4096, 'INTRO_PENDING_INVALID_RECORD');
   const workspace = requireText(input.workspace, 4096, 'INTRO_PENDING_INVALID_RECORD');
   const cwd = requireText(input.cwd, 4096, 'INTRO_PENDING_INVALID_RECORD');
-  if (![profileDir, workspace, cwd].every(value => path.isAbsolute(value))) {
+  const validProfile = provider === 'codex' ? path.isAbsolute(profileDir) : profileDir === 'provider:' + provider;
+  if (!validProfile || ![workspace, cwd].every(value => path.isAbsolute(value))) {
     throw fail('INTRO_PENDING_INVALID_RECORD');
   }
 
@@ -120,6 +125,7 @@ function normalizeInput(input) {
     updateId: input.updateId ?? null,
     sourceUpdateIds: uniqueUpdateIds,
     requireCodex: input.requireCodex,
+    ...(input.providerId === undefined ? {} : {providerId:provider}),
     sessionId,
     activeSessionId,
     project,

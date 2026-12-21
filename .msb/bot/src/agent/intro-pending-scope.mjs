@@ -1,5 +1,5 @@
 /**
- * Captured pending record + current state → whether a recovered Codex request
+ * Captured pending record + current state → whether a recovered introduction request
  * still belongs to the same profile, project, workspace and session epoch.
  * Called by [turn](./turn.mjs) immediately before claiming and by
  * [Telegram recovery](../telegram/bot.mjs); journal → [pending](./intro-pending.mjs).
@@ -8,10 +8,14 @@
 import fs from 'node:fs/promises';
 import { projectLocations, resolveProjectCwd } from '../projects/paths.mjs';
 import { resolveSelectedCodexProfileDir } from '../../shared/codex-profile.mjs';
-import { introProvider } from './codex-bootstrap.mjs';
+import { selectedSessionProvider } from '../../shared/session-starts.mjs';
+import { hasAgentConnection } from '../state.mjs';
 
 export async function introductionPendingCurrent(record, state, env) {
-  const provider = introProvider(state, env);
+  // A completed welcome clears the invitation flag before this ordinary input is claimed.
+  if (!state || state.engine === 'oc' || !hasAgentConnection(env,state)) return false;
+  const provider = selectedSessionProvider(state);
+  if (provider !== 'claude' && env.JARVIS_CC_ONLY === '1') return false;
   const expectedProvider = record?.providerId || 'codex';
   if (!record || !provider || provider !== expectedProvider ||
       (state.activeProject || null) !== (record.project || null) ||

@@ -314,3 +314,24 @@ test('staging repairs directory mode; cleanup removes the private directory only
   assert.equal(await f.journal.remove(prepared.id), true);
   await assert.rejects(fs.lstat(f.directory), { code: 'ENOENT' });
 });
+
+test('prepared handoff is owned by its provider, including after Claude introduction closes',async t=>{
+  const {introductionPendingCurrent}=await import('../src/agent/intro-pending-scope.mjs');
+  const f=await fixture(t);
+  const workspace=await fs.realpath(f.home);
+  const env={...f.env,MSB_WORKSPACE_DIR:workspace};
+  for(const [providerId,sessionId] of Object.entries({cursor:'ext:cursor:11111111-1111-4111-8111-111111111111',
+    grok:'ext:grok:fixture',qwen:'ext:qwen:fixture',openai:'ext:openai:'+'a'.repeat(24),claude:'fixture-claude'})){
+    const item=record(randomUUID(),{providerId,sessionId,activeSessionId:sessionId,project:null,
+      profileDir:'provider:'+providerId,workspace,cwd:workspace,requireCodex:false});
+    await f.journal.stage(item);
+    const saved=(await f.journal.list()).find(r=>r.id===item.id);
+    assert.equal(saved.providerId,providerId);
+    const state={engine:'cc',extAuthBypass:providerId==='claude'?undefined:providerId,
+      ccSessionId:sessionId,sessionEpoch:6,authMode:'subscription',hasSubscriptionAuth:true};
+    assert.equal(await introductionPendingCurrent(saved,state,env),true);
+    assert.equal(await introductionPendingCurrent(saved,{...state,extAuthBypass:'codex'},env),false);
+    await assert.rejects(f.journal.stage({...item,id:randomUUID(),sessionId:codexSession}));
+    await assert.rejects(f.journal.stage({...item,id:randomUUID(),profileDir:'provider:other'}));
+  }
+});

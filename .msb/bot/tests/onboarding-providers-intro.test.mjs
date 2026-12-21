@@ -234,3 +234,23 @@ test('Claude token setup on cold workspace schedules and delivers greeting after
   assert.equal(f.messages.filter(m => m === BOOTSTRAP_GREETING).length, 1);
   assert.equal((await loadState()).state.pendingIntroAfterRestart, undefined);
 });
+
+test('Cursor completion retry journals the new request before handing off to the ordinary runner',async t=>{
+  const {randomUUID}=await import('node:crypto');
+  const {createIntroPendingJournal}=await import('../src/agent/intro-pending.mjs');
+  const {introductionPendingCurrent}=await import('../src/agent/intro-pending-scope.mjs');
+  const f=await fixture(t);
+  await prepareColdWorkspace(f);
+  const sessionId='ext:cursor:11111111-2222-3333-4444-555555555555';
+  await saveState({engine:'cc',extAuthBypass:'cursor',chatId:42,userId:42,
+    codexBootstrap:{[scope]:{workspace:f.workspace,profileDir:'provider:cursor',providerId:'cursor',
+      sessionId,turns:8,finish:'fallback',summary:{version:1,save:false,user:[],memory:[]}}}});
+  const pending={id:randomUUID(),chatId:42,userId:42,incomingMessageId:3,statusId:4,requireCodex:false};
+  const result=await runCodexBootstrap({scope,pending,prompt:'first ordinary request',env:process.env,
+    runner:async()=>assert.fail('unexpected model call')});
+  assert.equal(result.pendingId,pending.id);
+  const [saved]=await createIntroPendingJournal(process.env).list();
+  assert.equal(saved.prompt,'first ordinary request');
+  assert.equal(saved.providerId,'cursor');
+  assert.equal(await introductionPendingCurrent(saved,(await loadState()).state,process.env),true);
+});

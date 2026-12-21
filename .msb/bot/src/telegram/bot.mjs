@@ -1049,14 +1049,14 @@ export function createBot(cfg, { bot = new Bot(cfg.botToken), runTurn = runAgent
       const bootstrapScope = !entry.scheduled && ctx.message && reminderOwner && introProvider(state, process.env) &&
         !row?.sessionId
         ? codexBootstrapScope(chatId, reminderOwner, thread) : undefined;
-      const introPending = bootstrapScope ? entry.recovery || {
+      const introPending = entry.recovery || (bootstrapScope ? {
         id: randomUUID(), chatId, userId: reminderOwner, threadId: thread > 1 ? thread : null,
         incomingMessageId: ctx.message.message_id, statusId: status.message_id,
         updateId: Number.isSafeInteger(ctx.update?.update_id) && ctx.update.update_id > 0 ? ctx.update.update_id : null,
         sourceUpdateIds: (entry.items ? entry.items.map(item => item.ctx.update?.update_id)
           : entry.sourceUpdateIds || []).filter(value => Number.isSafeInteger(value) && value > 0),
         requireCodex: Boolean(requireCodex),
-      } : undefined;
+      } : undefined);
       if (introPending) { turn.pendingId = introPending.id; introOwned.add(introPending.id); }
       if (!paused) providerStarted = true;
       turn.history = history;

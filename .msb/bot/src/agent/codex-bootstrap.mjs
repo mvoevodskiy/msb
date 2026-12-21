@@ -292,17 +292,18 @@ async function reserve({ scope, env, signal, pending, prompt, pendingCancelled }
     }
     lease = { mode, providerId, workspace, profileDir, cwd, capturedProject, capturedEpoch, activationEpoch,
       turns: turns + (finish ? 0 : 1), finish, sessionId, summary, token: randomUUID() };
-    if (finish && pending && providerId === 'codex') {
+    if (finish && pending) {
       const journal = createIntroPendingJournal(env);
       const restored = pending.status === 'prepared' && typeof pending.workspace === 'string';
-      if (restored && (pending.scope !== scope || pending.workspace !== workspace ||
+      if (restored && ((pending.providerId || 'codex') !== providerId || pending.scope !== scope || pending.workspace !== workspace ||
           pending.profileDir !== profileDir || pending.cwd !== cwd ||
           (pending.project || undefined) !== (capturedProject || undefined) || pending.epoch !== capturedEpoch ||
           (pending.activeSessionId || null) !== (state.ccSessionId || null) || pending.prompt !== prompt)) {
         lease = { stale: true };
         return NO_STATE_WRITE;
       }
-      const record = { id: pending.id, scope, prompt, chatId: pending.chatId, userId: pending.userId,
+      const record = { id: pending.id, scope, prompt,
+        ...(providerId === 'codex' ? {} : {providerId}), chatId: pending.chatId, userId: pending.userId,
         threadId: pending.threadId, incomingMessageId: pending.incomingMessageId, statusId: pending.statusId,
         updateId: pending.updateId, sourceUpdateIds: pending.sourceUpdateIds, requireCodex: pending.requireCodex,
         project: capturedProject || null, epoch: capturedEpoch, profileDir, workspace, cwd,

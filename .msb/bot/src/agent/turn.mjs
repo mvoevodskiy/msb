@@ -155,7 +155,7 @@ export async function runAgentTurn({
     if (requireCodex && !supportsCodexAttachments(state, env)) return NO_STATE_WRITE;
     if (pendingId) {
       if (signal?.aborted) return NO_STATE_WRITE;
-      if (s.pendingCcSessionStarts?.codex) { pendingWait = true; return NO_STATE_WRITE; }
+      if (s.pendingCcSessionStarts?.[selectedSessionProvider(s)]) { pendingWait = true; return NO_STATE_WRITE; }
       const journal = createIntroPendingJournal(env);
       const pending = (await journal.list()).find(item => item.id === pendingId);
       if (!pending || !await introductionPendingCurrent(pending, s, env) || signal?.aborted) return NO_STATE_WRITE;
