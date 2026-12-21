@@ -1,3 +1,4 @@
+import {openaiCompatConfigured} from '../providers/openai-compat.mjs';
 /**
  * Ordinary conversational collection from [SCHEDULE_TASK](./reminder-protocol.mjs).
  * Normalize the work body and old authority before [local plan admission](./prompt-policy.mjs).
@@ -78,6 +79,7 @@ export function parsePromptRegistration(marker) {
 }
 
 export async function promptRegistrationReady(provider, checkSavedCodex, env = process.env, checkSavedCursor) {
+  if (provider === 'openai') return openaiCompatConfigured(env,env.HOME).catch(()=>false);
   if (provider === 'codex') {
     try { return await checkSavedCodex?.(env) === true; }
     catch { return false; }
@@ -91,6 +93,7 @@ export async function promptRegistrationReady(provider, checkSavedCodex, env = p
 
 export async function promptRegistrationPermissions(action, provider) {
   if (action.task.kind !== 'prompt') return '';
+  if (provider === 'openai') return ' Только текст задания, без файлов, инструментов и истории чата.';
   const base = ' Она сможет читать и сохранять файлы у тебя на сервере. Команды запускать не будет, наружу ничего не публикуется.';
   if (action.task.helpers !== true) return base;
   const canDescribeHelpers = provider === 'codex' || await savedClaudeHelpersSupported();

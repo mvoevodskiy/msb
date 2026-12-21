@@ -15,6 +15,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
+import { runOpenaiTurn } from '../providers/adapters/openai.mjs';
+import { openaiCompatConfigured } from '../providers/openai-compat.mjs';
 import { runClaudeTurn } from '../agent/claude.mjs';
 import { actionRoot, botRoot, homeDir, msbRoot, sessionDir } from '../paths.mjs';
 import { loadState } from '../state.mjs';
@@ -133,6 +135,7 @@ export function trimQuietOwnerText(text) {
 }
 
 function providerLabel(provider) {
+  if (provider === 'openai') return 'OpenAI-compatible';
   if (provider === 'codex') return 'Codex';
   if (provider === 'cursor') return 'Cursor';
   return 'Claude';
@@ -188,7 +191,7 @@ export async function runSavedPrompt(action, plan, { signal, isCurrent, runCodex
   const directories = [homeDir(env), os.tmpdir()];
   let costPauseDeferred = false;
   const canLaunch = async () => {
-    if (signal.aborted || await fs.realpath(logical) !== cwd || !await isCurrent()) return false;
+    if (turnSignal.aborted || await fs.realpath(logical) !== cwd || !await isCurrent()) return false;
     let state;
     try { ({ state } = await loadState(env)); }
     catch { costPauseDeferred = true; return false; }
@@ -207,7 +210,13 @@ export async function runSavedPrompt(action, plan, { signal, isCurrent, runCodex
   const prompt = taskInstructions(action, plan, teamPrompt);
   let result, attemptedCodex = false;
   try {
-    if (plan.provider === 'codex') {
+    if (plan.provider === 'openai') {
+      if (!await openaiCompatConfigured(env,env.HOME)) return deferred;
+      const api = await runOpenaiTurn({prompt,env,home:env.HOME,isolated:true,signal:turnSignal,canLaunch});
+      if (api) result = {providerId:plan.provider,isError:!api.ok,text:api.ok ? api.text : '',
+        usageIncomplete:!api.usage, usage:api.usage && {inputTokens:api.usage.input_tokens,
+          outputTokens:api.usage.output_tokens,cacheReadTokens:0,cacheCreationTokens:0}};
+    } else if (plan.provider === 'codex') {
       attemptedCodex = typeof runCodexPrompt === 'function';
       result = await runCodexPrompt?.({ prompt, cwd, model: plan.model, tools: plan.tools,
         directories, denied, signal: turnSignal, canLaunch }, env);

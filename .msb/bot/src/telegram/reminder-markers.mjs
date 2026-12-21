@@ -85,6 +85,11 @@ async function register(raw, context) {
         },
       });
     } else {
+      // A text-only task must never acquire file or shell access after a switch.
+      if (parsed.action.task.kind === 'prompt' && state.extAuthBypass === 'openai') {
+        parsed.action.task.provider = 'openai';
+        parsed.action.capability = 'none';
+      }
       saved = await addSavedAction(parsed.action, {
         signal: context.signal,
         commit: publish => publishScheduledAction(context, parsed.action, publish),

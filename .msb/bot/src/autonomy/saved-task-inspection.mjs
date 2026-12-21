@@ -59,6 +59,8 @@ export async function readSavedTaskList(records, state, policy, {
     ? await promptRegistrationReady('codex', checkSavedCodex) : false;
   const cursorReady = hasPrompt && state.extAuthBypass === 'cursor'
     ? await promptRegistrationReady('cursor', checkSavedCodex, process.env, checkSavedCursor) : false;
+  const compatibleReady = hasPrompt && state.extAuthBypass === 'openai'
+    ? await promptRegistrationReady('openai') : false;
   const uptimeMs = process.uptime() * 1000;
   const entries = active.map(action => {
     const job = jobs && Object.hasOwn(jobs, action.id) ? jobs[action.id] : undefined;
@@ -70,7 +72,8 @@ export async function readSavedTaskList(records, state, policy, {
     const available = Boolean(job || local && (action.task.kind === 'reminder' || plan && (
       (plan.provider === 'codex' && codexReady)
       || (plan.provider === 'cursor' && cursorReady)
-      || (plan.provider !== 'codex' && plan.provider !== 'cursor')
+      || (plan.provider === 'openai' && compatibleReady)
+      || plan.provider === 'claude'
     )));
     const frequencyHeld = local && !reminderFrequencyAllows(action, decisions);
     const held = frequencyHeld || action.disabledReason || action.budget?.killSwitch || job?.enabled === false || job?.pausedBy;

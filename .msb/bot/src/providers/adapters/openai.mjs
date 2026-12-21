@@ -79,6 +79,7 @@ export async function runOpenaiTurn({
   home = os.homedir(),
   userText,
   fetchImpl = globalThis.fetch,
+  isolated = false, signal, canLaunch,
 }) {
   const cfg = await readOpenaiCompatConfig(env, home);
   if (!cfg.apiKey || !cfg.baseUrl) {
@@ -99,10 +100,10 @@ export async function runOpenaiTurn({
     return { ok: false, text: 'Не задано имя модели. Укажи его в «🔌 Подключение» или «🧠 Модель».' };
   }
 
-  const resumeId = resolveResumeId(parsed);
+  const resumeId = isolated ? null : resolveResumeId(parsed);
   const nativeSessionId = resumeId || randomUUID().replace(/-/g, '').slice(0, 24);
-  const history = await loadHistory(nativeSessionId, env, home);
-  const system = await buildSystemPrompt(parsed);
+  const history = isolated ? [] : await loadHistory(nativeSessionId, env, home);
+  const system = isolated ? 'Выполни текстовое задание без доступа к файлам, сети или другим инструментам.' : await buildSystemPrompt(parsed);
   const userContent = (userText != null ? String(userText) : prompt) || '';
 
   const messages = [];
@@ -113,10 +114,12 @@ export async function runOpenaiTurn({
   messages.push({ role: 'user', content: userContent });
 
   const endpoint = chatCompletionsEndpoint(cfg.baseUrl);
+  if (canLaunch && !await canLaunch()) return;
   let response;
   try {
     response = await fetchImpl(endpoint, {
       method: 'POST',
+      ...(signal ? { signal } : {}),
       headers: {
         Authorization: `Bearer ${cfg.apiKey}`,
         'Content-Type': 'application/json',
@@ -167,13 +170,16 @@ export async function runOpenaiTurn({
       : '') ||
     '';
 
+  if (isolated && (typeof text !== 'string' || !text.trim() || choice?.message?.tool_calls?.length)) {
+    return {ok:false};
+  }
   const nextHistory = [
     ...history,
     { role: 'user', content: userContent },
     { role: 'assistant', content: String(text || '') },
   ];
   try {
-    await saveHistory(nativeSessionId, nextHistory, env, home);
+    if (!isolated) await saveHistory(nativeSessionId, nextHistory, env, home);
   } catch (err) {
     console.error('[msb/ext/openai] session save failed:', err.message);
   }

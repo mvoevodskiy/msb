@@ -22,6 +22,7 @@ export function savedPromptProvider(state, env = process.env, codexAvailable = f
   if (!isLocalReminderEngine(state.engine)) return;
   const subscription = state.authMode === 'subscription' && state.hasSubscriptionAuth;
   const provider = state.extAuthBypass || 'claude';
+  if (provider === 'openai' && env.JARVIS_CC_ONLY !== '1') return provider;
   if (provider === 'cursor' && cursorAvailable && env.JARVIS_CC_ONLY !== '1') return provider;
   if (provider === 'codex' && codexAvailable && subscription && env.JARVIS_CC_ONLY !== '1') return provider;
   const oauth = (!state.authMode || state.authMode === 'subscription')
@@ -82,6 +83,10 @@ export function savedPromptPlan(action, state, env = process.env, codexAvailable
   const admitted = provider === 'cursor' ? legacyCursorSavedPrompt(action) : ordinarySavedPrompt(action);
   if (!admitted) return;
   const { task, authority, capability, output } = action;
+  if (provider === 'openai') {
+    if ((task.provider !== provider && capability !== 'none') || (task.provider && task.provider !== provider) || task.helpers || task.team?.length || task.model != null) return;
+    return {provider,tools:[],timeoutMs:planTimeoutMs(action,{cursor:false}),quiet:output?.emptyIsValidOutcome===true};
+  }
   if (task.provider) {
     if (provider === 'cursor' && task.provider !== 'cursor') return;
     if (provider === 'codex' && task.provider !== 'codex') return;

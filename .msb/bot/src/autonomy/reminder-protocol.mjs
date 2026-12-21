@@ -76,7 +76,9 @@ export async function reminderPrompt(state, adminId, env, checkSavedCodex, check
   if (!reminderOwnerChat(state, adminId)) return controls;
   const provider = savedPromptProvider(state, env, Boolean(checkSavedCodex), Boolean(checkSavedCursor));
   const collections = await promptRegistrationReady(provider, checkSavedCodex, env, checkSavedCursor)
-    ? scheduledPromptInstruction : '';
+    ? provider === 'openai'
+      ? 'Для самостоятельного текстового задания по расписанию используй SCHEDULE_TASK с task.kind="prompt" и task.prompt. Нет доступа к файлам, сети, истории, помощникам и инструментам. Не планируй работу, которая требует их.\n'
+      : scheduledPromptInstruction : '';
   return controls + '\n\n' + onceReminderInstruction + ' Регулярный пример:\n' +
     '[SCHEDULE_TASK]{"trigger":{"kind":"recurring","cron":"0 9 * * 1-5"},"task":{"kind":"reminder","text":"Проверить почту"}}[/SCHEDULE_TASK]\n' +
     'Для регулярного напоминания используй cron из пяти полей по часовому поясу владельца. ' +
