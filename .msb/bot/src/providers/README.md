@@ -1,5 +1,7 @@
 # CLI-провайдеры
 
+[Что сохраняется при смене провайдера](independence.md)
+
 [← Вход ядра](../../src/main.mjs) ·
 [Проект](../../../../README.md) ·
 [Telegram ←](../../src/telegram/README.md) ·
