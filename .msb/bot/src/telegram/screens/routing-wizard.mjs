@@ -136,15 +136,20 @@ export function routingWizardProviderScreen(draft, mode, availableProviders) {
   };
 }
 
-export function routingWizardModelScreen(draft, mode) {
+export function routingWizardModelScreen(draft, mode, models = [], ticket = '', start = 0) {
   const provider = draft.types[mode]?.provider || 'claude';
   const kb = new InlineKeyboard();
-  if (provider === 'claude') {
-    for (const model of ['sonnet', 'opus', 'haiku']) {
-      const selected = draft.types[mode]?.model === model;
-      kb.text((selected ? '✓ ' : '') + model, `settings:routing:wiz:model:${mode}:${model}`).row();
-    }
+  const prefix = `settings:routing:wiz:model:${mode}:`;
+  const choices = provider === 'claude' ? ['sonnet','opus','haiku'] : models;
+  const size = 10;
+  for (const [offset,model] of choices.slice(start,start+size).entries()) {
+    const selected = draft.types[mode]?.model === model;
+    const key = provider === 'claude' ? model : `${ticket}-${start+offset}`;
+    kb.text((selected ? '✓ ' : '') + model, prefix + key).row();
   }
+  if (start >= size) kb.text('←',prefix + ticket + '-p' + (start-size));
+  if (start+size < choices.length) kb.text('→',prefix + ticket + '-p' + (start+size));
+  kb.row();
   kb.text('Пропустить (null)', `settings:routing:wiz:model:${mode}:skip`).row();
   kb.text('✖ Отмена', 'settings:routing:wiz:cancel');
   return {
@@ -154,7 +159,7 @@ export function routingWizardModelScreen(draft, mode) {
       `Провайдер: <b>${escapeHtml(providerLabel(provider))}</b>`,
       provider === 'claude'
         ? 'Выбери семейство Claude или пропусти.'
-        : 'Для этого CLI можно пропустить — останется текущая/native модель.',
+        : 'Можно пропустить и оставить текущую модель подключения.',
       BLANK,
     ].join('\n'),
     keyboard: kb,
@@ -174,7 +179,7 @@ export function routingWizardConfirmScreen(draft, cwd) {
     ...ROUTING_MODES.map(mode => {
       const row = draft.types[mode];
       return `• ${ROUTING_MODE_LABELS[mode]} → ${providerLabel(row.provider)}` +
-        (row.model ? ` / ${row.model}` : '');
+        (row.model ? ` / ${escapeHtml(row.model)}` : '');
     }),
     BLANK,
   ];

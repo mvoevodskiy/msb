@@ -3,6 +3,7 @@
  * Save → [routing-save](../../projects/routing-save.mjs); screens → [routing](../screens/routing.mjs),
  * [routing-wizard](../screens/routing-wizard.mjs).
  */
+import { randomBytes } from 'node:crypto';
 import { resolveProjectCwd } from '../../projects/paths.mjs';
 import {
   applyResolvedRoute,
@@ -171,15 +172,19 @@ export async function handleRoutingRoute({
     if (!session || !isRoutingMode(mode) || !session.providers.includes(provider)) {
       return show(await homeView(state, bot, env));
     }
-    const row = session.draft.routing.types[mode] || {};
-    session.draft.routing.types[mode] = {
-      provider,
-      model: provider === 'claude' ? (row.model || 'sonnet') : null,
-      effort: provider === 'claude' ? (row.effort || effortFor(provider, row.model || 'sonnet')) : null,
-    };
+    if (session.step !== `provider:${mode}`) return show(await homeView(state, bot, env));
+    const lookup = bot?.[Symbol.for('msb.routingModels')];
+    const ticket = randomBytes(5).toString('hex');
+    session.ticket = ticket;
+    const models = provider === 'claude' ? ['sonnet','opus','haiku']
+      : lookup ? await lookup(provider,state,env).catch(() => []) : [];
+    if (wizardDraft(pending,chatId) !== session || session.ticket !== ticket) return;
+    const row = session.draft.routing.types[mode];
+    if (row.provider !== provider) Object.assign(row,{provider,model:null,effort:null});
+    session.models = models;
     session.step = `model:${mode}`;
     pending.advance(chatId, WIZARD, session);
-    return show(routingWizardModelScreen(session.draft.routing, mode));
+    return show(routingWizardModelScreen(session.draft.routing, mode, models, ticket));
   }
 
   if (data.startsWith('settings:routing:wiz:model:')) {
@@ -188,16 +193,23 @@ export async function handleRoutingRoute({
     const mode = rest.slice(0, sep);
     const choice = rest.slice(sep + 1);
     const session = wizardDraft(pending, chatId);
-    if (!session || !isRoutingMode(mode)) return show(await homeView(state, bot, env));
+    if (!session || !isRoutingMode(mode) || session.step !== `model:${mode}`) {
+      return show(await homeView(state, bot, env));
+    }
     const row = session.draft.routing.types[mode];
+    const {models,ticket} = session;
+    const page = /^([a-f0-9]+)-p(\d+)$/.exec(choice);
+    if (page && page[1] === ticket && Number(page[2]) < models.length) {
+      return show(routingWizardModelScreen(session.draft.routing,mode,models,ticket,Number(page[2])));
+    }
     if (choice === 'skip') {
       row.model = null;
       row.effort = null;
-    } else if (['sonnet', 'opus', 'haiku'].includes(choice)) {
-      row.model = choice;
-      row.effort = effortFor(row.provider, choice);
     } else {
-      return show(await homeView(state, bot, env));
+      const model = models.find((id,i) => choice === (row.provider === 'claude' ? id : `${ticket}-${i}`));
+      if (!model) return show(await homeView(state, bot, env));
+      if (model !== row.model || row.provider === 'claude') row.effort = effortFor(row.provider, model);
+      row.model = model;
     }
     const following = nextMode(mode);
     if (following) {
