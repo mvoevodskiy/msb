@@ -21,6 +21,7 @@ export const STOCK_SOULS = [
   { size: 9976, sha256: '752a3a710a7fd15fc72ef3ad2aa5546b7e049ba69efc42e5cc4bbb4f9e023b28' },
   { size: 10877, sha256: '91664c81451d41836cde19cb2e1a0ca8edfde3ee0ece8b750fa10e9b9e0a12d4' },
   { size: 11101, sha256: '5be43fc5c74af1b2082e66f3330eb76acef029b90751abd4dd29ae9700d64e7a' },
+  { size: 11145, sha256: 'c9713b594f30785459b695aabf043b4e90d59c59b01d3d10ec0d0ba7c0128df8' },
 ];
 const ownerFiles = ['USER.md', 'MEMORY.md', 'MISSION.md', 'GOALS.md', 'PROJECTS.md', 'PREFERENCES.md', 'LEARNED.md', 'IDENTITY.md'];
 

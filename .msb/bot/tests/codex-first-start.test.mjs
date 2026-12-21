@@ -136,7 +136,7 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   const note = path.join(workspace, 'memory', 'intro-note.md');
   const marker = path.join(workspace, '.iia-bootstrapped');
   const seed = await fs.readFile(identity, 'utf8');
-  const rules = await fs.readFile(path.join(workspace, 'CLAUDE.md'), 'utf8');
+  const rules = await fs.readFile(path.join(workspace, 'AGENTS.md'), 'utf8');
 
   await message('/start');
   const setup = sent().at(-1);
@@ -193,7 +193,7 @@ test('fresh Codex setup through device login, first Telegram turn, introduction 
   assert.equal(completed.ccSessionId, `ext:codex:${introduction}`);
   await fs.access(marker);
   assert.ok((await fs.readFile(identity, 'utf8')).startsWith(seed));
-  assert.equal(await fs.readFile(path.join(workspace, 'CLAUDE.md'), 'utf8'), rules);
+  assert.equal(await fs.readFile(path.join(workspace, 'AGENTS.md'), 'utf8'), rules);
   assert.equal(await fs.readFile(note, 'utf8'), 'Марина ведёт каталог растений.\n');
   assert.match(await fs.readFile(path.join(workspace, 'USER.md'), 'utf8'), /- Имя: Марина/);
   assert.match(await fs.readFile(path.join(workspace, 'MEMORY.md'), 'utf8'), /- Предпочитает краткие ответы/);
