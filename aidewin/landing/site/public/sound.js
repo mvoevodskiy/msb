@@ -71,7 +71,6 @@
 
     function mute() {
       enabled = false;
-      if (spokenChannel) stop(spokenChannel);
       for (const channel of new Set([...sources.keys(), ...voiceRequests.keys()])) stop(channel);
     }
 
@@ -120,5 +119,75 @@
     }
 
     return {enable, mute, cue, voice, stop, get enabled() { return enabled; }};
+  };
+})();
+
+/* Manual playback of one sent voice message. Scripted scenes use createAideSound
+ * above and keep their own timeline position. A viewport pause keeps this media
+ * element, including its native currentTime, without leaving it audible in the page.
+ */
+(() => {
+  'use strict';
+  window.createAideVoicePreview = ({ showState, unavailable }) => {
+    const paused = new WeakMap();
+    let active;
+
+    function stop(remember = false) {
+      if (!active) return;
+      const { audio, message, url, events, timer } = active;
+      active = undefined;
+      events.abort();
+      clearTimeout(timer);
+      audio.pause();
+      audio.remove();
+      if (remember) paused.set(message, { audio, url });
+      showState(message, 'idle');
+    }
+
+    function play(message, url) {
+      const toggled = active?.message === message;
+      stop();
+      if (!message || toggled) return;
+      message.querySelector('.voice-error')?.remove();
+      if (!url) return unavailable(message);
+
+      const saved = paused.get(message);
+      paused.delete(message);
+      const audio = saved?.url === url ? saved.audio : document.createElement('audio');
+      if (audio !== saved?.audio) audio.src = url;
+      audio.hidden = true;
+      const events = new AbortController();
+      const run = active = { audio, message, url, section: message.closest('[data-motion]'), events };
+      const finish = () => { if (active === run) stop(); };
+      const fail = () => {
+        if (active !== run) return;
+        finish();
+        unavailable(message);
+      };
+      const loading = () => {
+        if (active !== run) return;
+        clearTimeout(run.timer);
+        showState(message, 'loading');
+        run.timer = setTimeout(fail, 8000);
+      };
+      const options = { signal: events.signal };
+      audio.addEventListener('playing', () => {
+        clearTimeout(run.timer);
+        showState(message, 'playing');
+      }, options);
+      audio.addEventListener('waiting', loading, options);
+      audio.addEventListener('pause', () => { if (audio.paused) finish(); }, options);
+      audio.addEventListener('ended', finish, options);
+      audio.addEventListener('error', fail, options);
+      document.body.append(audio);
+      loading();
+      audio.play().catch(fail);
+    }
+
+    return {
+      play,
+      stop: () => stop(),
+      pause: section => { if (active && (!section || section === active.section)) stop(true); },
+    };
   };
 })();

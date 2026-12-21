@@ -58,6 +58,22 @@
   const L = config.labels;
   const T = config.timing;
   const sound = window.createAideSound(config.assets.keyboard);
+  const voicePlayer = window.createAideVoicePreview({ showState: setVoiceState, unavailable: voiceUnavailable });
+  const {stop: stopVoice} = voicePlayer;
+  // Watch the whole section, not just its phone. An edge touching the viewport
+  // with zero visible pixels is not a visible scene.
+  const sceneVisibility = new Map();
+  const sceneObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const visible = entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0;
+      if (!visible) voicePlayer.pause(entry.target);
+      sceneVisibility.get(entry.target)?.(visible);
+    }
+  }, {threshold: Number.EPSILON}) : null;
+  function observeScene(section, onVisibility) {
+    sceneVisibility.set(section, onVisibility);
+    sceneObserver?.observe(section);
+  }
   let pauseTeam = () => {};
   let pauseOnboarding = () => {};
   function claimPlayback(owner) {
@@ -153,9 +169,10 @@
       ]),
       {view: 'topics', botId: item.id},
     ];
-  });
+  }).slice(0, -1); // Leave the last result on screen instead of closing its topic.
   let tourIndex = 0;
   let tourTime = 0;
+  let tourFinished = false;
   let showHint = false;
   let pointerKey = '';
   const tourStep = () => tour[tourIndex];
@@ -176,16 +193,12 @@
   let lastFrame = null;
   let autoplayId = null;
   let inViewport = true;
-  let autoResume = false;
+  let initialAutoplayPending = false;
   let lastRenderKey = '';
   let lastControlKey = '';
   let lastAnnouncement = '';
   let currentDownload = null;
   let documentRequest = 0;
-  let voiceAudio = null;
-  let voiceLoadTimer = null;
-  let activeVoiceMessage = null;
-  let voiceRequest = 0;
   const savedCursors = new Map();
   const scenario = () => scenarios.get(scenarioId);
   const bot = () => bots.get(selectedBotId);
@@ -223,18 +236,10 @@
   }
   function cancelAutoplay() {
     if (autoplayId !== null) { clearTimeout(autoplayId); autoplayId = null; }
+    initialAutoplayPending = false;
   }
-  function stopVoice() {
-    voiceRequest++;
-    clearTimeout(voiceLoadTimer);
-    voiceLoadTimer = null;
-    if (voiceAudio) {
-      voiceAudio.pause();
-      voiceAudio.remove();
-      voiceAudio = null;
-    }
-    setVoiceState(activeVoiceMessage, 'idle');
-    activeVoiceMessage = null;
+  function startInitialAutoplay() {
+    if (initialAutoplayPending && inViewport && !document.hidden) resumePlayback();
   }
   function setVoiceState(message, state) {
     if (!message) return;
@@ -247,14 +252,15 @@
     else control.removeAttribute('aria-busy');
   }
   function pause(reason = 'manual') {
-    if (reason !== 'complete') sound.stop('hero');
-    const wasPlaying = playing;
+    if (reason !== 'complete') {
+      sound.stop('hero');
+      publishDelivery(main, null, $('phone'), $('result-window'), 'courier');
+    }
     playing = false;
     lastFrame = null;
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
-    if (reason !== 'environment') { cancelAutoplay(); autoResume = false; }
-    else if (wasPlaying) autoResume = true;
+    if (reason !== 'environment') cancelAutoplay();
     savedCursors.set(scenarioId, cursor);
     main.dataset.paused = 'true';
     showHint = reason === 'manual';
@@ -263,6 +269,7 @@
   }
   function takeOver() {
     tourIndex = null;
+    tourFinished = false;
     pause('interaction');
     stopVoice();
   }
@@ -270,6 +277,7 @@
     sound.stop('hero');
     tourIndex = index;
     tourTime = 0;
+    tourFinished = false;
     const step = tourStep();
     view = step.view;
     selectedBotId = step.botId;
@@ -299,6 +307,10 @@
       if (previous < time && cursor >= time) sound.cue('hero', name);
     }
   }
+  function finishDemo() {
+    pause('complete');
+    announce(`${L.resultReady}. ${scenario().file}.`);
+  }
   function tick(timestamp) {
     if (!playing) return;
     const delta = lastFrame === null ? 0 : Math.min(100, timestamp - lastFrame);
@@ -307,7 +319,13 @@
       tourTime += delta;
       const delay = view === 'chat' ? T.tourResultMs : T.tourNavigationMs;
       if (tourTime >= delay) {
-        showTourStep((tourIndex + 1) % tour.length);
+        if (tourIndex + 1 === tour.length) {
+          tourIndex = null;
+          tourFinished = true;
+          finishDemo();
+          return;
+        }
+        showTourStep(tourIndex + 1);
         playRecording();
       }
     } else {
@@ -316,16 +334,12 @@
       soundHeroStep(previous);
     }
     render();
-    if (!tourStep() && cursor >= endAt()) {
-      pause('complete');
-      savedCursors.set(scenarioId, endAt());
-      announce(`${L.resultReady}. ${scenario().file}.`);
-    } else frameId = requestAnimationFrame(tick);
+    if (!tourStep() && cursor >= endAt()) finishDemo();
+    else frameId = requestAnimationFrame(tick);
   }
   function resumePlayback() {
     claimPlayback('hero');
     cancelAutoplay();
-    autoResume = false;
     playing = true;
     showHint = false;
     lastFrame = null;
@@ -334,7 +348,8 @@
     frameId = requestAnimationFrame(tick);
   }
   function startOrResumeTour() {
-    if (!tourStep()) {
+    if (tourFinished) showTourStep(0);
+    else if (!tourStep()) {
       const topicId = view === 'chat' || scenario().botId === selectedBotId
         ? scenarioId
         : config.scenarios.find(s => s.botId === selectedBotId)?.id;
@@ -807,58 +822,26 @@
       if (documentIsOpen(request)) $('dialog-content').innerHTML = `${title}<p role="status">${esc(ui.failed)}</p>`;
     }
   }
+  function voiceUnavailable(message) {
+    const notice = document.createElement('p');
+    notice.className = 'voice-error';
+    notice.textContent = L.voiceUnavailable;
+    message.append(notice);
+    announce(L.voiceUnavailable);
+  }
+
   function voicePreview(s = scenario(), revisionVoice = null) {
     if (!sound.enabled) {
       $('sound-status').textContent = ui.hint;
       return;
     }
     claimPlayback('voice');
-    if (activeVoiceMessage) {
-      const toggled = activeVoiceMessage === (revisionVoice ?? phoneContent.querySelector('.voice-message'));
-      stopVoice();
-      if (toggled) return;
+    if (!revisionVoice && cursor < voiceAt() + T.transcriptAfterMs) {
+      cursor = voiceAt() + T.transcriptAfterMs + 100;
+      lastRenderKey = '';
+      render();
     }
-    if(!revisionVoice && cursor<voiceAt()+T.transcriptAfterMs){cursor=voiceAt()+T.transcriptAfterMs+100;lastRenderKey='';render();}
-    const message = revisionVoice ?? phoneContent.querySelector('.voice-message');
-    message.querySelector('.voice-error')?.remove();
-    const request = ++voiceRequest;
-    const finish = () => { if (request === voiceRequest) stopVoice(); };
-    const fail = () => {
-      if (request !== voiceRequest) return;
-      finish();
-      const notice = document.createElement('p');
-      notice.className = 'voice-error';
-      notice.textContent = L.voiceUnavailable;
-      message.append(notice);
-      announce(L.voiceUnavailable);
-    };
-    const loading = () => {
-      if (request !== voiceRequest) return;
-      clearTimeout(voiceLoadTimer);
-      setVoiceState(message, 'loading');
-      voiceLoadTimer = setTimeout(fail, 8000);
-    };
-    const started = () => {
-      if (request !== voiceRequest) return;
-      clearTimeout(voiceLoadTimer);
-      setVoiceState(message, 'playing');
-    };
-    activeVoiceMessage = message;
-    loading();
-    if (!s.voiceAudio) {
-      fail();
-      return;
-    }
-    voiceAudio = document.createElement('audio');
-    voiceAudio.hidden = true;
-    voiceAudio.src = s.voiceAudio;
-    document.body.append(voiceAudio);
-    voiceAudio.addEventListener('playing', started);
-    voiceAudio.addEventListener('waiting', loading);
-    voiceAudio.addEventListener('pause', finish, {once: true});
-    voiceAudio.addEventListener('ended', finish, {once: true});
-    voiceAudio.addEventListener('error', fail, {once: true});
-    voiceAudio.play().catch(fail);
+    voicePlayer.play(revisionVoice ?? phoneContent.querySelector('.voice-message'), s.voiceAudio);
   }
   const soundToggles = [...document.querySelectorAll('[data-sound-toggle]')];
   function syncSoundControls() {
@@ -1186,6 +1169,7 @@
 
   function pauseRevision(showHint = false) {
     sound.stop('revision');
+    publishDelivery(revision, null, revisionDevice, $('revision-result'), 'jump');
     clearInterval(revisionAnimationTimer);
     revisionAnimationTimer = null;
     if (revisionTimer !== null) {
@@ -1206,7 +1190,13 @@
     clearInterval(revisionAnimationTimer);
     revisionAnimationTimer = null;
     revisionDeadline = performance.now() + revisionRemaining;
-    revisionTimer = setTimeout(() => playRevisionStep((revisionTourIndex + 1) % revisionTour.length), revisionRemaining);
+    revisionTimer = setTimeout(() => {
+      if (revisionTourIndex + 1 < revisionTour.length) playRevisionStep(revisionTourIndex + 1);
+      else {
+        revisionTourIndex = null;
+        pauseRevision();
+      }
+    }, revisionRemaining);
     if (revisionCue() === 'compose') {
       revisionAnimationTimer = setInterval(updateRevisionTyping, 50);
     } else if (revisionCue() === 'status') {
@@ -1313,12 +1303,9 @@
     if (document.hidden) pauseRevision();
   });
   window.addEventListener('pagehide', () => pauseRevision());
-  if ('IntersectionObserver' in window) {
-    const revisionVisibility = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting && revisionTimer !== null) pauseRevision();
-    }, {threshold: .08});
-    revisionVisibility.observe(revisionDevice);
-  }
+  observeScene(revision, visible => {
+    if (!visible && revisionTimer !== null) pauseRevision();
+  });
   const revisionLayoutObserver = new ResizeObserver(positionRevisionPointer);
   revisionLayoutObserver.observe(revisionDevice);
   renderRevision();
@@ -1328,18 +1315,15 @@
   layoutObserver.observe($('phone'));
   positionDemoPointer();
 
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){pause('environment');stopVoice();}
-    else if(autoResume&&inViewport){resumePlayback();}
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { pause('environment'); voicePlayer.pause(); }
+    else startInitialAutoplay();
   });
-  if('IntersectionObserver' in window){
-    const observer=new IntersectionObserver(entries=>{
-      inViewport=entries[0].isIntersecting;
-      if(!inViewport)pause('environment');
-      else if(autoResume&&!document.hidden)resumePlayback();
-    },{threshold:.08});
-    observer.observe($('hero-visual'));
-  }
+  observeScene(main, visible => {
+    inViewport = visible;
+    if (!visible && playing) pause('environment');
+    else if (visible) startInitialAutoplay();
+  });
   reducedMotion.addEventListener('change',()=>{
     if(reducedMotion.matches){pause();stopVoice();cursor=endAt();lastRenderKey='';render();}
   });
@@ -1367,6 +1351,7 @@
     openHtmlPage,
     playVoice: (id, element) => voicePreview(scenarios.get(id), element),
     stopVoice,
+    observeScene,
     claimPlayback: () => claimPlayback('team'),
     registerTeamPause: handler => { pauseTeam = handler; },
     onboardingPlayback: Object.freeze({
@@ -1418,8 +1403,9 @@
   if (config.autoplay && !reducedMotion.matches) {
     autoplayId = setTimeout(() => {
       autoplayId = null;
-      if (inViewport && !document.hidden) resumePlayback();
-      else autoResume = true;
+      // The first configured start may wait for visibility; paused runs never do.
+      initialAutoplayPending = true;
+      startInitialAutoplay();
     }, T.startDelayMs);
   }
 })();

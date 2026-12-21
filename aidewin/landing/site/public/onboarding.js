@@ -385,13 +385,9 @@
   reduced.addEventListener('change', () => {
     if (reduced.matches && playing) finish();
   });
-  if ('IntersectionObserver' in window) {
-    let wasVisible = false;
-    new IntersectionObserver(([entry]) => {
-      if (wasVisible && !entry.isIntersecting) pause();
-      wasVisible = entry.isIntersecting;
-    }, {threshold: 0}).observe(phone);
-  }
+  P.observeScene(section, visible => {
+    if (!visible && playing) pause();
+  });
   window.addEventListener('load', () => {
     if (location.hash === '#onboarding') section.scrollIntoView();
   }, {once: true});

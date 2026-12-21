@@ -155,9 +155,15 @@ export function estimateReminderRunsPerDay(trigger, now, timezone) {
   const timeSlots = countFieldSlots(fields[0], fieldBounds[0]) * countFieldSlots(fields[1], fieldBounds[1]);
   const calendar = fields.slice(2);
   const days = 28;
+  const [, , firstDay, firstMonth, , firstYear] = localMinute(now, clock);
+  // This cursor represents a calendar date; a fixed elapsed day in the owner's
+  // zone could skip or repeat that date across a change in UTC offset.
+  const date = new Date(0);
+  date.setUTCFullYear(firstYear, firstMonth - 1, firstDay);
   let matchingDays = 0;
   for (let day = 0; day < days; day++) {
-    if (matchesFields(calendar, localMinute(now + day * dayMs, clock).slice(2))) matchingDays++;
+    if (matchesFields(calendar, [date.getUTCDate(), date.getUTCMonth() + 1, date.getUTCDay()])) matchingDays++;
+    date.setUTCDate(date.getUTCDate() + 1);
   }
   return timeSlots * matchingDays / days;
 }
