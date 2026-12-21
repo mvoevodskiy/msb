@@ -58,7 +58,9 @@ export function managedMcpRows(state,provider,env=process.env) {
   const templates=configuredMcpTemplates(state,provider).map(({name})=>({name,transport:'http'}));
   const custom=customRecords(state,provider).map(([name,{transport}])=>({name,transport,replacesNative:true}));
   return [...templates,...custom].map(row=>({
-    ...row,root,managed:true,...(acpTemplatesSupported(provider)?{status:'при поддержке HTTP MCP в ACP'}:{}),toolName:provider==='codex'?codexManagedMcpName(row.name,env):row.name,
+    ...row,root,managed:true,
+    ...(acpTemplatesSupported(provider)?{condition:'при поддержке HTTP MCP в ACP'}:{}),
+    toolName:provider==='codex'?codexManagedMcpName(row.name,env):row.name,
   }));
 }
 

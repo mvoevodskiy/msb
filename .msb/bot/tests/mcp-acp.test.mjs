@@ -1,3 +1,4 @@
+import {mcpCardScreen,mcpWorkspaceScreen} from "../src/telegram/screens/workspace.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -21,6 +22,9 @@ for(const id of ['cursor','grok']) test(id+' Telegram template → selected ACP 
   await f.message(key);
   const {state}=await loadState();
   assert.equal( managedMcpRows(state,id)[0].name,'apify');
+  const entries=managedMcpRows(state,id);
+  assert.doesNotMatch(mcpCardScreen(entries[0]).text,/mcp__/);
+  assert.match(mcpWorkspaceScreen({provider:id,entries}).text,/HTTP MCP в ACP/);
   const launch=await prepareMcpLaunch(state,id);
   assert.ok(!JSON.stringify(launch).includes(key));
   const {acpMcpServers}=await import('../src/providers/adapters/acp-mcp.mjs');

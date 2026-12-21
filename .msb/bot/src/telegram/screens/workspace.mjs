@@ -30,6 +30,7 @@ export function mcpWorkspaceScreen(catalog) {
     const name=row.label ?? row.name;
     keyboard.text(name,'mcp:server:'+mcpReference(catalog,row)).row();
     const server=`<b>${escapeHtml(name)}</b> (${escapeHtml(transport)})`;
+    if(row.condition)return `[?] ${server} — ${escapeHtml(row.condition)}`;
     if(!status)return `[+] ${server}`;
     const reason=status==='needs-auth'?'нужен вход заново':status==='failed'?'не запускается':status;
     return `[x] ${server} — ${escapeHtml(reason)}`;
@@ -52,7 +53,8 @@ export function mcpCardScreen(row,deleteCallback) {
   const toolName=escapeHtml(row.toolName ?? row.name);
   const keyboard=new InlineKeyboard();
   if(deleteCallback)keyboard.text('🗑 Удалить',deleteCallback).row();
-  return {text:`🔌 <b>${name}</b>\n\nTools: <code>mcp__${toolName}__*</code>\n${BLANK}`,keyboard:keyboard.text('« Назад','mcp:folder:workspace')};
+  const details=row.condition ? `Доступен ${escapeHtml(row.condition)}.` : `Tools: <code>mcp__${toolName}__*</code>`;
+  return {text:`🔌 <b>${name}</b>\n\n${details}\n${BLANK}`,keyboard:keyboard.text('« Назад','mcp:folder:workspace')};
 }
 
 export function mcpMissingScreen(destination) {
