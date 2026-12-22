@@ -165,6 +165,27 @@ export function createCustomerDesk({ db, portal, journal, err, now, list, resolv
   return {
     journalPage,
 
+    // ClientPanel → register.mjs. ID чата и покупателя независимы.
+    async chatCustomer(clientId) {
+      const chat = db.prepare(`SELECT telegram_id, username FROM clients c WHERE c.id=?
+        AND NOT EXISTS (SELECT 1 FROM deleted_clients WHERE client_id=c.id)`).get(clientId);
+      const empty = { customer: null, installations: [] };
+      if (!chat) return empty;
+      const handle = value => String(value || '').trim().toLowerCase()
+        .replace(/^(?:https?:\/\/)?t\.me\//, '').replace(/^@/, '').replace(/\/$/, '');
+      const username = handle(chat.username);
+      const rows = db.prepare("SELECT id,name,telegram FROM portal_customers WHERE archived_at IS NULL AND merged_into IS NULL AND telegram<>''").all();
+      let matches = rows.filter(row => /^\d+$/.test(chat.telegram_id) && row.telegram.trim() === String(chat.telegram_id));
+      const byId = matches.length > 0;
+      if (!byId && /^[a-z][a-z0-9_]*$/.test(username)) matches = rows.filter(row => handle(row.telegram) === username);
+      if (matches.length !== 1) return { ...empty, ambiguous: matches.length > 1 };
+      const { installations, installerError } = await allRows();
+      const customer = matches[0];
+      return { customer, byId, installerError, installations: installations
+        .filter(row => row.customerId === customer.id && !row.archivedAt)
+        .map(row => ({ id: row.id, host: row.installer?.host || '', status: row.displayStatus || row.status })) };
+    },
+
     async listCustomers({ q = '', f = '', archived = '', test = '' } = {}) {
       const all = await allRows();
       const at = now();

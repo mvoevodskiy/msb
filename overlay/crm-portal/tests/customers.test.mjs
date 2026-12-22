@@ -181,3 +181,27 @@ test('self-hosted srv_ card follows installer status and returns SSH check detai
   assert.equal(checked.reachable, true);
   assert.equal(checked.ssh.botActive, true);
 });
+
+test('chat uses exact Telegram identity, prefers ID and never guesses between customers', async () => {
+  const { db, desk, remote } = world();
+  db.exec(`CREATE TABLE clients(id INTEGER, telegram_id TEXT, username TEXT);
+    CREATE TABLE deleted_clients(client_id INTEGER);
+    INSERT INTO clients VALUES (7,'12345','Example'),(8,'98765','');`);
+  const add = telegram => desk.openCustomer({ name: 'Example', telegram, actor: 'op' }).customerId;
+  add('@example2');
+  assert.equal((await desk.chatCustomer(7)).customer, null);
+  const first = add('https://t.me/example');
+  assert.equal((await desk.chatCustomer(7)).customer.id, first);
+  add('@EXAMPLE');
+  assert.equal((await desk.chatCustomer(7)).ambiguous, true);
+  const customerId = add('12345');
+  const { installationId } = await desk.openInstallation({ customerId });
+  await desk.openInstallation({ customerId: first });
+  remote.set(installationId, { id: installationId, host: 'node.test', status: 'active' });
+  const result = await desk.chatCustomer(7);
+  assert.equal(result.customer.id, customerId);
+  assert.deepEqual(result.installations.map(i => [i.id, i.host]), [[installationId, 'node.test']]);
+  assert.equal((await desk.chatCustomer(8)).customer, null);
+  db.exec('INSERT INTO deleted_clients VALUES (7)');
+  assert.equal((await desk.chatCustomer(7)).customer, null);
+});

@@ -28,6 +28,9 @@ export async function register(app, ctx) {
   const ADMIN_ACTIONS = new Set(['server_delete', 'data_wipe', 'server_recreate', 'server_stop', 'server_start']);
   app.get('/api/portal', auth, async (req, res) => res.json(await portalDesk.list({ archived: req.query.archived === '1' })));
   // Клиенты (покупатели) и карточка клиента. Глубокая ссылка UI: /?page=invites&tab=clients&customer=ID.
+  app.get('/api/portal/chats/:id', auth, async (req, res) => {
+    res.json(await portalDesk.chatCustomer(req.params.id));
+  });
   app.get('/api/portal/customers', auth, async (req, res) => {
     const q = req.query || {};
     res.json(await portalDesk.listCustomers({ q: q.q || '', f: q.f || '', archived: q.archived || '', test: q.test || '' }));
